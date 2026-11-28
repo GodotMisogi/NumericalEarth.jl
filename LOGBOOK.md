@@ -445,6 +445,27 @@ Reference numbers (LS6 A100, Nz = 20):
    finding 25 (grid-scale parts of convecting blocks) and the 0.86 of finding 28 (one smoothed cell) do not show
    along region-wide smoothed directions, to the noise's ±5–10 % (heat and freshwater in convecting columns,
    Labrador) and ±25 % (eastern subpolar gyre).
+32. **A reverse step needs ~11 kB of device memory per cell; 0.5° fits one GH200 at Nz = 20, not at Nz = 40
+   (11-27).** `memory_probe.jl` (`789c085b`): ECCO4 prescribed fluxes, upwind3, frozen mixing and buoyancy
+   gradients, a collection before every compiled call. Reverse-step working set above model, shadow and forcing:
+   2° 2.12 GiB (1174929), 1° 13.15 GiB (1174928), 0.5° Nz = 20 57.33 GiB (1174926; peak 62.30 of the 71.34 GiB
+   XLA pool), i.e. 10.5, 10.9, 11.9 kB per cell. 0.5° Nz = 40 (1174927) asks for one 102.94 GiB buffer in the
+   reverse step and fails (`RESOURCE_EXHAUSTED`), more than the GH200's 96 GB. Checkpoint (host copy, 55
+   arrays) 0.12, 0.62, 2.33, 3.61 GiB; the node has ~100 GiB free, so ~30 slots at 0.5° Nz = 20. Thunk compile
+   12.2–12.9 min at Nz = 20 for every grid, 21.0 min at Nz = 40; build 6.1–6.4 min. The probe's step times are
+   not valid (no synchronization: 0.02 and 0.04 s at every size). In a gradient, the half-pool collection
+   (`collect_device_garbage`) leaves up to ~36 GiB of garbage, so at 0.5° Nz = 20 it would have to collect
+   before every reverse step.
+33. **At 0.5° Δt = 2 h runs 90 days; 3 h is NaN within 10 days (11-28).** Forward health, 720 × 360, ECCO4,
+   upwind3, 90 days from 1993-01, barotropic substep 36 s (Δt / substeps 3600/100, 7200/200, 10800/300). Nz = 20:
+   1 h (1174921) and 2 h (1174922) finish, J on day 90 15.65 and 15.56 Sv, SST rms 1.26 and 1.31 K; 3 h (1174920)
+   NaN between days 8 and 9. Nz = 40: 1 h (1174924) and 2 h (1174925) finish, J 15.82 and 15.78 Sv, SST rms
+   2.30 and 2.32 K; 3 h (1174923) NaN between days 9 and 10. The 3 h runs fail on the explicit vertical
+   advection: daily maximum |w| Δt / Δz 2.28 (day 4, 18°E 36°N) at Nz = 20 and 2.84 (day 9, 38°E 36°S) at
+   Nz = 40. At 2 h the daily maxima are 1.44 (Nz = 20, day 4, 18°E 36°N; otherwise < 0.5) and 0.67 (Nz = 40,
+   day 1); daily snapshots, so instantaneous peaks may be higher. Horizontal CFL ≤ 0.29. Same day-1 transient
+   as at 1° (J ~30 Sv). Wall time per 90 days with daily diagnostics: Nz = 20 11.1 min (1 h), 8.7 min (2 h);
+   Nz = 40 20.2 and 15.7 min.
 ## Tooling added
 
 | File | Purpose |
@@ -572,6 +593,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1171615 | `ChkSmooth`: central differences along smoothed flux directions, 1 pass | finding 28 |
 | Vista 1172435, 1172436 | `KapScan14`, `KapScan90`: J on κ grids (17 × 17 from 250 to 4000 m² s⁻¹, cuts through 600, 600 in log steps of 0.0125) and the frozen adjoint at five points, 14- and 90-day twins (`calibration_twin_ecco4_nz20_{14,90}day_scan.json`, `50fd79d6`) | finding 29 |
 | Vista 1175918 | `ChkFDSm2`: central differences along six regional flux directions through 2 passes of S, 1° 90 days (`ecco4_onedegree_nz20_90day_upwind3_smoothed2_fd.json`, `b36cb06a`) | finding 31 |
+| Vista 1174926–29 | `Mem*`: `memory_probe.jl`, 0.5° Nz = 20 and 40, 1° and 2° Nz = 20 (`memory_probe_ecco4_*.json`, `789c085b`) | finding 32; 0.5° Nz = 40 out of device memory |
+| Vista 1174920–25 | `H05*`: forward health, 0.5° Nz = 20 and 40, Δt = 1, 2, 3 h (`health_ecco4_halfdegree_nz*_90day_upwind3_dt*.json`, `789c085b`) | finding 33 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
 ## Open
@@ -595,6 +618,11 @@ Reference numbers (LS6 A100, Nz = 20):
 - Flux controls: smoothing merged (finding 28); `calibrate.jl` does not use flux controls yet.
 - κ gradient: central differences in log κ (`gradient` key of `calibrate.jl`) proposed after finding 29;
   deferred by the user (11-27).
+- 0.5° (findings 32–33): Nz = 20 at Δt = 2 h fits one GH200 and runs 90 days forward. Next: collect before
+  every reverse step at this size, a 0.5° 8-step checkpointed gradient and 2-step Taylor check, then the
+  adjoint's growth over 14–90 days. Nz = 40 needs ~1.6× less device memory per GPU: compile the step's three
+  RK3 stages as separate thunks (stage inputs on the device), or shard. `memory_probe.jl` step times need a
+  synchronization.
 - Sharding: paused 11-26 (finding 27). Resume when a window no longer fits on one GPU, after the two Reactant
   gaps are fixed and IFRT's per-call cost is understood; then `Partition(3, 1)`, 1°, and windows × shards.
   Proposed on `ajs/omip-adjoint-parallel`, not applied: the distributed probe rethrows a failure instead of
@@ -1116,3 +1144,10 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - Error bars for the smoothed flux controls (finding 31, ChkFDSm2 1175918): FD / adjoint 0.9–1.05 along
   regional directions in convecting and stable columns, inside the live model's switch noise. To discuss with the
   user: a smooth convective-mixing surrogate in the adjoint only.
+
+### 2026-11-28
+
+- 0.5° (720 × 360) sizing (`789c085b`): one reverse step needs ~11 kB of device memory per cell, so Nz = 20 fits a
+  GH200 (peak 62.3 of 71.3 GiB) and Nz = 40 does not (asks for 102.9 GiB) (finding 32); forward, Δt = 2 h runs 90
+  days at both level counts and 3 h is NaN within 10 days on the explicit vertical advection (finding 33).
+  `forward_health.jl` now stops at a non-finite objective.
