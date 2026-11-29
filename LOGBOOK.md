@@ -466,6 +466,19 @@ Reference numbers (LS6 A100, Nz = 20):
    day 1); daily snapshots, so instantaneous peaks may be higher. Horizontal CFL ≤ 0.29. Same day-1 transient
    as at 1° (J ~30 Sv). Wall time per 90 days with daily diagnostics: Nz = 20 11.1 min (1 h), 8.7 min (2 h);
    Nz = 40 20.2 and 15.7 min.
+34. **The 0.5° 8-step frozen gradient runs on one GH200 and agrees with secants to 0.3 % (11-29).** 720 × 360 × 20,
+   ECCO4, upwind3, frozen mixing and buoyancy gradients, Δt = 2 h (200 substeps), 8 steps on 3 checkpoints
+   (`ecco4_halfdegree_nz20_8step_upwind3_frozen_checkpointed.json`). Build 3.5 min, primal compile 4.2 min,
+   gradient compile 10.9 min; first evaluation 36.5–40.1 s, repeat 19.4–19.6 s (identical), J 22.9200 Sv equal to
+   the primal window's to 3.5e-12, max|g| 0.4447 Sv per N m⁻², shadow census 0 of 11 non-finite. With XLA's
+   default pool (0.75 of the GPU, 71.34 GiB), 1177633 ran out of memory at the Taylor check's first evaluation, on
+   one 60.91 GiB allocation (the reverse step's temporaries; 57.33 GiB at 100 substeps in finding 32), after two
+   evaluations had fit: the pool's other ~10 GiB was presumably fragmented. With `gpu_memory_fraction` 0.9
+   (1178569; nvidia-smi 88–92 GiB reserved) every evaluation fits. Taylor along the stress gradient: gᵀd 6.4735,
+   secants Δf/h 6.4935, 6.4941, 6.5016, 6.5103, 6.5345, 6.4997 at h = 0.1 / 2ⁱ (0.31–0.94 % above gᵀd). The
+   remainder halves with h at the two largest h (first order, a gradient bias of ~0.3 %, the frozen mixing and
+   gradients' as in finding 16), then reaches the noise in J; the extrapolated slope 6.652 (2.8 %) and the
+   MISMATCH verdict are the small-h criterion, and the job is FAILED for that `@test` only. One direction tested.
 ## Tooling added
 
 | File | Purpose |
@@ -595,6 +608,9 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1175918 | `ChkFDSm2`: central differences along six regional flux directions through 2 passes of S, 1° 90 days (`ecco4_onedegree_nz20_90day_upwind3_smoothed2_fd.json`, `b36cb06a`) | finding 31 |
 | Vista 1174926–29 | `Mem*`: `memory_probe.jl`, 0.5° Nz = 20 and 40, 1° and 2° Nz = 20 (`memory_probe_ecco4_*.json`, `789c085b`) | finding 32; 0.5° Nz = 40 out of device memory |
 | Vista 1174920–25 | `H05*`: forward health, 0.5° Nz = 20 and 40, Δt = 1, 2, 3 h (`health_ecco4_halfdegree_nz*_90day_upwind3_dt*.json`, `789c085b`) | finding 33 |
+| Vista 1177633 | `G05z20`: 0.5° Nz = 20 8-step frozen gradient, Δt = 2 h, Taylor check (`ecco4_halfdegree_nz20_8step_upwind3_frozen_checkpointed.json`) | two evaluations fine; out of device memory (one 60.91 GiB allocation) at the Taylor check; finding 34 |
+| Vista 1178569 | `G05z20m9`: the same with `gpu_memory_fraction` 0.9 | finding 34; Taylor 0.3 % at large h, MISMATCH on the small-h criterion |
+| Vista 1177634 | `Mem2sync`: 2° `memory_probe.jl` with synchronized step times | as 1174929; 0.02 and 0.04 s per forward and reverse step are then real at 2° |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
 ## Open
@@ -618,11 +634,10 @@ Reference numbers (LS6 A100, Nz = 20):
 - Flux controls: smoothing merged (finding 28); `calibrate.jl` does not use flux controls yet.
 - κ gradient: central differences in log κ (`gradient` key of `calibrate.jl`) proposed after finding 29;
   deferred by the user (11-27).
-- 0.5° (findings 32–33): Nz = 20 at Δt = 2 h fits one GH200 and runs 90 days forward. Next: collect before
-  every reverse step at this size, a 0.5° 8-step checkpointed gradient and 2-step Taylor check, then the
-  adjoint's growth over 14–90 days. Nz = 40 needs ~1.6× less device memory per GPU: compile the step's three
-  RK3 stages as separate thunks (stage inputs on the device), or shard. `memory_probe.jl` step times need a
-  synchronization.
+- 0.5° (findings 32–34): Nz = 20 at Δt = 2 h runs 90 days forward and its 8-step frozen gradient runs on one GH200
+  with `gpu_memory_fraction` 0.9 (one reverse step ~61 GiB of ~86). Next: the adjoint's growth over 14–90 days.
+  Nz = 40, and margin at Nz = 20, need less device memory per reverse step: compile the step's three RK3 stages
+  as separate thunks (stage inputs on the device), or shard.
 - Sharding: paused 11-26 (finding 27). Resume when a window no longer fits on one GPU, after the two Reactant
   gaps are fixed and IFRT's per-call cost is understood; then `Partition(3, 1)`, 1°, and windows × shards.
   Proposed on `ajs/omip-adjoint-parallel`, not applied: the distributed probe rethrows a failure instead of
@@ -1151,3 +1166,13 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   GH200 (peak 62.3 of 71.3 GiB) and Nz = 40 does not (asks for 102.9 GiB) (finding 32); forward, Δt = 2 h runs 90
   days at both level counts and 3 h is NaN within 10 days on the explicit vertical advection (finding 33).
   `forward_health.jl` now stops at a non-finite objective.
+
+### 2026-11-29
+
+- The checkpointed gradient now collects before a reverse step unless the bytes in use plus the most a reverse
+  step was seen to need (XLA's peak minus the bytes in use after a collection) fit the pool
+  (`reverse_step_collecting!`); the half-pool rule stays for forward steps. `test_omip_adjoint.jl` takes
+  `gpu_memory_fraction` (sets Reactant's pool fraction before the GPU client exists). `memory_probe.jl` times
+  each step to its outputs' completion.
+- 0.5° 8-step frozen gradient (finding 34): fits with the pool at 0.9 of the GPU; 19.5 s per 8-step evaluation;
+  Taylor 0.3 % at large h, as at 2°.

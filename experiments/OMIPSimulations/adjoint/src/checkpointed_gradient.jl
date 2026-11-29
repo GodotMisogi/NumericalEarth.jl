@@ -48,12 +48,35 @@ device_arrays(model) = collect_device_arrays!(Reactant.AbstractConcreteArray[], 
 
 # Each compiled step returns new device buffers. The ones it replaces are freed by finalizers, which run only when the
 # host heap triggers a collection, and a loop of steps allocates almost nothing on the host: collect once the device
-# pool is half full. The CPU client keeps no pool statistics.
+# pool is half full.
 function collect_device_garbage()
+    stats = device_pool_stats()
+    stats === nothing || 2 * stats.bytes_in_use < stats.bytes_limit || GC.gc()
+    return nothing
+end
+
+# XLA's device pool statistics, or `nothing` for the CPU client, which keeps none.
+function device_pool_stats()
     backend = Reactant.XLA.default_backend()
     Reactant.XLA.platform_name(backend) == "cpu" && return nothing
     stats = Reactant.XLA.allocatorstats()
-    stats.bytes_limit === nothing || 2 * stats.bytes_in_use < stats.bytes_limit || GC.gc()
+    return stats.bytes_limit === nothing ? nothing : stats
+end
+
+# A reverse step needs about ten times the device memory of a forward step, so the half pool of garbage that
+# `collect_device_garbage` allows can leave too little room for one. Collect before one unless the bytes in use plus
+# `need[]`, the most a reverse step was seen to need, fit the pool. XLA's peak never resets, so the peak after a step that follows a
+# collection, minus the bytes in use after that collection, bounds the need from above. `need[] < 0` is unmeasured.
+function reverse_step_collecting!(model, dmodel, thunks, Δt, need)
+    stats = device_pool_stats()
+    if stats === nothing || 0 <= need[] && stats.bytes_in_use + need[] < stats.bytes_limit
+        thunks.reverse_step(model, dmodel, Δt)
+    else
+        GC.gc()
+        in_use = Reactant.XLA.allocatorstats().bytes_in_use
+        thunks.reverse_step(model, dmodel, Δt)
+        need[] = Reactant.XLA.allocatorstats().peak_bytes_in_use - in_use
+    end
     return nothing
 end
 
@@ -88,9 +111,9 @@ reverse_objective!(model, dmodel, obj) =
 # model no longer holds xₘ₋₁, but the objective is linear in the velocities, so its gradient (the seed) does not
 # depend on the state; its value is taken from xₘ₋₁ before the reverse pass. Returns ψ(xₘ₋₁) when averaged,
 # else 0.
-function reverse_step_with_average!(model, dmodel, thunks, obj, Δt, averaged)
+function reverse_step_with_average!(model, dmodel, thunks, obj, Δt, averaged, need)
     ψ = averaged ? host_number(thunks.objective(model, obj)) : 0.0
-    thunks.reverse_step(model, dmodel, Δt)
+    reverse_step_collecting!(model, dmodel, thunks, Δt, need)
     thunks.damp(dmodel)
     averaged && thunks.reverse_objective(model, dmodel, obj)
     return ψ
@@ -99,7 +122,8 @@ end
 # Run the steps forward on the Revolve schedule, then back through their reverse passes. The model starts
 # at the window's first step input; `dmodel` ends as the adjoint of that input, seeded with a unit weight for
 # each of the last `average_steps` states. Returns the sum of the objective over those states.
-function revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkpoints, slots, average_steps, trace)
+function revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkpoints, slots, average_steps, trace,
+                        need)
     schedule = Revolve{Nothing}(n_steps, min(checkpoints, n_steps))
     first_averaged = n_steps - average_steps + 1    # states xₙ with n ≥ first_averaged enter the average
     m = n_steps                                     # the step reversed next
@@ -123,11 +147,11 @@ function revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkp
             thunks.step(model, Δt)
             J = host_number(thunks.reverse_objective(model, dmodel, obj)[2])
             restore_memory!(model, arrays, input)
-            J += reverse_step_with_average!(model, dmodel, thunks, obj, Δt, m - 1 >= first_averaged)
+            J += reverse_step_with_average!(model, dmodel, thunks, obj, Δt, m - 1 >= first_averaged, need)
             record_adjoint!(trace, dmodel, m, n_steps)
             m -= 1
         elseif flag == Checkpointing.uturn
-            J += reverse_step_with_average!(model, dmodel, thunks, obj, Δt, m - 1 >= first_averaged)
+            J += reverse_step_with_average!(model, dmodel, thunks, obj, Δt, m - 1 >= first_averaged, need)
             record_adjoint!(trace, dmodel, m, n_steps)
             m -= 1
         elseif flag == Checkpointing.done
@@ -197,6 +221,7 @@ function checkpointed_gradient(thunks, model, state, obj; n_steps, Δt, checkpoi
         throw(ArgumentError("average_steps must be between 1 and n_steps = $n_steps, got $average_steps"))
     arrays = device_arrays(model)
     slots = Dict{Int, Any}()   # Revolve's checkpoints, kept across evaluations and overwritten at each store
+    need = Ref(-1)             # device bytes a reverse step needs (`reverse_step_collecting!`)
 
     function evaluate!()
         dmodel = make_zero(model)
@@ -205,7 +230,7 @@ function checkpointed_gradient(thunks, model, state, obj; n_steps, Δt, checkpoi
         adjoint_trace === nothing || empty!(adjoint_trace.records)
         thunks.refresh(model)
         J = revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkpoints, slots, average_steps,
-                           adjoint_trace)
+                           adjoint_trace, need)
         restore_memory!(model, arrays, start)
         thunks.reverse_refresh(model, dmodel)
         gradient = map(g -> g ./ average_steps, (; forcing_gradient(dmodel)..., eddy_diffusivity_gradient(dmodel)...))
