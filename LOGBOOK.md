@@ -503,6 +503,17 @@ Reference numbers (LS6 A100, Nz = 20):
      guess), so a restore refreshes ice, coupler and ocean diagnostics in that order (`refresh_diagnostics!`).
    Not tested: more than 2 steps, any control but the winds, the southern hemisphere, the adjoint's growth
    through freezing and melting switches.
+36. **With thermodynamic ice the 14-day frozen adjoint is bounded (11-29).** Finding 35's model, 168 steps from
+   1993-01 on 14 checkpoints, upwind3, CATKE and buoyancy gradients frozen, northern ice volume at the window's
+   end (`sea_ice_thermodynamic_nz20_14day_upwind3_frozen.json`, 1179928): build 9.9 min, compile 14.0 min,
+   gradient 62.9 s; J 20.9570 (18.1949 initially), max|g| 3.445e-5 per m s⁻¹, 0 of 14 shadows non-finite, no
+   non-finite trace entry. Trace every 12 steps (ice shadows included since `323eee95`): ocean adjoint flat
+   (T ≤ 2.6e-2, S ≤ 2.7e-3, u, v ≤ 9.2e-4, Gⁿ ≤ 0.15); ice thickness shadow 0.083–0.090 throughout; top surface
+   temperature ≤ 1.1e-5. The concentration shadow is 0.24–0.29 back to step 72, then rises to 0.62, 1.8, 3.5,
+   4.5, 5.2 and 8.5 at steps 60, 48, 36, 24, 12 and 0, with its largest entry at (150, 56) at step 0: ×30 in
+   five days, in ℵ only. Not explained; not Taylor-checked (frozen); no CPU twin for this window. The job ran
+   with the uncommitted `split_stages` refactor of `checkpointed_gradient.jl` in the checkout, `split_stages`
+   off.
 ## Tooling added
 
 | File | Purpose |
@@ -637,6 +648,7 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1178565 | S1: ocean + thermodynamic sea ice, 2 steps, cpu/primal/gradient (`sea_ice_thermodynamic_nz20_2step.json`, `1bbaf6de`) | primal 18.5716 against CPU 18.2366 (frazil Δt); fused gradient fails in MLIR; finding 35 |
 | Vista 1178716 | the same after `af7fbc20` | primal matches the CPU to 1.08e-6; fused gradient fails as before |
 | Vista 1178719 | the same, checkpointed (`sea_ice_thermodynamic_nz20_2step_checkpointed.json`, `e9238108`) | Taylor 3.3e-7, VERIFIED; finding 35 |
+| Vista 1179928 | `Ice14d`: 14-day frozen ice-volume gradient with the adjoint trace (`sea_ice_thermodynamic_nz20_14day_upwind3_frozen.json`, `323eee95`) | bounded; ℵ shadow ×30 over the first five days; finding 36 |
 | Vista 1177634 | `Mem2sync`: 2° `memory_probe.jl` with synchronized step times | as 1174929; 0.02 and 0.04 s per forward and reverse step are then real at 2° |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
@@ -665,8 +677,9 @@ Reference numbers (LS6 A100, Nz = 20):
   with `gpu_memory_fraction` 0.9 (one reverse step ~61 GiB of ~86). Next: the adjoint's growth over 14–90 days.
   Nz = 40, and margin at Nz = 20, need less device memory per reverse step: compile the step's three RK3 stages
   as separate thunks (stage inputs on the device), or shard.
-- Sea ice (finding 35): S1 (thermodynamics only) verified over 2 steps. Next: a 14-day checkpointed window with
-  the adjoint trace (growth through freezing and melting switches); then S2, ice advection in free drift; S3,
+- Sea ice (findings 35, 36): S1 (thermodynamics only) verified over 2 steps and bounded over 14 days. Open: the
+  concentration shadow's ×30 rise over the window's first five days (which cells, which switch; a longer window);
+  secants along the wind gradient for the 14-day window. Then S2, ice advection in free drift; S3,
   EVP with rolled substeps or a frozen rheology. Report the fused-window `enzyme.get` dominance failure upstream
   with an MWE; move the traced `time_step!` to a ClimaSeaIce Reactant extension; `AdjointTrace` and the damping
   cover the ocean fields only.
@@ -1215,3 +1228,5 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   each step to its outputs' completion.
 - 0.5° 8-step frozen gradient (finding 34): fits with the pool at 0.9 of the GPU; 19.5 s per 8-step evaluation;
   Taylor 0.3 % at large h, as at 2°.
+- Sea ice: findings 35 and 36 recorded; the adjoint trace takes the ice shadows (`323eee95`); 14-day frozen
+  window bounded (1179928).
