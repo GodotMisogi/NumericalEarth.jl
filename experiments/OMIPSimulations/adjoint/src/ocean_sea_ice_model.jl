@@ -13,10 +13,12 @@ $(TYPEDSIGNATURES)
 The thermodynamic sea ice simulation on `grid` above `ocean`, with thickness and concentration from ECCO4's
 monthly mean for `initial_date`, regridded on `cpu_grid` and copied onto `grid`.
 """
-function omip_adjoint_sea_ice(grid, cpu_grid, ocean; initial_date, ice_salinity = 4)
+function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4)
     FT = eltype(grid)
     itd_shape = UniformThicknessDistribution(FT; categories = 1)
+    # The frazil heat flux reads the simulation's Δt, which a compiled step does not update.
     sea_ice = sea_ice_simulation(grid, ocean;
+                                 Δt,
                                  dynamics = nothing,
                                  advection = nothing,
                                  ice_salinity,
@@ -132,7 +134,7 @@ objective_host(obj::SeaIceVolume, model) =
 
 function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date)
     isnothing(initial_date) && throw(ArgumentError("sea ice needs an initial_date for its ECCO4 initial state"))
-    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; initial_date)
+    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date)
     forcing = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices,
                                    sea_ice_surface = sea_ice_radiation_properties(sea_ice))
     interfaces = ocean_sea_ice_interfaces(forcing.atmosphere, ocean, sea_ice, forcing.radiation)
