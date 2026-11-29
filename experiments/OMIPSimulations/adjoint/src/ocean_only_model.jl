@@ -185,9 +185,10 @@ $(TYPEDSIGNATURES)
 JRA55 repeat-year atmosphere and downwelling radiation for `n_slices` three-hourly slices from
 `start_date`, loaded on the CPU, interpolated onto a regular latitude-longitude grid of the same size
 and copied slice by slice into in-memory `PrescribedAtmosphere` and `PrescribedRadiation` objects on
-`arch`, so that the coupled time step does no file I/O and no search over Gaussian latitudes.
+`arch`, so that the coupled time step does no file I/O and no search over Gaussian latitudes. `sea_ice_surface`
+holds the radiative properties of the ice surface, when there is one.
 """
-function omip_adjoint_forcing(arch; start_date = DateTime(1990, 1, 1), n_slices = 16)
+function omip_adjoint_forcing(arch; start_date = DateTime(1990, 1, 1), n_slices = 16, sea_ice_surface = nothing)
     dataset  = RepeatYearJRA55()
     end_date = start_date + Hour(3 * (n_slices - 1))
     kw = (; dataset, start_date, end_date, time_indices_in_memory = n_slices)
@@ -207,7 +208,7 @@ function omip_adjoint_forcing(arch; start_date = DateTime(1990, 1, 1), n_slices 
 
     atmosphere_kw = (; surface_layer_height = jra55_atmosphere.surface_layer_height,
                        boundary_layer_height = jra55_atmosphere.boundary_layer_height)
-    radiation_kw  = (; ocean_surface = ocean_surface_radiation, sea_ice_surface = nothing)
+    radiation_kw  = (; ocean_surface = ocean_surface_radiation, sea_ice_surface)
 
     cpu_atmosphere = PrescribedAtmosphere(cpu_grid, times; atmosphere_kw...)
     cpu_radiation  = PrescribedRadiation(cpu_grid, times; radiation_kw...)
@@ -231,19 +232,23 @@ $(TYPEDSIGNATURES)
 Build the ocean-only OMIP model on `arch` and return `(; model, cpu_grid, Δt, times)`: the
 `OceanOnlyModel`, the `CPU()` twin of its grid (for host-side geometry), the time step and the forcing
 times. `arch` is `CPU()` or `ReactantState()`; keyword arguments go to [`omip_adjoint_grid`](@ref),
-[`omip_adjoint_ocean`](@ref) and [`omip_adjoint_forcing`](@ref).
+[`omip_adjoint_ocean`](@ref) and [`omip_adjoint_forcing`](@ref). With `sea_ice`, the model is an `OceanSeaIceModel`
+with the thermodynamic sea ice of [`omip_adjoint_sea_ice`](@ref), and `initial_date` (ECCO4's month for the ocean
+and ice initial state) is required.
 """
 function omip_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt = 7200.0, substeps = 50,
                             vertical_closure = :catke, κ_skew = 800, κ_symmetric = 800,
                             biharmonic_timescale = 50days, advection = :weno, horizontal_diffusivity = nothing,
                             biharmonic_tracer_timescale = nothing, convective_adjustment = nothing,
                             laplacian_viscosity = nothing, materialize_buoyancy_gradients = false,
-                            start_date = DateTime(1990, 1, 1), n_atmosphere_slices = 16)
+                            start_date = DateTime(1990, 1, 1), n_atmosphere_slices = 16,
+                            sea_ice = false, initial_date = nothing)
 
     grid, cpu_grid = omip_adjoint_grid(arch; Nx, Ny, Nz, depth)
     ocean = omip_adjoint_ocean(grid, cpu_grid; Δt, substeps, vertical_closure, κ_skew, κ_symmetric,
                                biharmonic_timescale, advection, horizontal_diffusivity, biharmonic_tracer_timescale,
-                               convective_adjustment, laplacian_viscosity, materialize_buoyancy_gradients)
+                               convective_adjustment, laplacian_viscosity, materialize_buoyancy_gradients, initial_date)
+    sea_ice && return ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date)
     forcing  = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices)
 
     # OMIP-2 Large & Yeager coefficients with a fixed iteration count, so the flux solver traces.

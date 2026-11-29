@@ -48,6 +48,10 @@
 # Optional `frozen_buoyancy_gradients` (default false): store the buoyancy gradients in fields and hold them
 # constant in derivatives (`freeze_buoyancy_gradients!`), so the GM/Redi slopes and tapers enter the gradient as
 # constants; the forward model is unchanged.
+# Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
+# the ocean and the ice initialized from ECCO4's month `initial_date` (ISO date, required then).
+# Optional `objective` (default "amoc"): "sea_ice_volume" is the northern-hemisphere ice volume (`SeaIceVolume`, needs
+# `sea_ice`).
 # Optional `start_date` (ISO date, e.g. "1993-11-01"): the window's first day, for the initial state and the forcing.
 # Optional `eddy_diffusivity_fields` (ecco4 only; default false): hold the GM/Redi diffusivities in uniform fields, so
 # the gradient also has ∂J/∂κ_skew and ∂J/∂κ_symmetric; with `eddy_taylor_h0` and `eddy_taylor_nh` (m² s⁻¹) the gradient
@@ -94,8 +98,12 @@ frozen_gradients = get(P, "frozen_buoyancy_gradients", false)   # stored buoyanc
 date_kwargs = haskey(P, "start_date") ? (; start_date = DateTime(P["start_date"])) : (;)
 eddy_fields = get(P, "eddy_diffusivity_fields", false)   # GM/Redi diffusivities as fields, with a gradient
 section_width = get(P, "section_width", 0)   # AMOC averaged over a latitude band this wide (degrees); 0 is the staircase
-amoc_objective(cpu_grid) = iszero(section_width) ? OverturningStrength(cpu_grid) :
-                                                    BandOverturningStrength(cpu_grid; width = section_width)
+with_sea_ice = get(P, "sea_ice", false)
+objective_name, objective_units = get(P, "objective", "amoc") == "sea_ice_volume" ? ("ice volume", "10³ km³") : ("AMOC", "Sv")
+objective_name == "ice volume" && !with_sea_ice && error("the sea_ice_volume objective needs sea_ice")
+build_objective(cpu_grid) = objective_name == "ice volume" ? SeaIceVolume(cpu_grid) :
+                            iszero(section_width)          ? OverturningStrength(cpu_grid) :
+                                                             BandOverturningStrength(cpu_grid; width = section_width)
 flux_smoothing_passes = get(P, "flux_smoothing_passes", 0)   # flux controls c with Q = Q₀ + S c
 if forcing == "ecco4"
     n_months = P["n_months"]
@@ -107,6 +115,7 @@ if forcing == "ecco4"
                                              convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian,
                                              materialize_buoyancy_gradients = frozen_gradients,
                                              eddy_diffusivity_fields = eddy_fields, date_kwargs...)
+    with_sea_ice && error("sea_ice needs the jra55 forcing")
     gradient_units = "Sv per N m⁻²"
 elseif forcing == "jra55"
     eddy_fields && error("eddy_diffusivity_fields needs the ecco4 forcing")
@@ -118,8 +127,10 @@ elseif forcing == "jra55"
                                              biharmonic_tracer_timescale = λ_tracer,
                                              convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian,
                                              materialize_buoyancy_gradients = frozen_gradients,
+                                             sea_ice = with_sea_ice,
+                                             initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
                                              date_kwargs...)
-    gradient_units = "Sv per m/s"
+    gradient_units = "$objective_units per m/s"
 else
     error("forcing must be \"jra55\" or \"ecco4\", got \"$forcing\"")
 end
@@ -159,15 +170,15 @@ J_cpu = NaN
 if :cpu in stages
     t0 = time()
     cpu = model_setup(CPU())
-    obj_cpu = amoc_objective(cpu.cpu_grid)
-    stamp("CPU model built in ", elapsed(t0), "; initial AMOC ",
-          @sprintf("%.4f", objective_host(obj_cpu, cpu.model)), " Sv")
+    obj_cpu = build_objective(cpu.cpu_grid)
+    stamp("CPU model built in ", elapsed(t0), "; initial ", objective_name, " ",
+          @sprintf("%.4f", objective_host(obj_cpu, cpu.model)), " ", objective_units)
     t1 = time()
     for _ in 1:n_steps
         time_step!(cpu.model, Δt)
     end
     J_cpu = objective_host(obj_cpu, cpu.model)
-    stamp(@sprintf("CPU twin: %d steps in %s, AMOC %.4f Sv", n_steps, elapsed(t1), J_cpu))
+    stamp(@sprintf("CPU twin: %d steps in %s, %s %.4f %s", n_steps, elapsed(t1), objective_name, J_cpu, objective_units))
     @test isfinite(J_cpu)
     results["J_cpu"] = J_cpu
     save_results()
@@ -192,7 +203,7 @@ if any(in(stages), reactant_stages)
     t0 = time()
     setup = model_setup(ReactantState())
     model = setup.model
-    obj = amoc_objective(setup.cpu_grid)
+    obj = build_objective(setup.cpu_grid)
     adjoint_damping = damped ? AdjointDamping(setup.cpu_grid; viscosity = get(P, "adjoint_viscosity", 0),
                                               diffusivity = get(P, "adjoint_diffusivity", 0), Δt) : nothing
     state = snapshot_state(model)
@@ -201,21 +212,21 @@ if any(in(stages), reactant_stages)
     results["slice_times"] = Array(setup.times)   # a device array under ReactantState
     results["window_seconds"] = n_steps * Δt
     results["average_seconds"] = average_steps * Δt
-    stamp("Reactant model built in ", elapsed(t0), "; initial AMOC ",
-          @sprintf("%.4f", objective_host(obj, model)), " Sv")
+    stamp("Reactant model built in ", elapsed(t0), "; initial ", objective_name, " ",
+          @sprintf("%.4f", objective_host(obj, model)), " ", objective_units)
 end
 
 if :primal in stages
     t0 = time()
     primal! = build_primal(model, state, obj; n_steps, Δt, compile_options = options, while_unroll_threshold, unroll_steps)
     stamp("primal window compiled in ", elapsed(t0))
-    t1 = time(); J1 = primal!(); stamp(@sprintf("primal 1: AMOC %.4f Sv in %s", J1, elapsed(t1)))
-    t2 = time(); J2 = primal!(); stamp(@sprintf("primal 2: AMOC %.4f Sv in %s, repeat |ΔJ| %.2e", J2, elapsed(t2), abs(J2 - J1)))
+    t1 = time(); J1 = primal!(); stamp(@sprintf("primal 1: %s %.4f %s in %s", objective_name, J1, objective_units, elapsed(t1)))
+    t2 = time(); J2 = primal!(); stamp(@sprintf("primal 2: %s %.4f %s in %s, repeat |ΔJ| %.2e", objective_name, J2, objective_units, elapsed(t2), abs(J2 - J1)))
     @test isfinite(J1)
     @test abs(J2 - J1) <= 1e-10 * max(abs(J1), 1)
     if isfinite(J_cpu)
         rel = abs(J1 - J_cpu) / max(abs(J_cpu), 1e-12)
-        stamp(@sprintf("primal vs CPU twin: %.4f vs %.4f Sv, relative difference %.2e", J1, J_cpu, rel))
+        stamp(@sprintf("primal vs CPU twin: %.4f vs %.4f, relative difference %.2e", J1, J_cpu, rel))
         @test rel < 5e-2
     end
     results["J_primal"] = J1; results["J_primal_repeat"] = J2; results["primal_compile_seconds"] = time() - t0
@@ -265,7 +276,8 @@ if :gradient in stages
     t1 = time(); J, g, dmodel = evaluate!(); first_seconds = time() - t1
     finite = all(a -> all(isfinite, a), g)
     max_g = max(maximum(abs, g.u), maximum(abs, g.v))
-    stamp(@sprintf("gradient 1 in %.1f s: AMOC %.4f Sv, max|g| %.3e %s, finite %s", first_seconds, J, max_g, gradient_units, finite))
+    stamp(@sprintf("gradient 1 in %.1f s: %s %.4f %s, max|g| %.3e %s, finite %s", first_seconds, objective_name, J,
+                   objective_units, max_g, gradient_units, finite))
     if haskey(results, "J_primal")
         rel = abs(J - results["J_primal"]) / max(abs(results["J_primal"]), 1e-12)
         stamp(@sprintf("gradient vs primal objective: relative difference %.2e", rel))

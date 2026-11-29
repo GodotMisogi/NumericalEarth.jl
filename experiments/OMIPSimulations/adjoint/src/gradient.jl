@@ -55,7 +55,8 @@ component_clocks(model) = (model.clock, ocean_model(model).clock, model.atmosphe
 $(TYPEDSIGNATURES)
 
 Host-side snapshot of the state a gradient evaluation starts from: the ocean's prognostic fields
-(velocities, tracers, closure fields, free surface, tendencies) and every component clock.
+(velocities, tracers, closure fields, free surface, tendencies), the sea ice state when the ice is prognostic,
+and every component clock.
 """
 function snapshot_state(model)
     om = ocean_model(model)
@@ -64,7 +65,7 @@ function snapshot_state(model)
               closure_fields = prognostic_state(om.closure_fields),
               timestepper = prognostic_state(om.timestepper),
               free_surface = prognostic_state(om.free_surface))
-    return (; fields, clocks = map(clock_snapshot, component_clocks(model)))
+    return (; fields, sea_ice = sea_ice_state(model), clocks = map(clock_snapshot, component_clocks(model)))
 end
 
 # Writes the host snapshot straight into the device buffers; no compile needed.
@@ -75,6 +76,7 @@ function restore_state!(model, state)
     restore_prognostic_state!(om.closure_fields, state.fields.closure_fields)
     restore_prognostic_state!(om.timestepper, state.fields.timestepper)
     restore_prognostic_state!(om.free_surface, state.fields.free_surface)
+    restore_sea_ice_state!(model, state.sea_ice)
     foreach(restore_clock!, component_clocks(model), state.clocks)
     return nothing
 end
