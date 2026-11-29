@@ -88,6 +88,16 @@ restore_sea_ice_state!(model, ::Nothing) = nothing
 restore_sea_ice_state!(model::OceanSeaIceAdjointModel, state) =
     restore_prognostic_state!(sea_ice_state_fields(model.sea_ice.model), state)
 
+# The ice shadows join the ocean's in an `AdjointTrace`.
+function traced_shadow_fields(dmodel::OceanSeaIceAdjointModel)
+    out = invoke(traced_shadow_fields, Tuple{Any}, dmodel)
+    ice = dmodel.sea_ice.model
+    named_fields!(out, "sea_ice.h", ice.ice_thickness)
+    named_fields!(out, "sea_ice.ℵ", ice.ice_concentration)
+    named_fields!(out, "sea_ice.top_surface_temperature", ice.ice_thermodynamics.top_surface_temperature)
+    return out
+end
+
 function refresh_diagnostics!(model::OceanSeaIceAdjointModel)
     update_state!(model.sea_ice.model)
     update_state!(model)
