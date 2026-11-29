@@ -1,0 +1,23 @@
+{
+  "_comment": "0.5° counterpart of ecco4_onedegree_nz20_90day_frozen_gradients_trace_upwind3: is the 90-day frozen upwind3 adjoint bounded at 0.5°, and what does a 90-day 0.5° gradient cost on one GH200? Δt = 2 h (finding 33), pool at 0.9 of the GPU (finding 34); 24 checkpoints of 2.33 GiB on the host (finding 32).",
+  "forcing": "ecco4",
+  "n_months": 5,
+  "Nx": 720,
+  "Ny": 360,
+  "Nz": 20,
+  "steps": 1080,
+  "dt": 7200.0,
+  "substeps": 200,
+  "backend": "gpu",
+  "stages": "gradient",
+  "roll_barotropic_substeps": true,
+  "frozen_mixing": true,
+  "frozen_buoyancy_gradients": true,
+  "advection": "upwind3",
+  "checkpoints": 24,
+  "adjoint_trace_every": 12,
+  "average_days": 30,
+  "repeat_evaluation": false,
+  "gpu_memory_fraction": 0.9,
+  "output": "results/ecco4_adjoint_halfdegree_nz20_90day_upwind3_frozen_trace.jld2"
+}
