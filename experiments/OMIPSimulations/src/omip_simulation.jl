@@ -124,10 +124,11 @@ ncar_atmosphere_ocean_fluxes(FT = Float64) =
                            solver_stop_criteria = FixedIterations(5))
 
 """
-    ncar_atmosphere_sea_ice_fluxes(FT = Float64)
+    ncar_atmosphere_sea_ice_fluxes(FT = Float64; solver_stop_criteria = nothing)
 
 NCAR/CORE atmosphere-sea ice flux formulation with full Monin-Obukhov
-similarity theory and stability corrections:
+similarity theory and stability corrections, iterated to convergence unless
+`solver_stop_criteria` is given:
 - Paulson (1970) + linear stable (-5ζ) stability functions (same as NCAR ocean)
 - Fixed z0 = z0t = z0q = 5e-4 m (CICE default; SHEBA standard)
 - Wind speed floor at 0.5 m/s
@@ -137,8 +138,9 @@ Over ice the roughness lengths are fixed geometric constants (not wind-dependent
 so the standard MOST roughness-length iteration is consistent here (unlike the
 ocean case where the NCAR polynomial Cd requires its own solver).
 """
-ncar_atmosphere_sea_ice_fluxes(FT = Float64) =
+ncar_atmosphere_sea_ice_fluxes(FT = Float64; solver_stop_criteria = nothing) =
     SimilarityTheoryFluxes(FT;
+                           solver_stop_criteria,
                            stability_functions          = large_yeager_stability_functions(FT),
                            similarity_form              = COARELogarithmicSimilarityProfile(),
                            subgrid_velocities           = ConvectiveGustiness{FT}(gustiness_parameter = FT(0),

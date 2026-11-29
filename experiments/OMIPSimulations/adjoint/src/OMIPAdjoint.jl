@@ -1,7 +1,7 @@
 module OMIPAdjoint
 
 export omip_adjoint_setup, ecco_adjoint_setup, PrescribedFluxOcean,
-       OverturningStrength, BandOverturningStrength, objective_host,
+       OverturningStrength, BandOverturningStrength, SeaIceVolume, objective_host,
        roll_barotropic_substeps!, freeze_mixing!, freeze_buoyancy_gradients!,
        adjoint_compile_options, snapshot_state, build_primal, build_gradient, build_checkpointed_gradient,
        AdjointDamping, AdjointTrace, step_adjoint_growth, step_dot_products,
@@ -32,24 +32,32 @@ using Oceananigans.TurbulenceClosures: TurbulenceClosures, ExplicitTimeDiscretiz
                                      IsopycnalSkewSymmetricDiffusivity, ∂ⱼ_τ₁ⱼ, ∂ⱼ_τ₂ⱼ, ∇_dot_qᶜ, with_tracers
 using Oceananigans.TurbulenceClosures.TKEBasedVerticalDiffusivities: FlavorOfCATKE
 using Oceananigans.Models.HydrostaticFreeSurfaceModels: HydrostaticFreeSurfaceModel
-using Oceananigans.TimeSteppers: TimeSteppers, Clock, time_step!, update_state!
+using Oceananigans.TimeSteppers: TimeSteppers, Clock, time_step!, update_state!, tick!
 using Oceananigans.Utils: configure_kernel, launch!
 using Oceananigans.Models.HydrostaticFreeSurfaceModels.SplitExplicitFreeSurfaces:
     SplitExplicitFreeSurfaces, SplitExplicitFreeSurface, ExtendedHalos,
     _split_explicit_barotropic_velocity!, _split_explicit_free_surface!
 
-using NumericalEarth: OceanOnlyModel, PrescribedAtmosphere, PrescribedRadiation, SurfaceRadiationProperties,
-                      regrid_bathymetry
+using NumericalEarth: OceanOnlyModel, OceanSeaIceModel, EarthSystemModel, PrescribedAtmosphere, PrescribedRadiation,
+                      SurfaceRadiationProperties, regrid_bathymetry
 using NumericalEarth.Oceans: ocean_simulation
+using NumericalEarth.SeaIces: sea_ice_simulation
+using NumericalEarth.Radiations: SeaIceAlbedo
 using NumericalEarth.DataWrangling: Metadatum
 using NumericalEarth.DataWrangling.WOA: WOAAnnual
 using NumericalEarth.DataWrangling.ECCO: ECCO4Monthly
 using NumericalEarth.DataWrangling.JRA55: RepeatYearJRA55, JRA55PrescribedAtmosphere, JRA55PrescribedRadiation
 using NumericalEarth.EarthSystemModels: default_sea_ice, reference_density, heat_capacity
-using NumericalEarth.EarthSystemModels.InterfaceComputations: ComponentInterfaces, net_fluxes
+using NumericalEarth.EarthSystemModels.InterfaceComputations: ComponentInterfaces, net_fluxes, FixedIterations,
+                                                              InterfaceTemperatureMeltwater
 
 using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_advection, exponential_scale, νhb,
-                       ncar_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar
+                       ncar_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar,
+                       ncar_atmosphere_sea_ice_fluxes, corrected_ice_ocean_heat_flux, saturation_enhanced_humidities
+
+using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, compute_tendencies!, dynamic_time_step!
+using ClimaSeaIce.SeaIceDynamics: time_step_momentum!
+using ClimaSeaIce.SeaIceThermodynamics: thermodynamic_time_step!, UniformThicknessDistribution
 
 using KernelAbstractions: @kernel, @index
 using Reactant: Reactant, @compile, @trace, @allowscalar
@@ -72,5 +80,6 @@ include("adjoint_trace.jl")
 include("checkpointed_gradient.jl")
 include("step_jacobian.jl")
 include("calibration.jl")
+include("ocean_sea_ice_model.jl")
 
 end # module OMIPAdjoint
