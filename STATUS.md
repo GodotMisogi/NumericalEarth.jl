@@ -1,4 +1,4 @@
-# OMIP adjoint: status as of 2026-11-27
+# OMIP adjoint: status as of 2026-11-29
 
 Branch `ajs/omip-adjoint-oc117` (fork GodotMisogi, Oceananigans 0.117.2, Reactant 0.2.309), checked out in the
 main checkouts only: `~/.julia/dev/NumericalEarth.jl` on the Mac and `/work/09603/ajseth/vista/.julia/dev/NumericalEarth.jl`,
@@ -22,6 +22,7 @@ hashes cited in these records before then are on `ajs/omip-adjoint-oc117-history
 | 1° (360 × 180) | forward model NaN by day 1 at Δt = 2 h, 50 substeps (3591885, 1158106); finite for 90 days with 100 substeps (1158107) or Δt = 1 h (1158108); 90-day adjoint NaN even with frozen mixing and buoyancy gradients (1158947); one-step Jacobian 19–24 per step with frozen gradients, 6.5–10 with GM/Redi off, in momentum (1160770/1, 1160555), 0.99 with upwind3 advection (1161247); **90-day adjoint bounded with upwind3** and frozen gradients: ≤ 7.2e2, max\|g\| 1.2, J 14.51 Sv (1161433) |
 | Calibration of GM/Redi κ (twin, 2° 90 days, upwind3, frozen) | BFGS recovers κ = 1000, 1000 from 600, 600 to 0.05 % in 9 iterations (1164314); the frozen adjoint's ∂J/∂log κ is 0.31 and 0.76 of the central difference (LOGBOOK finding 22), and the 14-day misfit is rough in κ; **4 windows over MPI recover κ = 1000.0, 1000.0** by iteration 8 (1166675); with MPICH's progress thread and preallocated checkpoints **an iteration of 4 windows costs one window, ~1.5 min** (1170933, finding 26). The frozen-CATKE adjoint is the right one: the CATKE-differentiated adjoint is wrong from ~120 steps (finding 24). The flux sensitivities' grid-scale part is real; the stress gradient is smoothed by its face interpolation (finding 25); flux controls through 2 passes of the smoothing S are as smooth as the stress (`flux_smoothing_passes`, finding 28). The frozen-CATKE bias in convecting columns is accepted (11-26). The remaining grid-scale flux structure is the section, the boundary paths and a row-to-row stripe in convecting columns at 2° and 1°; S removes the stripe, a band-averaged objective does not (finding 30). Along smoothed regional flux directions (1° 90 days, convecting and stable columns) the frozen adjoint matches central differences to their noise, ±5–25 % (1175918, finding 31). J(κ) scans (1172435, 1172436, finding 29): J has a derivative at h ≥ 0.0125, and the frozen adjoint is 0.25–0.6 of it in κ_skew and 0.6–0.9 in κ_symmetric; central differences are exact and cheaper for κ |
 | 0.5° (720 × 360), ECCO4, upwind3, frozen | forward 90 days at Δt = 1 h and 2 h for Nz = 20 and 40; NaN within 10 days at 3 h (vertical CFL, finding 33). One reverse step: 57.3 GiB at Nz = 20 (**fits one GH200**, peak 62.3 of 71.3 GiB), 102.9 GiB at Nz = 40 (**does not fit**); ~11 kB per cell at every resolution; checkpoint 2.33 / 3.61 GiB on the host (1174920–29, finding 32). 8-step gradient at Δt = 2 h: **runs** with the pool at 0.9 of the GPU (reverse step ~61 GiB), 19.5 s per evaluation, secants within 0.3 % at large h (1178569, finding 34) |
+| Ocean + thermodynamic sea ice (S1; `sea_ice` key, `src/ocean_sea_ice_model.jl`) | Simone's forward OMIP ice without dynamics, advection and snow, JRA55 atmosphere, objective northern ice volume. **2-step checkpointed gradient wrt the 10-m winds exact**: Taylor 3.3e-7, 0 of 14 shadows non-finite, primal within 1.08e-6 of the CPU twin (1178719, 1178716, finding 35). The fused window fails in MLIR (`enzyme.get` does not dominate its use), so ice runs use `checkpoints`. Not tested: long windows, other controls |
 | Sharding within a window | **paused 11-26** (finding 27): PJRT corrupts sharded copies (Reactant.jl #3844); under IFRT the build fails across processes (`copyto!` to a non-addressable device, 1171559) and in one process (aliased reshard, `TODO(#2234)`, 3615047), and each gradient call is ~4× slower. Reactant.jl #3847 and an MWE on #2234 posted |
 
 ## The long-window adjoint growth
@@ -103,6 +104,8 @@ before the end of the window, near coasts and fronts. What is known:
 8. Set aside (user, 11-28): a smooth convective-mixing surrogate used only in the adjoint, for the frozen-CATKE bias in
    grid-scale convecting directions (findings 25, 28); along smoothed regional directions the bias is inside the
    finite differences' noise (finding 31).
+9. Sea ice (from 11-28): S1 done (finding 35). Next: a 14-day checkpointed window with the adjoint trace, then S2
+   (ice advection in free drift) and S3 (EVP).
 
 ## Constraints to remember
 

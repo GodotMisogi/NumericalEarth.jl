@@ -479,6 +479,30 @@ Reference numbers (LS6 A100, Nz = 20):
    remainder halves with h at the two largest h (first order, a gradient bias of ~0.3 %, the frozen mixing and
    gradients' as in finding 16), then reaches the noise in J; the extrapolated slope 6.652 (2.8 %) and the
    MISMATCH verdict are the small-h criterion, and the job is FAILED for that `@test` only. One direction tested.
+35. **Ocean coupled to thermodynamic sea ice: the 2-step gradient of ice volume is exact (11-28).** Stage S1 of
+   the differentiable ocean–sea-ice model (`src/ocean_sea_ice_model.jl`, config key `sea_ice`). Simone's forward
+   OMIP ice (`build_sea_ice` in `src/omip_simulation.jl`) without dynamics, advection and snow: ClimaSeaIce 0.7.3
+   slab thermodynamics, conductivity 2, salinity 4, h and ℵ from ECCO4 at `initial_date`; JRA55 atmosphere, NCAR
+   bulk fluxes with 5 fixed iterations for the atmosphere–ice solver, `SeaIceAlbedo`, `OceanSeaIceModel`. Objective
+   `SeaIceVolume` (northern hemisphere, 10³ km³). 2° × 20 levels, Δt = 2 h, upwind3, nothing frozen, 2 steps on 2
+   checkpoints (`sea_ice_thermodynamic_nz20_2step_checkpointed.json`, 1178719): compile 19.2 min, gradient 48.7 s
+   then 0.78 s, repeat identical (max|Δg| 1.7e-21), J 18.2366, max|g| 4.519e-5 per m s⁻¹, 0 of 14 shadows
+   non-finite, ocean and all atmosphere and radiation shadows non-zero. Taylor along the 10-m wind gradient:
+   finite-difference slope 1.21151306e-4, adjoint 1.21151265e-4 (3.3e-7), remainder rate ≈ 4: VERIFIED. Reactant
+   primal against the CPU twin 1.08e-6 (1178716); not compared with the ocean-only residual. What it took:
+   - ClimaSeaIce has no Reactant extension: its `time_step!` is overridden for a traced clock (tendencies, ice
+     thermodynamics, `tick!`, `update_state!`; TODO upstream), and the ice clock and fields join the snapshot.
+   - The frazil heat flux reads the ice simulation's Δt (`sea_ice_ocean_fluxes.jl`), which Reactant's compiled
+     `time_step!(sim, Δt)` does not store: with the 5-min default the primal was 18.5716 against 18.2366 on the
+     CPU (1178565). `sea_ice_simulation` now gets the model's Δt (`af7fbc20`). The forward `build_sea_ice` also
+     leaves the default, which on the CPU affects only the first flux evaluation.
+   - The fused window (`build_gradient`, one traced loop) does not compile with ice: MLIR pipeline "all" fails
+     with `operand #0 does not dominate this use` on an `enzyme.get` of a `tensor<1x76x196xf64>` gradient in the
+     window's `traced_while` (1178565, 1178716). The per-step checkpointed gradient compiles. No MWE yet.
+   - `update_state!` is not idempotent with a fixed-iteration flux solver (the skin temperature is its first
+     guess), so a restore refreshes ice, coupler and ocean diagnostics in that order (`refresh_diagnostics!`).
+   Not tested: more than 2 steps, any control but the winds, the southern hemisphere, the adjoint's growth
+   through freezing and melting switches.
 ## Tooling added
 
 | File | Purpose |
@@ -610,6 +634,9 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1174920–25 | `H05*`: forward health, 0.5° Nz = 20 and 40, Δt = 1, 2, 3 h (`health_ecco4_halfdegree_nz*_90day_upwind3_dt*.json`, `789c085b`) | finding 33 |
 | Vista 1177633 | `G05z20`: 0.5° Nz = 20 8-step frozen gradient, Δt = 2 h, Taylor check (`ecco4_halfdegree_nz20_8step_upwind3_frozen_checkpointed.json`) | two evaluations fine; out of device memory (one 60.91 GiB allocation) at the Taylor check; finding 34 |
 | Vista 1178569 | `G05z20m9`: the same with `gpu_memory_fraction` 0.9 | finding 34; Taylor 0.3 % at large h, MISMATCH on the small-h criterion |
+| Vista 1178565 | S1: ocean + thermodynamic sea ice, 2 steps, cpu/primal/gradient (`sea_ice_thermodynamic_nz20_2step.json`, `1bbaf6de`) | primal 18.5716 against CPU 18.2366 (frazil Δt); fused gradient fails in MLIR; finding 35 |
+| Vista 1178716 | the same after `af7fbc20` | primal matches the CPU to 1.08e-6; fused gradient fails as before |
+| Vista 1178719 | the same, checkpointed (`sea_ice_thermodynamic_nz20_2step_checkpointed.json`, `e9238108`) | Taylor 3.3e-7, VERIFIED; finding 35 |
 | Vista 1177634 | `Mem2sync`: 2° `memory_probe.jl` with synchronized step times | as 1174929; 0.02 and 0.04 s per forward and reverse step are then real at 2° |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
@@ -638,6 +665,11 @@ Reference numbers (LS6 A100, Nz = 20):
   with `gpu_memory_fraction` 0.9 (one reverse step ~61 GiB of ~86). Next: the adjoint's growth over 14–90 days.
   Nz = 40, and margin at Nz = 20, need less device memory per reverse step: compile the step's three RK3 stages
   as separate thunks (stage inputs on the device), or shard.
+- Sea ice (finding 35): S1 (thermodynamics only) verified over 2 steps. Next: a 14-day checkpointed window with
+  the adjoint trace (growth through freezing and melting switches); then S2, ice advection in free drift; S3,
+  EVP with rolled substeps or a frozen rheology. Report the fused-window `enzyme.get` dominance failure upstream
+  with an MWE; move the traced `time_step!` to a ClimaSeaIce Reactant extension; `AdjointTrace` and the damping
+  cover the ocean fields only.
 - Sharding: paused 11-26 (finding 27). Resume when a window no longer fits on one GPU, after the two Reactant
   gaps are fixed and IFRT's per-call cost is understood; then `Partition(3, 1)`, 1°, and windows × shards.
   Proposed on `ajs/omip-adjoint-parallel`, not applied: the distributed probe rethrows a failure instead of
@@ -1166,6 +1198,13 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   GH200 (peak 62.3 of 71.3 GiB) and Nz = 40 does not (asks for 102.9 GiB) (finding 32); forward, Δt = 2 h runs 90
   days at both level counts and 3 h is NaN within 10 days on the explicit vertical advection (finding 33).
   `forward_health.jl` now stops at a non-finite objective.
+
+### 2026-11-28 (sea ice)
+
+- Differentiable ocean–sea-ice model started, in stages: S1 thermodynamics only, S2 advection in free drift, S3
+  EVP. The ice follows Simone's forward OMIP setup. S1 set up (`1bbaf6de`), frazil Δt fixed (`af7fbc20`), 2-step
+  wind gradient of northern ice volume verified with the checkpointed path (`e9238108`, 1178719, finding 35). The
+  fused window does not compile with ice.
 
 ### 2026-11-29
 
