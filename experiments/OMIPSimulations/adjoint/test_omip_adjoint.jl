@@ -66,6 +66,7 @@
 # passes of `smooth_flux_controls`; the gradient stage saves ∂J/∂c = Sᵀ ∂J/∂Q, and `fd_scan` moves the fluxes along S d.
 # Optional `average_days` (needs `checkpoints`): the objective is averaged over the window's last
 # `average_days` instead of taken at its end; the primal stage evaluates the end value, so it does not apply.
+# Optional `gpu_memory_fraction` (default 0.75, Reactant's): the fraction of GPU memory XLA's pool reserves.
 # ==============================================================================
 
 using OMIPAdjoint
@@ -84,6 +85,8 @@ ENV["DATADEPS_ALWAYS_ACCEPT"] = "true"   # the WOA download goes through DataDep
 config_path = length(ARGS) >= 1 ? ARGS[1] : joinpath(@__DIR__, "configs", "twodegree_nz20_1step.json")
 P = JSON.parsefile(config_path)
 stages = Symbol.(strip.(split(P["stages"], ",")))
+# Read when Reactant first creates its GPU client, which no call before this one has.
+haskey(P, "gpu_memory_fraction") && (Reactant.XLA.XLA_REACTANT_GPU_MEM_FRACTION[] = P["gpu_memory_fraction"])
 Nz, n_steps, Δt, substeps = P["Nz"], P["steps"], Float64(P["dt"]), P["substeps"]
 Nx, Ny = get(P, "Nx", 180), get(P, "Ny", 60)   # 2° tripolar by default
 forcing = get(P, "forcing", "jra55")

@@ -12,7 +12,8 @@
 #
 # Config keys: Nx, Ny, Nz, dt, substeps, n_months, eddy_diffusivity, advection, backend, roll_barotropic_substeps,
 # frozen_mixing, frozen_buoyancy_gradients (as in test_omip_adjoint.jl, ECCO4 forcing only), plus
-#   steps    forward and reverse steps measured (each is timed; the first of each includes its first-call cost)
+#   steps    forward and reverse steps measured (each timed to its outputs' completion; the first of each includes
+#            its first-call cost)
 #   output   the results file (relative to adjoint/)
 # ==============================================================================
 
@@ -111,16 +112,19 @@ restore_state!(model, state)
 thunks.refresh(model)
 forward_seconds = Float64[]
 for n in 1:n_steps
-    t = time(); thunks.step(model, Δt); push!(forward_seconds, time() - t)
+    t = time(); thunks.step(model, Δt); foreach(Reactant.synchronize, arrays); push!(forward_seconds, time() - t)
     measure("after forward step $n")
 end
 results["forward_seconds"] = forward_seconds
 
 dmodel = make_zero(model)
+shadow_arrays = device_arrays(dmodel)
 before_reverse = measure("shadow model allocated")
 reverse_seconds = Float64[]
 for n in 1:n_steps
-    t = time(); thunks.reverse_step(model, dmodel, Δt); push!(reverse_seconds, time() - t)
+    t = time(); thunks.reverse_step(model, dmodel, Δt)
+    foreach(Reactant.synchronize, arrays); foreach(Reactant.synchronize, shadow_arrays)
+    push!(reverse_seconds, time() - t)
     measure("after reverse step $n")
 end
 results["reverse_seconds"] = reverse_seconds
