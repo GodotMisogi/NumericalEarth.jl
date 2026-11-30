@@ -149,6 +149,38 @@ Gradient of the objective with respect to the forcing controls of `dmodel`'s mod
 """
 forcing_gradient(dmodel) = map(interior_slices, forcing_fields(dmodel))
 
+# Interior temperature and salinity of the ocean shadows: after a gradient evaluation, the gradient with respect to
+# the window's initial state.
+ocean_initial_state_adjoint(dmodel) = (T = Array(interior(ocean_model(dmodel).tracers.T)),
+                                       S = Array(interior(ocean_model(dmodel).tracers.S)))
+
+"""
+$(TYPEDSIGNATURES)
+
+The gradient of the objective with respect to the window's initial state, read from `dmodel` after a gradient
+evaluation: ocean temperature and salinity, and the ice thickness and concentration when the model has sea ice.
+"""
+initial_state_adjoint(dmodel) = ocean_initial_state_adjoint(dmodel)
+
+"""
+$(TYPEDSIGNATURES)
+
+A wind-speed perturbation as forcing controls `(u, v)` of size `(Nx, Ny, 1, Nt)`: the unit vector along the 10-m wind
+of `model`'s atmosphere at the cells of `forcing_grid` inside `boxes` (as for [`SeaIceVolume`](@ref)) and the slices
+whose `times` (s from the window's start) lie in `days`, zero elsewhere. Moving the controls by `h` along it raises the
+wind speed by `h` there and keeps the direction.
+"""
+function wind_speed_direction(model, forcing_grid, times; boxes, days)
+    u, v = map(interior_slices, wind_fields(model))
+    Nx, Ny, Nz = size(forcing_grid)
+    inside = [in_boxes(λnode(i, j, Nz, forcing_grid, Center(), Center(), Center()),
+                       φnode(i, j, Nz, forcing_grid, Center(), Center(), Center()), boxes) for i in 1:Nx, j in 1:Ny]
+    window = [days[1] * 86400 <= t < days[2] * 86400 for t in times]
+    mask = reshape(inside, Nx, Ny, 1, 1) .* reshape(window, 1, 1, 1, :)
+    speed = max.(hypot.(u, v), eps())
+    return (u = mask .* u ./ speed, v = mask .* v ./ speed)
+end
+
 # The GM/Redi closure of the ocean model, or nothing.
 function eddy_closure(model)
     closures = ocean_model(model).closure
