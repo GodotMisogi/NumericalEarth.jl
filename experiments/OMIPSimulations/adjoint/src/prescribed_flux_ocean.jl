@@ -70,6 +70,36 @@ function TimeSteppers.time_step!(model::PrescribedFluxOcean, Δt)
     return nothing
 end
 
+# Stage `stage` of the ocean's split Runge-Kutta `time_step!`, the last one completing the step as `time_step!` does.
+# Every stage restarts from the fields cached at tⁿ, so a later stage recovers tⁿ from the previous stage's time.
+function time_step_stage!(model::PrescribedFluxOcean, Δt, ::Val{stage}) where stage
+    ocean = model.ocean.model
+    clock = ocean.clock
+    β = ocean.timestepper.β
+    if stage == 1
+        cache_current_fields!(ocean)
+        cache_boundary_conditions!(ocean)
+        tⁿ = clock.time
+    else
+        tⁿ = clock.time - Δt / β[stage - 1]
+    end
+    Δτ = Δt / β[stage]
+    clock.stage = stage
+    clock.last_stage_Δt = Δτ
+    rk_substep!(ocean, Δτ, [])
+    step_closure_prognostics!(ocean, Δτ)
+    clock.time = tⁿ + Δτ
+    if stage == ocean.timestepper.Nstages
+        clock.last_Δt = Δt
+        update_state!(ocean, [])
+        clock.iteration += 1
+        update_state!(model)
+    else
+        update_state!(ocean, [])
+    end
+    return nothing
+end
+
 component_clocks(model::PrescribedFluxOcean) = (ocean_model(model).clock,)
 wind_fields(model::PrescribedFluxOcean) = (u = model.stress.east, v = model.stress.north)
 forcing_fields(model::PrescribedFluxOcean) = (; wind_fields(model)..., heat_flux = model.heat_flux,

@@ -63,18 +63,19 @@ function device_pool_stats()
     return stats.bytes_limit === nothing ? nothing : stats
 end
 
-# A reverse step needs about ten times the device memory of a forward step, so the half pool of garbage that
-# `collect_device_garbage` allows can leave too little room for one. Collect before one unless the bytes in use plus
-# `need[]`, the most a reverse step was seen to need, fit the pool. XLA's peak never resets, so the peak after a step that follows a
-# collection, minus the bytes in use after that collection, bounds the need from above. `need[] < 0` is unmeasured.
-function reverse_step_collecting!(model, dmodel, thunks, Δt, need)
+# A reverse pass needs about ten times the device memory of a forward step, so the half pool of garbage that
+# `collect_device_garbage` allows can leave too little room for one. Collect before `reverse!` unless the bytes in
+# use plus `need[]`, the most a reverse pass was seen to need, fit the pool. XLA's peak never resets, so the peak
+# after a pass that follows a collection, minus the bytes in use after it, bounds the need from above. `need[] < 0`
+# is unmeasured.
+function reverse_step_collecting!(reverse!, model, dmodel, Δt, need)
     stats = device_pool_stats()
     if stats === nothing || 0 <= need[] && stats.bytes_in_use + need[] < stats.bytes_limit
-        thunks.reverse_step(model, dmodel, Δt)
+        reverse!(model, dmodel, Δt)
     else
         GC.gc()
         in_use = Reactant.XLA.allocatorstats().bytes_in_use
-        thunks.reverse_step(model, dmodel, Δt)
+        reverse!(model, dmodel, Δt)
         need[] = Reactant.XLA.allocatorstats().peak_bytes_in_use - in_use
     end
     return nothing
@@ -102,31 +103,42 @@ reverse_refresh!(model, dmodel) =
 reverse_step!(model, dmodel, Δt) =
     autodiff(set_strong_zero(Reverse), time_step!, Const, Duplicated(model, dmodel), Const(Δt))
 
+reverse_stage!(model, dmodel, Δt, stage) =
+    autodiff(set_strong_zero(Reverse), time_step_stage!, Const, Duplicated(model, dmodel), Const(Δt), Const(stage))
+
 reverse_objective!(model, dmodel, obj) =
     autodiff(set_strong_zero(ReverseWithPrimal), objective_value, Active, Duplicated(model, dmodel), Const(obj))
 
-# Reverse the step the model holds the input of (step m, input xₘ₋₁), apply the adjoint damping, if any (the
-# adjoint of a damping step between steps m - 1 and m), then seed the adjoint of xₘ₋₁ when it is averaged. The
-# seed must come after the step's reverse pass, which turns the adjoint of xₘ into that of xₘ₋₁. By then the
-# model no longer holds xₘ₋₁, but the objective is linear in the velocities, so its gradient (the seed) does not
-# depend on the state; its value is taken from xₘ₋₁ before the reverse pass. Returns ψ(xₘ₋₁) when averaged,
-# else 0.
-function reverse_step_with_average!(model, dmodel, thunks, obj, Δt, averaged, need)
+# Reverse piece p, which the model holds the input of: stage s of step n, each step being `S` pieces. Once a step's
+# first stage is reversed, `dmodel` is the adjoint of the step's input xₙ₋₁: apply the adjoint damping, if any (the
+# adjoint of a damping step between steps n - 1 and n), then seed it when xₙ₋₁ is averaged. The seed must come after
+# the reverse pass, which turns the adjoint of xₙ into that of xₙ₋₁. By then the model no longer holds xₙ₋₁, but the
+# objective is linear in the velocities, so its gradient (the seed) does not depend on the state; its value is taken
+# from xₙ₋₁ before the reverse pass. Returns ψ(xₙ₋₁) when averaged, else 0.
+function reverse_piece!(model, dmodel, thunks, obj, Δt, p, S, first_averaged, need, trace, n_steps)
+    n, s = fldmod1(p, S)
+    averaged = s == 1 && n - 1 >= first_averaged
     ψ = averaged ? host_number(thunks.objective(model, obj)) : 0.0
-    reverse_step_collecting!(model, dmodel, thunks, Δt, need)
-    thunks.damp(dmodel)
-    averaged && thunks.reverse_objective(model, dmodel, obj)
+    reverse_step_collecting!(thunks.reverse_stages[s], model, dmodel, Δt, need)
+    if s == 1
+        thunks.damp(dmodel)
+        averaged && thunks.reverse_objective(model, dmodel, obj)
+        record_adjoint!(trace, dmodel, n, n_steps)
+    end
     return ψ
 end
 
-# Run the steps forward on the Revolve schedule, then back through their reverse passes. The model starts
-# at the window's first step input; `dmodel` ends as the adjoint of that input, seeded with a unit weight for
-# each of the last `average_steps` states. Returns the sum of the objective over those states.
+# Run the steps forward on the Revolve schedule, then back through their reverse passes, a compiled piece (a whole
+# step, or one of its stages) at a time. The model starts at the window's first step input; `dmodel` ends as the
+# adjoint of that input, seeded with a unit weight for each of the last `average_steps` states. Returns the sum of
+# the objective over those states.
 function revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkpoints, slots, average_steps, trace,
                         need)
-    schedule = Revolve{Nothing}(n_steps, min(checkpoints, n_steps))
+    S = length(thunks.stages)
+    n_pieces = S * n_steps
+    schedule = Revolve{Nothing}(n_pieces, min(checkpoints, n_pieces))
     first_averaged = n_steps - average_steps + 1    # states xₙ with n ≥ first_averaged enter the average
-    m = n_steps                                     # the step reversed next
+    p = n_pieces                                    # the piece reversed next
     J = NaN
     while true
         action = next_action!(schedule)
@@ -137,25 +149,23 @@ function revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkp
         elseif flag == Checkpointing.restore
             restore_memory!(model, arrays, slots[action.cpnum])
         elseif flag == Checkpointing.forward
-            for _ in action.startiteration:(action.iteration - 1)
-                thunks.step(model, Δt)
+            for j in action.startiteration:(action.iteration - 1)    # piece j + 1
+                thunks.stages[mod1(j + 1, S)](model, Δt)
                 collect_device_garbage()
             end
         elseif flag == Checkpointing.firstuturn
-            # The model holds the last step's input: step to the end, seed the adjoint with the objective's.
+            # The model holds the last piece's input: step to the end, seed the adjoint with the objective's.
             input = memory_snapshot(model, arrays)
-            thunks.step(model, Δt)
+            thunks.stages[S](model, Δt)
             J = host_number(thunks.reverse_objective(model, dmodel, obj)[2])
             restore_memory!(model, arrays, input)
-            J += reverse_step_with_average!(model, dmodel, thunks, obj, Δt, m - 1 >= first_averaged, need)
-            record_adjoint!(trace, dmodel, m, n_steps)
-            m -= 1
+            J += reverse_piece!(model, dmodel, thunks, obj, Δt, p, S, first_averaged, need, trace, n_steps)
+            p -= 1
         elseif flag == Checkpointing.uturn
-            J += reverse_step_with_average!(model, dmodel, thunks, obj, Δt, m - 1 >= first_averaged, need)
-            record_adjoint!(trace, dmodel, m, n_steps)
-            m -= 1
+            J += reverse_piece!(model, dmodel, thunks, obj, Δt, p, S, first_averaged, need, trace, n_steps)
+            p -= 1
         elseif flag == Checkpointing.done
-            m == 0 || error("Revolve reversed $(n_steps - m) of $n_steps steps")
+            p == 0 || error("Revolve reversed $(n_pieces - p) of $n_pieces pieces")
             return J
         else
             error("unexpected Revolve action $flag")
@@ -177,30 +187,49 @@ device arrays (host memory), so the compile cost does not depend on `n_steps` an
 logarithmically with it. With `adjoint_damping`, an [`AdjointDamping`](@ref), the adjoint is damped after each
 step's reverse pass, so the result approximates the gradient; the forward trajectory is unchanged. With
 `adjoint_trace`, an [`AdjointTrace`](@ref), each evaluation records per-field summaries of the adjoint during
-the reverse sweep.
+the reverse sweep. With `split_stages`, each Runge-Kutta stage of a step is compiled and reversed on its own, which
+needs about a stage's device memory instead of a step's.
 """
-function build_checkpointed_gradient(model, state, obj; Δt, adjoint_damping = nothing,
+function build_checkpointed_gradient(model, state, obj; Δt, adjoint_damping = nothing, split_stages = false,
                                      compile_options = adjoint_compile_options(), while_unroll_threshold = 0,
                                      kwargs...)
-    thunks = compile_checkpointed_thunks(model, obj; Δt, adjoint_damping, compile_options, while_unroll_threshold)
+    thunks = compile_checkpointed_thunks(model, obj; Δt, adjoint_damping, split_stages, compile_options,
+                                         while_unroll_threshold)
     return checkpointed_gradient(thunks, model, state, obj; Δt, kwargs...)
 end
 
 """
 $(TYPEDSIGNATURES)
 
-The compiled pieces of [`build_checkpointed_gradient`](@ref): the diagnostic refresh, one time step, the reverse
-passes of the refresh, the step and the objective `obj`, the objective itself, and the adjoint damping. `obj` may
-hold device arrays, which are inputs of the compiled objective and can be overwritten between calls.
+The compiled pieces of [`build_checkpointed_gradient`](@ref): the diagnostic refresh, one time step, the pieces a
+step is reversed in (`stages`, and their reverse passes `reverse_stages`: the step itself, or with `split_stages`
+each of its Runge-Kutta stages), the reverse passes of the refresh and the objective `obj`, the objective itself,
+and the adjoint damping. `obj` may hold device arrays, which are inputs of the compiled objective and can be
+overwritten between calls.
 """
-function compile_checkpointed_thunks(model, obj; Δt, adjoint_damping = nothing,
+function compile_checkpointed_thunks(model, obj; Δt, adjoint_damping = nothing, split_stages = false,
                                      compile_options = adjoint_compile_options(), while_unroll_threshold = 0)
     return with_while_unroll_threshold(while_unroll_threshold) do
         dmodel = make_zero(model)
+        step = @compile(compile_options = compile_options, time_step!(model, Δt))
+        if split_stages
+            n_stages = ocean_model(model).timestepper.Nstages
+            # A compiled thunk takes every argument it was compiled with, so each stage closes over its `Val`
+            stages = ntuple(n_stages) do s
+                stage! = @compile(compile_options = compile_options, time_step_stage!(model, Δt, Val(s)))
+                (model, Δt) -> stage!(model, Δt, Val(s))
+            end
+            reverse_stages = ntuple(n_stages) do s
+                reverse! = @compile(compile_options = compile_options, reverse_stage!(model, dmodel, Δt, Val(s)))
+                (model, dmodel, Δt) -> reverse!(model, dmodel, Δt, Val(s))
+            end
+        else
+            stages = (step,)
+            reverse_stages = (@compile(compile_options = compile_options, reverse_step!(model, dmodel, Δt)),)
+        end
         (refresh = @compile(compile_options = compile_options, refresh_diagnostics!(model)),
-         step = @compile(compile_options = compile_options, time_step!(model, Δt)),
+         step, stages, reverse_stages,
          reverse_refresh = @compile(compile_options = compile_options, reverse_refresh!(model, dmodel)),
-         reverse_step = @compile(compile_options = compile_options, reverse_step!(model, dmodel, Δt)),
          reverse_objective = @compile(compile_options = compile_options, reverse_objective!(model, dmodel, obj)),
          objective = @compile(compile_options = compile_options, objective_value(model, obj)),
          damp = compile_adjoint_damping(model, dmodel, adjoint_damping, compile_options))

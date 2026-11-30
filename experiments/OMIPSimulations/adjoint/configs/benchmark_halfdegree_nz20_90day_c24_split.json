@@ -1,0 +1,20 @@
+{
+  "_comment": "0.5° gradient against forward cost and memory, 90-day window, 24 checkpoints, each RK3 stage reversed on its own (gradient_benchmark.jl).",
+  "forcing": "ecco4",
+  "n_months": 5,
+  "dt": 7200.0,
+  "backend": "gpu",
+  "roll_barotropic_substeps": true,
+  "frozen_mixing": true,
+  "frozen_buoyancy_gradients": true,
+  "advection": "upwind3",
+  "average_days": 1,
+  "Nx": 720,
+  "Ny": 360,
+  "Nz": 20,
+  "substeps": 200,
+  "split_stages": true,
+  "steps": 1080,
+  "checkpoints": 24,
+  "output": "results/benchmark_halfdegree_nz20_90day_c24_split.jld2"
+}

@@ -1,5 +1,5 @@
 {
-  "_comment": "0.5° counterpart of ecco4_onedegree_nz20_90day_frozen_gradients_trace_upwind3: is the 90-day frozen upwind3 adjoint bounded at 0.5°, and what does a 90-day 0.5° gradient cost on one GH200? Δt = 2 h (finding 33), pool at 0.9 of the GPU (finding 34); 24 checkpoints of 2.33 GiB on the host (finding 32).",
+  "_comment": "0.5° counterpart of ecco4_onedegree_nz20_90day_frozen_gradients_trace_upwind3: is the 90-day frozen upwind3 adjoint bounded at 0.5°, and what does a 90-day 0.5° gradient cost on one GH200? Δt = 2 h (finding 33), pool at 0.9 of the GPU (finding 34); 24 checkpoints of 2.33 GiB on the host (finding 32). Rerun of 1178767 (out of device memory: a 60.89 GiB reverse-step buffer in a fragmented pool) with each Runge-Kutta stage reversed on its own (split_stages).",
   "forcing": "ecco4",
   "n_months": 5,
   "Nx": 720,
@@ -19,5 +19,6 @@
   "average_days": 30,
   "repeat_evaluation": false,
   "gpu_memory_fraction": 0.9,
-  "output": "results/ecco4_adjoint_halfdegree_nz20_90day_upwind3_frozen_trace.jld2"
+  "output": "results/ecco4_adjoint_halfdegree_nz20_90day_upwind3_frozen_trace.jld2",
+  "split_stages": true
 }

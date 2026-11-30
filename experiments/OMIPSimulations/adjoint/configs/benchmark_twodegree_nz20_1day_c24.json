@@ -1,0 +1,20 @@
+{
+  "_comment": "2° gradient against forward cost and memory, 1-day window, 24 checkpoints whatever the window (gradient_benchmark.jl).",
+  "forcing": "ecco4",
+  "n_months": 5,
+  "dt": 7200.0,
+  "backend": "gpu",
+  "roll_barotropic_substeps": true,
+  "frozen_mixing": true,
+  "frozen_buoyancy_gradients": true,
+  "advection": "upwind3",
+  "average_days": 1,
+  "Nx": 180,
+  "Ny": 60,
+  "Nz": 20,
+  "substeps": 50,
+  "split_stages": false,
+  "steps": 12,
+  "checkpoints": 24,
+  "output": "results/benchmark_twodegree_nz20_1day_c24.jld2"
+}

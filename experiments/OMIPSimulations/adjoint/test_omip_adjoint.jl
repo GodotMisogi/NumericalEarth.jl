@@ -72,6 +72,7 @@
 # Optional `average_days` (needs `checkpoints`): the objective is averaged over the window's last
 # `average_days` instead of taken at its end; the primal stage evaluates the end value, so it does not apply.
 # Optional `gpu_memory_fraction` (default 0.75, Reactant's): the fraction of GPU memory XLA's pool reserves.
+# Optional `split_stages` (needs `checkpoints`; default false): compile and reverse each Runge-Kutta stage on its own.
 # ==============================================================================
 
 using OMIPAdjoint
@@ -294,7 +295,8 @@ if :gradient in stages
     evaluate! = checkpoints === nothing ?
         build_gradient(model, state, obj; n_steps, Δt, compile_options = options, while_unroll_threshold, unroll_steps) :
         build_checkpointed_gradient(model, state, obj; n_steps, Δt, checkpoints, average_steps, adjoint_damping,
-                                    adjoint_trace, compile_options = options, while_unroll_threshold)
+                                    adjoint_trace, split_stages = get(P, "split_stages", false),
+                                    compile_options = options, while_unroll_threshold)
     compile_seconds = time() - t0
     stamp(@sprintf("COMPILED %d-step gradient in %.1f min", n_steps, compile_seconds / 60))
 
