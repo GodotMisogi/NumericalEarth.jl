@@ -11,6 +11,9 @@
 #   pairs      optional [[reference label, other label], ...]: cosine, norm ratio and each gradient's
 #              slope along both normalized directions
 #   fd_scans   optional {label: results file holding `fd_scan`}, copied through
+#   copy       optional list of results-file keys copied through for every gradient (e.g. initial_state_adjoint,
+#              adjoint_trace, geometry); a gradient's other controls (gradient_air_temperature, ...) are always
+#              summed over the slices and kept at full resolution as `slice_sum_<name>`
 #   output     the reduced file
 # ==============================================================================
 
@@ -38,9 +41,14 @@ for (label, file) in P["gradients"]
         gu, gv = Float64.(f["gradient_u"]), Float64.(f["gradient_v"])
         g = vcat(vec(gu), vec(gv))
         directions[label] = g
+        others = [k for k in keys(f) if startswith(k, "gradient_") && k ∉ ("gradient_u", "gradient_v")]
+        copied = [k for k in get(P, "copy", String[]) if haskey(f, k)]
         (J = f["J"], sum_u = sum(gu), sum_v = sum(gv), max_abs = maximum(abs, g), norm = norm(g),
          block_u = block_sum(slice_sum(gu), 4), block_v = block_sum(slice_sum(gv), 4),
-         taylor = haskey(f, "taylor") ? f["taylor"] : nothing)
+         slice_sum_u = slice_sum(gu), slice_sum_v = slice_sum(gv),
+         taylor = haskey(f, "taylor") ? f["taylor"] : nothing,
+         others = Dict("slice_sum_" * chopprefix(k, "gradient_") => slice_sum(f[k]) for k in others),
+         copied = Dict(k => f[k] for k in copied))
     end
     reduced["gradient/" * label] = summary
     @printf("%-12s J %+.6f Sv, Σ∂J/∂u %+.4f, Σ∂J/∂v %+.4f, max|g| %.3e, ‖g‖ %.4e\n",
