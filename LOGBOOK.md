@@ -531,6 +531,37 @@ Reference numbers (LS6 A100, Nz = 20):
    unsplit 102.9 GiB at 100 substeps, finding 32), 5.5 and 4.4 kB per cell. Synchronized step times: forward
    0.09 and 0.17 s, reverse (three stages) 0.51 and 0.96 s; compile 14.2 and 22.9 min. The first split jobs
    (1179888–90) failed on calling the compiled stages without their `Val` argument.
+38. **The 14-day frozen ice-volume wind gradient against the full model: right sign everywhere; exact to a few
+   percent over the ice pack and the Fram Strait edge, 20–40 % high where the ocean is open (11-29).** 1180381
+   (`IceFDreg`, `68b1a21f`): central differences of the 14-day forward window (1.1 s each, J equal to the gradient
+   run's to 1.7e-16) along 1 m s⁻¹ more wind speed (unit vectors along the local wind) in six regions, h for 1, ½,
+   ¼, ⅛ m s⁻¹, against gᵀd of 1179928's frozen gradient. Central difference ÷ gᵀd:
+   central Arctic (north of 83°N) days 0–4: 0.97, 0.98, 0.97, 0.96 (gᵀd > 0); days 9–14: 0.89, 0.96, 1.00, 1.00
+   (gᵀd < 0); Fram Strait and Greenland Sea (15°W–25°E, 72–82°N): 0.98, 0.98, 1.00, 0.96 (gᵀd < 0); Barents
+   (30–60°E, 68–78°N): 0.75, 0.74, 0.74, 0.78; Labrador Sea and Baffin Bay: 0.62, 0.63, 0.80, 0.58; north of
+   45°N: 0.15, 0.76, 0.79, 0.81. The early over-ice sensitivity, where the ice-concentration adjoint grows ×30
+   (finding 36), is therefore real in aggregate, and so is the sign change after day 9. The bias is steady in h,
+   not noise, in Barents and north of 45°N, and noisier in the Labrador box (one-sided differences differ by up
+   to 10× at the smallest h: a switch). First guess, the frozen CATKE (stronger wind deepens open-water mixing),
+   is ruled out by finding 39.
+39. **Over open water the ice-volume response to wind is weaker than its derivative; freezing CATKE is not why
+   (11-30).** 7-day (84-step) twins from 1993-01 with the same forward model: frozen CATKE and buoyancy gradients
+   (1180941) and nothing frozen (1180816, the TKE shadow non-zero); both J 19.6641, max|g| 4.02e-5 and 4.04e-5,
+   0 of 14 shadows non-finite, compile 14.3 and 19.2 min, gradient 57 and 59 s. Along six regional wind-speed
+   directions (gᵀd computed in Kaimon from the CPU model's winds, equal to the GPU run's printed gᵀd to all eight
+   digits) the frozen gradient is 0.98–1.04 of the unfrozen. Central differences of the full model (1180940;
+   h for 1, ½, ¼, ⅛ m s⁻¹) ÷ the unfrozen gᵀd: central Arctic days 0–3 0.97, 0.97, 0.96, 0.93; Barents 0.82, 0.79,
+   0.82, 0.96; Fram Strait and Greenland Sea 0.90, 0.96, 1.05, 0.87; Labrador and Baffin 0.76, 0.74, 0.85, 0.67;
+   north of 45°N 0.83, 0.87, 0.88, 0.88 (central Arctic days 4–7: gᵀd 1.2e-7, ratios 0.9–1.6, no signal). So the
+   open-water shortfall is in the forward map, not the adjoint's freezing: the response to ⅛–1 m s⁻¹ is 12–35 %
+   below the local derivative there (threshold processes: freezing at T_f, ℵ bounds). For wind errors of
+   0.5–0.9 m s⁻¹ (Fenty and Heimbach's prior) the linear prediction overstates the open-water ice response by
+   ~20 %; over the pack it holds to a few percent. Small-h scan (1181054, 1/16–1/512 m s⁻¹, four regions): rows
+   whose two one-sided differences are mirror images match the unfrozen gᵀd to 0.04–0.2 % (Barents at 1/256 and
+   1/512 m s⁻¹: 0.998, 1.000; central Arctic at 1/32 and 1/128: 0.998, 0.999); the other rows carry jumps of
+   1–5 × 10⁻⁵ (10³ km³, ~0.01–0.05 km³, 5e-7 to 2.5e-6 of J) that do not scale with h, so J is piecewise smooth
+   (thermodynamic switches: thin-ice cutoff, ℵ bounds, freezing onset). The adjoint is the exact derivative of
+   the smooth pieces; at ⅛–1 m s⁻¹ the response sums many jumps, which over open water lower it by 12–35 %.
 40. **The 0.5° 90-day frozen adjoint is bounded (11-30).** 1180253: 720 × 360 × 20, ECCO4, upwind3, frozen mixing
    and buoyancy gradients, Δt = 2 h (200 substeps), 1080 steps from 1993-01 on 24 checkpoints with `split_stages`,
    AMOC averaged over the last 30 days, pool 0.9 (`ecco4_halfdegree_nz20_90day_upwind3_frozen_trace.json`). Build
@@ -540,6 +571,21 @@ Reference numbers (LS6 A100, Nz = 20):
    step 840 (day 70, 338°E 10°N, surface; T 101 in the same cell); u, v ≤ 31 at 343–344°E 26°N, levels 8–9 (day
    59); Gⁿ.u, Gⁿ.v ≤ 1.1e4 at the seed's step (289°E 26°N, surface). The same size and region as at 1° (finding
    19: peak 7.2e2, S in the subtropical North Atlantic near 343°E 26°N). Not Taylor-checked.
+41. **Labrador Sea and Baffin Bay ice area after 30 days of thermodynamic ice: sensitive to the top 30 m only, not
+   to the Irminger Water layer (11-30).** 1180942 (`labrador_ice_area_nz20_30day_upwind3_frozen.json`): 2°, from
+   ECCO4 1993-01, repeat-year JRA55, 360 steps on 19 checkpoints, frozen; compile 14.2 min, gradient 82.9 s, 0 of 14
+   shadows non-finite. Reduced on LS6 (3625466, `reduce_labrador_ice_area_30day.json`). The box's ice area grows
+   1.24 → 2.00 × 10⁶ km², 92 % of its 2.17 × 10⁶ km² of ocean (Fenty and Heimbach's 1996/97 maximum over their
+   domain: 1.31 × 10⁶ km²): without ice motion nothing converges into warm water to melt, so the box fills.
+   ∂A/∂T₀ summed over the region (km² per K, per level): −27.6 at 10 m, −19.4 at 31 m, −1.1 at 57 m, |·| ≤ 0.04
+   at 130–530 m, +0.1 to +1.3 below 1000 m; largest cells in northern Baffin Bay (72–76°N, 60–76°W, surface
+   −1.8 °C, S 32–33), the Labrador Sea edge near zero. ∂A/∂S₀ negative through the upper 180 m (−18 to −30 per
+   level, about −130 km² per g/kg in total; fresher, more ice, the direction of their preconditioning result),
+   ≈ 0 at 200–500 m. ∂A/∂h₀ −965 km² per m, ∂A/∂ℵ₀ +1.3 × 10⁴ km² per unit; air temperature over the 30 days
+   −2.3 × 10³ km² per K (a 2 °C bias, their prior: −0.2 % of A). So this model has no route from the subsurface
+   heat to the ice edge within a month, which is their mechanism (ice converging on Irminger Water); expected
+   without advection (their question 1). Next for the comparison: ice advection (S2), and an objective that
+   does not saturate (the ice edge or the area south of the front, at their quasi-equilibrium date).
 ## Tooling added
 
 | File | Purpose |
@@ -675,6 +721,10 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1178716 | the same after `af7fbc20` | primal matches the CPU to 1.08e-6; fused gradient fails as before |
 | Vista 1178719 | the same, checkpointed (`sea_ice_thermodynamic_nz20_2step_checkpointed.json`, `e9238108`) | Taylor 3.3e-7, VERIFIED; finding 35 |
 | Vista 1179928 | `Ice14d`: 14-day frozen ice-volume gradient with the adjoint trace (`sea_ice_thermodynamic_nz20_14day_upwind3_frozen.json`, `323eee95`) | bounded; ℵ shadow ×30 over the first five days; finding 36 |
+| Vista 1180381 | `IceFDreg`: central differences along regional wind-speed perturbations against 1179928's gradient (`sea_ice_thermodynamic_nz20_14day_upwind3_fd_regions.json`, `68b1a21f`) | finding 38: 0.96–1.00 over the pack and the Fram Strait edge, 0.6–0.8 over open water |
+| Vista 1180816, 1180941 | `Ice7dU`, `Ice7dF`: 7-day ice-volume wind gradients, nothing frozen and frozen (`sea_ice_thermodynamic_nz20_7day_upwind3_{unfrozen,frozen}.json`, `c43016eb`) | equal to 4 % along six regional directions; finding 39 |
+| Vista 1180942, LS6 3625466 | `Lab30d`: Labrador Sea and Baffin Bay ice-area gradient, 30 days from 1993-01 (`labrador_ice_area_nz20_30day_upwind3_frozen.json`, `68b1a21f`); its reduction (`reduce_gradients.jl`, `b40606ab`) | finding 41 |
+| Vista 1180940 | `Ice7dFD`: regional central differences of the 7-day window against the unfrozen gradient (`sea_ice_thermodynamic_nz20_7day_upwind3_fd_regions.json`) | finding 39: 0.93–0.97 over the pack, 0.67–0.96 over open water |
 | Vista 1177634 | `Mem2sync`: 2° `memory_probe.jl` with synchronized step times | as 1174929; 0.02 and 0.04 s per forward and reverse step are then real at 2° |
 | Vista 1178767 | `T05z20`: 0.5° Nz = 20 90-day frozen adjoint trace, pool 0.9 (`ecco4_halfdegree_nz20_90day_upwind3_frozen_trace.json`, `83ce9367`) | out of device memory after 21 min (one 60.89 GiB reverse-step buffer, fragmented pool); finding 37 |
 | Vista 1179887, 1180170 | `G2ref`, `G2split`: 2° 8-step frozen gradient, unsplit and `split_stages` (`twodegree_nz20_8step_average4_upwind3_frozen{,_split_stages}.json`) | equal to round-off (≤ 3.3e-12); finding 37 |
@@ -1265,3 +1315,21 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   reversed on its own (`split_stages`, `time_step_stage!`), exact against `time_step!` on the CPU and to
   round-off against the unsplit 2° gradient; 0.5° reverse working set 26 GiB at Nz = 20, 43 GiB at Nz = 40
   (finding 37). Trace resubmitted with it (1180253): bounded over 90 days, 38.5 min per gradient (finding 40).
+- Sea ice, the 14-day wind gradient read as wind speed: 95 % of |g|² north of the equator lies along the local
+  wind, so without ice dynamics the winds act through the bulk fluxes' speed. Binned on 250 km equal-area cells:
+  more wind over the central Arctic, Barents and Kara, Chukchi and Labrador gives more ice, along the Fram Strait
+  and Greenland Sea edge less; north of 45°N +6.8 km³ per m s⁻¹ over open water and +1.3 over ice, mostly from
+  days 0–4, with the over-ice part negative after day 9. Not checked against finite differences yet.
+- Regional finite differences and the Labrador Sea objective (`68b1a21f`): `SeaIceArea`, ice objectives over
+  longitude–latitude boxes, air temperature in the ice model's forcing gradient, `initial_state_adjoint`, and
+  `fd_regions` scans along wind-speed perturbations (`wind_speed_direction`); checked on the CPU. Submitted
+  1180381 (`IceFDreg`, six regions against the 14-day gradient) and 1180382 (`Lab30d`, Labrador Sea and Baffin
+  Bay ice area on day 30 from 1993-01, frozen, traced, initial-state adjoint).
+- Fenty and Heimbach (2013, JPO 43, 884–904; DOI 10.1175/JPO-D-12-065.1) read: a ⅓° regional MITgcm state
+  estimate of 1996/97 (also 1992/93, 2003/04) whose adjoint approximates KPP, GM and the ice dynamics, as ours
+  freezes CATKE and the buoyancy gradients. No sensitivity maps. Reference values: thermohaline front at the 15-m
+  33.25 isohaline, 0.75 °C isotherm, 1026.6 kg m⁻³ outcrop (December climatology); Irminger Water θ ≈ 4.3 °C,
+  S ≈ 34.9 at 200–500 m; quasi-equilibrium 21 Feb – 20 Mar 1997 with MIZ melt up to 6 cm/day balanced by
+  advective convergence, ocean sensible heat up to 500 W m⁻², air–ice fluxes < 10 W m⁻², maximum ice area
+  1.31 × 10⁶ km²; atmospheric prior uncertainties wind speed 0.5/0.9 m s⁻¹, air temperature 2.5/2.0 °C
+  (Table D1). The salinity-preconditioning (SIPW) results are in the companion paper (pp. 863–883), not read.

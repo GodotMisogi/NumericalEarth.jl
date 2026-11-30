@@ -104,8 +104,14 @@ before the end of the window, near coasts and fronts. What is known:
 8. Set aside (user, 11-28): a smooth convective-mixing surrogate used only in the adjoint, for the frozen-CATKE bias in
    grid-scale convecting directions (findings 25, 28); along smoothed regional directions the bias is inside the
    finite differences' noise (finding 31).
-9. Sea ice (from 11-28): S1 done (finding 35); 14-day frozen window bounded (finding 36). Next: explain the
-   concentration shadow's rise, then S2 (ice advection in free drift) and S3 (EVP).
+9. Sea ice (from 11-28): S1 done (finding 35); 14-day frozen window bounded (finding 36). The ice-volume wind
+   gradient is the exact derivative (0.04–0.2 % against clean central differences); the frozen and unfrozen
+   adjoints agree to 4 % over 7 days; J is piecewise smooth (jumps ~1e-6 of J from thermodynamic switches), so
+   finite wind changes of ⅛–1 m s⁻¹ give 12–35 % less response than the gradient over open water, a few percent
+   over the pack (findings 38, 39). Comparison with Fenty and Heimbach (2013): with ice that does not move, the
+   Labrador and Baffin ice area after 30 days depends on the top 30 m only, not on the Irminger Water layer, and
+   the box fills with ice (finding 41); their mechanism needs ice advection. Next: S2 (ice advection in free
+   drift), then a non-saturating objective (ice south of the front, mid-March) and S3 (EVP).
 
 ## Constraints to remember
 
