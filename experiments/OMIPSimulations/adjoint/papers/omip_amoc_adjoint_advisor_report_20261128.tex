@@ -37,8 +37,9 @@ removes it from the controls.
 \begin{enumerate}
   \item \textbf{The checkerboard is real.} It is not an adjoint error: finite differences along its grid-scale part
         agree with the frozen-CATKE adjoint to \SIrange{0.3}{3}{\percent} in stable columns, at \ang{2} and \ang{1}.
-        The wind-stress sensitivities look smooth only because the stress is interpolated to cell faces, which removes
-        the alternating components by construction.
+        The wind-stress sensitivities look smoother only because the model averages the stress from cell centers to
+        faces. That average cannot see a field that alternates cell by cell in the averaging direction, so the
+        gradient has none of it (Section~\ref{sec:stress}).
   \item \textbf{Differentiating CATKE is wrong, so the frozen adjoint is the one to use.} With CATKE differentiated,
         the adjoint is exact for about 120 steps (10 days) and then wrong. The cause is one cell at the mixed-layer
         base where the turbulent kinetic energy sits at its floor.
@@ -127,13 +128,38 @@ So the grid-scale flux sensitivity is what the model does. The pieces of the inv
   \item \emph{Holding TKE fixed in the derivative.} This removes that spike, but convecting directions still come out
         wrong ($-0.19$ to 0.03) because of CATKE's convective and near-neutral switches. No stop-gradient mask fixed
         it.
-  \item \emph{Wind stress.} The model interpolates stress from cell centers to faces, so $\partial J/\partial\tau_x$
-        has no component alternating in $i$ and $\partial J/\partial\tau_y$ none alternating in $j$ (shares
-        0.00--0.04). The heat and freshwater fluxes enter at cell centers and keep all three components.
   \item \emph{Things that are not the cause.} The structure is unchanged with WENO or upwind3 advection, and is as
         noisy with GM/Redi off. Biharmonic tracer diffusion lowers the share only to 0.53--0.73. The \SI{0.26}{K}
         grid-scale residual in forward surface temperature is already in the ECCO4 initial state.
 \end{itemize}
+
+\subsection{Why the wind stress does not show it}
+\label{sec:stress}
+
+ECCO4 gives the stress at cell centers, but the model applies it at the velocity faces. It averages the two
+neighboring centers:
+\begin{equation*}
+\tau^u_i = \tfrac12\big(\tau^x_{i-1} + \tau^x_i\big)
+\qquad\Longrightarrow\qquad
+\frac{\partial J}{\partial\tau^x_i} = \tfrac12\left(\frac{\partial J}{\partial\tau^u_i} + \frac{\partial J}{\partial\tau^u_{i+1}}\right).
+\end{equation*}
+The adjoint of an average is the same average taken the other way. A stress pattern that alternates cell by cell in
+$i$, $\tau^x_i \propto (-1)^i$, averages to exactly zero on the faces. The model never feels it, so the gradient has
+no such component. The same holds for $\tau^y$ alternating in $j$. In every run the share of those components
+is 0.00--0.04.
+
+\textbf{The stress is not fully smooth.} Each component is averaged in one direction only, so
+$\partial J/\partial\tau^x$ can still alternate row to row in $j$, and $\partial J/\partial\tau^y$ column to column in
+$i$. The share of that leftover stripe is:
+\begin{itemize}
+  \item at \ang{2}, as large as the heat flux's (0.27--0.45 against 0.32--0.41);
+  \item at \ang{1}, smaller (0.11--0.25 against 0.14--0.33).
+\end{itemize}
+
+\textbf{The heat and freshwater fluxes are not averaged.} They enter directly at cell centers, so every grid-scale
+pattern reaches the model and appears in the gradient. The smoothing $S$ of Section~\ref{sec:smoothing} applies the
+same mechanism on purpose. A 1-2-1 average is two of these two-point averages in succession, and $S$ applies it in
+both directions, twice.
 
 \section{Where it lives}
 
@@ -190,6 +216,7 @@ the African coastal column, in the Mar and Apr slices (purple in Fig.~\ref{fig:r
 the coastal peak).
 
 \section{Smoothed flux controls}
+\label{sec:smoothing}
 
 The heat and freshwater fluxes are written as $Q = Q_0 + S c$:
 \begin{itemize}
