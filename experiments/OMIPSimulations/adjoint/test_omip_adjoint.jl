@@ -19,7 +19,9 @@
 #             `average_days` the window average from the checkpointed steps. Optional `fd_controls` (default
 #             ["u", "v"]) names the forcing controls perturbed; optional `fd_directions` ({label: results file})
 #             scans along each file's `gradient_<control>` instead of the gradient's own direction, and `fd_h0`
-#             may then be {label: h0}
+#             may then be {label: h0}. Optional `fd_regions` (list of {label, boxes, days, speed}) scans instead along
+#             wind-speed perturbations (`wind_speed_direction`): `boxes` as for `objective_boxes`, `days` the window
+#             days [d₁, d₂), `speed` (m s⁻¹) the change at the largest step h0
 #   step_jacobian  leading growth of one step's adjoint at the states `jacobian_steps` (step indices) by
 #             `jacobian_iterations` of power iteration (`step_adjoint_growth`)
 #   step_dot  one-step dot-product test of the reverse pass at the states `dot_steps` (`step_dot_products`), with
@@ -50,8 +52,11 @@
 # constants; the forward model is unchanged.
 # Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
 # the ocean and the ice initialized from ECCO4's month `initial_date` (ISO date, required then).
-# Optional `objective` (default "amoc"): "sea_ice_volume" is the northern-hemisphere ice volume (`SeaIceVolume`, needs
-# `sea_ice`).
+# Optional `objective` (default "amoc"): "sea_ice_volume" and "sea_ice_area" are the ice volume and area (`SeaIceVolume`,
+# `SeaIceArea`, need `sea_ice`) over `objective_boxes` (list of [[λ₁, λ₂], [φ₁, φ₂]] in degrees; default the northern
+# hemisphere).
+# Optional `initial_state_adjoint` (default false): save the gradient with respect to the initial ocean T and S (and the
+# ice thickness and concentration) as `initial_state_adjoint`.
 # Optional `start_date` (ISO date, e.g. "1993-11-01"): the window's first day, for the initial state and the forcing.
 # Optional `eddy_diffusivity_fields` (ecco4 only; default false): hold the GM/Redi diffusivities in uniform fields, so
 # the gradient also has ∂J/∂κ_skew and ∂J/∂κ_symmetric; with `eddy_taylor_h0` and `eddy_taylor_nh` (m² s⁻¹) the gradient
@@ -102,11 +107,18 @@ date_kwargs = haskey(P, "start_date") ? (; start_date = DateTime(P["start_date"]
 eddy_fields = get(P, "eddy_diffusivity_fields", false)   # GM/Redi diffusivities as fields, with a gradient
 section_width = get(P, "section_width", 0)   # AMOC averaged over a latitude band this wide (degrees); 0 is the staircase
 with_sea_ice = get(P, "sea_ice", false)
-objective_name, objective_units = get(P, "objective", "amoc") == "sea_ice_volume" ? ("ice volume", "10³ km³") : ("AMOC", "Sv")
-objective_name == "ice volume" && !with_sea_ice && error("the sea_ice_volume objective needs sea_ice")
-build_objective(cpu_grid) = objective_name == "ice volume" ? SeaIceVolume(cpu_grid) :
-                            iszero(section_width)          ? OverturningStrength(cpu_grid) :
-                                                             BandOverturningStrength(cpu_grid; width = section_width)
+objective_kind = get(P, "objective", "amoc")
+objective_name, objective_units = objective_kind == "sea_ice_volume" ? ("ice volume", "10³ km³") :
+                                  objective_kind == "sea_ice_area"   ? ("ice area", "10⁶ km²")   :
+                                  objective_kind == "amoc"           ? ("AMOC", "Sv")            :
+                                  error("objective must be \"amoc\", \"sea_ice_volume\" or \"sea_ice_area\", got \"$objective_kind\"")
+startswith(objective_kind, "sea_ice") && !with_sea_ice && error("the $objective_kind objective needs sea_ice")
+read_boxes(boxes) = [(Float64.(Tuple(λ)), Float64.(Tuple(φ))) for (λ, φ) in boxes]
+objective_boxes = read_boxes(get(P, "objective_boxes", [[[0, 360], [0, 90]]]))
+build_objective(cpu_grid) = objective_kind == "sea_ice_volume" ? SeaIceVolume(cpu_grid; boxes = objective_boxes) :
+                            objective_kind == "sea_ice_area"   ? SeaIceArea(cpu_grid; boxes = objective_boxes)   :
+                            iszero(section_width)              ? OverturningStrength(cpu_grid) :
+                                                                 BandOverturningStrength(cpu_grid; width = section_width)
 flux_smoothing_passes = get(P, "flux_smoothing_passes", 0)   # flux controls c with Q = Q₀ + S c
 if forcing == "ecco4"
     n_months = P["n_months"]
@@ -252,11 +264,22 @@ if :fd_scan in stages
     end
     g = read_controls(P["fd_gradient"])
     J_saved = jldopen(f -> f["J"], joinpath(@__DIR__, P["fd_gradient"]))
-    for (label, path) in get(P, "fd_directions", Dict("" => P["fd_gradient"]))
+    scans = if haskey(P, "fd_regions")
+        map(P["fd_regions"]) do r
+            direction = wind_speed_direction(model, setup.forcing_grid, results["slice_times"];
+                                             boxes = read_boxes(r["boxes"]), days = Float64.(r["days"]))[controls]
+            # The direction's entries are unit wind vectors, so a step h along its normalization moves each by h / √n.
+            n = count(!iszero, hypot.(direction.u, direction.v))
+            (label = r["label"], direction, h0 = r["speed"] * sqrt(n))
+        end
+    else
+        [(; label, direction = read_controls(path), h0 = P["fd_h0"] isa AbstractDict ? P["fd_h0"][label] : P["fd_h0"])
+         for (label, path) in get(P, "fd_directions", Dict("" => P["fd_gradient"]))]
+    end
+    for (; label, direction, h0) in scans
         t0 = time()
-        h0 = P["fd_h0"] isa AbstractDict ? P["fd_h0"][label] : P["fd_h0"]
         stamp("finite-difference scan ", label)
-        scan = finite_difference_scan(model, objective!, g; direction = read_controls(path), h0, nh = P["fd_nh"],
+        scan = finite_difference_scan(model, objective!, g; direction, h0, nh = P["fd_nh"],
                                       map_direction = d -> smooth_flux_controls(d, wet; passes = flux_smoothing_passes))
         stamp(@sprintf("finite-difference scan in %s; f0 vs the saved gradient's J: relative difference %.2e",
                        elapsed(t0), abs(scan.f0 - J_saved) / abs(J_saved)))
@@ -305,6 +328,7 @@ if :gradient in stages
     results["compile_seconds"] = compile_seconds; results["first_seconds"] = first_seconds
     results["census"] = census
     adjoint_trace === nothing || (results["adjoint_trace"] = copy(adjoint_trace.records))
+    get(P, "initial_state_adjoint", false) && (results["initial_state_adjoint"] = initial_state_adjoint(dmodel))
     save_results()
 
     repeat_evaluation = get(P, "repeat_evaluation", true)

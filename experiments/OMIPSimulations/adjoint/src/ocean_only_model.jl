@@ -223,7 +223,7 @@ function omip_adjoint_forcing(arch; start_date = DateTime(1990, 1, 1), n_slices 
     update_state!(atmosphere)
     update_state!(radiation)
 
-    return (; atmosphere, radiation, times)
+    return (; atmosphere, radiation, times, grid = cpu_grid)
 end
 
 """
@@ -260,5 +260,5 @@ function omip_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
     model = OceanOnlyModel(ocean; atmosphere = forcing.atmosphere, radiation = forcing.radiation, interfaces,
                            clock = Clock(grid))
 
-    return (; model, cpu_grid, Δt, times = forcing.times)
+    return (; model, cpu_grid, Δt, times = forcing.times, forcing_grid = forcing.grid)
 end

@@ -105,42 +105,85 @@ function refresh_diagnostics!(model::OceanSeaIceAdjointModel)
     return nothing
 end
 
+# Whether longitude λ and latitude φ (degrees) lie in one of `boxes`, each `((λ₁, λ₂), (φ₁, φ₂))`; the longitude
+# interval runs eastward from λ₁ to λ₂ and may cross 0° or 180°.
+function in_boxes(λ, φ, boxes)
+    return any(boxes) do ((λ₁, λ₂), (φ₁, φ₂))
+        φ₁ <= φ <= φ₂ && (λ₂ - λ₁ >= 360 || mod(λ - λ₁, 360) <= mod(λ₂ - λ₁, 360))
+    end
+end
+
+# Wet-cell areas inside `boxes`, (Nx, Ny, 1), in 10⁶ km² (10³ km³ per m of thickness).
+function box_weights(cpu_grid, boxes)
+    Nx, Ny, Nz = size(cpu_grid)
+    weight = zeros(Nx, Ny, 1)
+    for j in 1:Ny, i in 1:Nx
+        λ = λnode(i, j, Nz, cpu_grid, Center(), Center(), Center())
+        φ = φnode(i, j, Nz, cpu_grid, Center(), Center(), Center())
+        wet = !inactive_node(i, j, Nz, cpu_grid, Center(), Center(), Center())
+        weight[i, j, 1] = (wet && in_boxes(λ, φ, boxes)) * Azᶜᶜᶜ(i, j, Nz, cpu_grid) / 1e12
+    end
+    return weight
+end
+
+const northern_hemisphere = [((0.0, 360.0), (0.0, 90.0))]
+
 """
     SeaIceVolume
 
-Sea ice volume objective: the sum of thickness × concentration × cell area over the cells between `latitudes`, in
+Sea ice volume objective: the sum of thickness × concentration × cell area over the wet cells inside `boxes`, in
 10³ km³.
 """
 struct SeaIceVolume
-    weight :: Array{Float64, 3}         # cell areas inside the band, (Nx, Ny, 1), 10³ km³ per m
-    latitudes :: Tuple{Float64, Float64}
+    weight :: Array{Float64, 3}   # cell areas inside the boxes, (Nx, Ny, 1), 10³ km³ per m
+    boxes :: Vector{Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}}
+end
+
+"""
+    SeaIceArea
+
+Sea ice area objective: the sum of concentration × cell area over the wet cells inside `boxes`, in 10⁶ km².
+"""
+struct SeaIceArea
+    weight :: Array{Float64, 3}   # cell areas inside the boxes, (Nx, Ny, 1), 10⁶ km²
+    boxes :: Vector{Tuple{Tuple{Float64, Float64}, Tuple{Float64, Float64}}}
 end
 
 """
 $(TYPEDSIGNATURES)
 
-Build a [`SeaIceVolume`](@ref) on `cpu_grid` over the wet cells whose latitude lies in `latitudes` (degrees
-north; the northern hemisphere by default).
+Build a [`SeaIceVolume`](@ref) on `cpu_grid` over the wet cells inside `boxes`, a vector of
+`((λ₁, λ₂), (φ₁, φ₂))` longitude and latitude intervals in degrees (the longitude interval runs eastward from λ₁ to
+λ₂); the northern hemisphere by default.
 """
-function SeaIceVolume(cpu_grid; latitudes = (0, 90))
-    Nx, Ny, Nz = size(cpu_grid)
-    weight = zeros(Nx, Ny, 1)
-    for j in 1:Ny, i in 1:Nx
-        φ = φnode(i, j, Nz, cpu_grid, Center(), Center(), Center())
-        wet = !inactive_node(i, j, Nz, cpu_grid, Center(), Center(), Center())
-        weight[i, j, 1] = (wet && latitudes[1] <= φ <= latitudes[2]) * Azᶜᶜᶜ(i, j, Nz, cpu_grid) / 1e12
-    end
-    return SeaIceVolume(weight, Float64.(latitudes))
-end
+SeaIceVolume(cpu_grid; boxes = northern_hemisphere) = SeaIceVolume(box_weights(cpu_grid, boxes), boxes)
 
-sea_ice_volume(obj::SeaIceVolume, h, ℵ) = sum(obj.weight .* h .* ℵ)
+"""
+$(TYPEDSIGNATURES)
 
-(obj::SeaIceVolume)(model) =
-    sea_ice_volume(obj, interior(model.sea_ice.model.ice_thickness), interior(model.sea_ice.model.ice_concentration))
+Build a [`SeaIceArea`](@ref) on `cpu_grid` over the wet cells inside `boxes`, as for [`SeaIceVolume`](@ref).
+"""
+SeaIceArea(cpu_grid; boxes = northern_hemisphere) = SeaIceArea(box_weights(cpu_grid, boxes), boxes)
 
-objective_host(obj::SeaIceVolume, model) =
-    sea_ice_volume(obj, Array(interior(model.sea_ice.model.ice_thickness)),
-                   Array(interior(model.sea_ice.model.ice_concentration)))
+sea_ice_objective(obj::SeaIceVolume, h, ℵ) = sum(obj.weight .* h .* ℵ)
+sea_ice_objective(obj::SeaIceArea, h, ℵ) = sum(obj.weight .* ℵ)
+
+const SeaIceObjective = Union{SeaIceVolume, SeaIceArea}
+
+(obj::SeaIceObjective)(model) =
+    sea_ice_objective(obj, interior(model.sea_ice.model.ice_thickness), interior(model.sea_ice.model.ice_concentration))
+
+objective_host(obj::SeaIceObjective, model) =
+    sea_ice_objective(obj, Array(interior(model.sea_ice.model.ice_thickness)),
+                      Array(interior(model.sea_ice.model.ice_concentration)))
+
+# The ice also answers to the air temperature.
+forcing_fields(model::OceanSeaIceAdjointModel) = (; wind_fields(model)..., air_temperature = model.atmosphere.temperature)
+
+initial_state_adjoint(dmodel::OceanSeaIceAdjointModel) =
+    (; ocean_initial_state_adjoint(dmodel)...,
+       h = Array(interior(dmodel.sea_ice.model.ice_thickness)),
+       ℵ = Array(interior(dmodel.sea_ice.model.ice_concentration)))
 
 function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date)
     isnothing(initial_date) && throw(ArgumentError("sea ice needs an initial_date for its ECCO4 initial state"))
@@ -150,5 +193,5 @@ function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atm
     interfaces = ocean_sea_ice_interfaces(forcing.atmosphere, ocean, sea_ice, forcing.radiation)
     model = OceanSeaIceModel(ocean, sea_ice; atmosphere = forcing.atmosphere, radiation = forcing.radiation,
                              interfaces, clock = Clock(grid))
-    return (; model, cpu_grid, Δt, times = forcing.times)
+    return (; model, cpu_grid, Δt, times = forcing.times, forcing_grid = forcing.grid)
 end
