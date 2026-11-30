@@ -1,0 +1,8 @@
+{
+  "_comment": "Labrador Sea and Baffin Bay ice-area gradient (Vista 1180942) for the local plots of the comparison with Fenty and Heimbach (2013): slice sums of the wind and air-temperature gradients, the initial-state adjoint and the trace.",
+  "gradients": {
+    "lab30d": "results/labrador_ice_area_nz20_30day_upwind3_frozen.jld2"
+  },
+  "copy": ["initial_state_adjoint", "adjoint_trace", "geometry", "slice_times"],
+  "output": "results/reduced_labrador_ice_area_30day.jld2"
+}
