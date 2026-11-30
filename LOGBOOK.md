@@ -586,6 +586,27 @@ Reference numbers (LS6 A100, Nz = 20):
    heat to the ice edge within a month, which is their mechanism (ice converging on Irminger Water); expected
    without advection (their question 1). Next for the comparison: ice advection (S2), and an objective that
    does not saturate (the ice edge or the area south of the front, at their quasi-equilibrium date).
+42. **The gradient costs 8–10 forward windows at 2° and 16–19 at 0.5°, nearly flat in window length; the device
+   need does not grow with the window and the host holds the checkpoints (11-30).** `gradient_benchmark.jl`
+   (`b56ae6ff`): ECCO4, upwind3, frozen mixing and buoyancy gradients, Δt = 2 h, AMOC averaged over the last day,
+   windows of 1, 7, 30 and 90 days from 1993-01, repeat-call times; the forward window steps whole steps with the
+   same thunks. Gradient ÷ forward window: 2° on 24 checkpoints (1180569, 1181135–37) 7.7, 8.2, 8.6, 8.3 (forward
+   0.12, 0.75, 3.0, 9.9 s); 2° on one checkpoint per day (1181138–41) 10.0, 8.5, 9.0, 8.3; 0.5° Nz = 20,
+   `split_stages`, 24 checkpoints (1181142–45) 16.4, 17.0, 18.2, 18.7 (forward 1.16, 8.5, 34.8, 105 s; gradient
+   19.0, 144, 635, 1969 s). Pieces, synchronized: 2° step 0.012 s, reverse 0.026 s, store and restore 0.012 s;
+   0.5° step 0.091 s, stage 0.034 s, reverse stage 0.17 s, store 0.175 s and restore 0.166 s of 2.33 GiB
+   (13–14 GiB/s). Revolve's action counts times these predict every gradient to within 10 % (0.5° 90 days: 1873 of
+   1969 s), split there as reverse passes 28 %, restores 27 %, stores 23 %, recomputed stages 17 % (2.99 per piece),
+   other 5 %. So host copies are half the 0.5° gradient (a quarter at 2°), a reverse pass alone costs 5.6 forward
+   steps at 0.5° and 2.2 at 2°, and the only window dependence is Revolve's recomputation (1.3 to 3.0 forward pieces
+   per piece on 24 checkpoints). Device memory: XLA's peak rises with the window (2°: 2.8, 6.2, 20.5, 37.8 GiB;
+   0.5°: 39.8, 61.0, 60.9, 60.9 GiB) but follows the collection policy, not need: the 2° 90-day forward window alone
+   reaches 35.9 GiB, the half-pool collection point. The need, the peak of the pieces with a collection before each,
+   is 2.4 GiB at 2° and 31.4 GiB at 0.5° (2.5 GiB live, the rest the reverse stage's temporaries); every window runs
+   the same compiled pieces on the same model, so it does not depend on the window. Host max RSS: 2° 17.7–19.4 GiB
+   on 24 checkpoints whatever the window, 16.6, 17.2, 20.1, 27.4 GiB on 1, 7, 30, 90 (0.12 GiB each); 0.5° 77–80 GiB
+   on 24 (2.33 GiB each, 56 GiB). The gradient's J equals the forward window's to the printed digits except at 0.5°
+   over 30 and 90 days (6e-8 and 3.8e-6 relative), where the gradient steps by separately compiled stages.
 ## Tooling added
 
 | File | Purpose |
@@ -732,6 +753,7 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1179888–90 | the split jobs above, first attempt | stage thunks called without their `Val`; fixed |
 | Vista 1180253 | `T05z20s`: 1178767 with `split_stages` | bounded; 38.5 min per gradient; finding 40 |
 | Vista 1180569 | `B2d1c24`: `gradient_benchmark.jl`, 2° 1-day window on 24 checkpoints (`benchmark_twodegree_nz20_1day_c24.json`) | gradient 0.93 s against forward window 0.12 s (7.7×); pieces predict 0.8 s |
+| Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
 ## Open
@@ -757,7 +779,8 @@ Reference numbers (LS6 A100, Nz = 20):
   deferred by the user (11-27).
 - 0.5° (findings 32–34, 37, 40): Nz = 20 at Δt = 2 h runs 90 days forward, and its 90-day frozen adjoint is
   bounded on one GH200 with `split_stages` (26 GiB per reverse step; 43 GiB at Nz = 40). Next: Nz = 40 gradients
-  and its 90-day trace; gradient cost and memory against window length (`gradient_benchmark.jl`).
+  and its 90-day trace. Half the 0.5° gradient is host checkpoint copies at 13–14 GiB/s (finding 42): keep
+  checkpoints on the device (~17 fit beside a reverse stage) or copy through pinned host buffers.
 - Sea ice (findings 35, 36): S1 (thermodynamics only) verified over 2 steps and bounded over 14 days. Open: the
   concentration shadow's ×30 rise over the window's first five days (which cells, which switch; a longer window);
   secants along the wind gradient for the 14-day window. Then S2, ice advection in free drift; S3,
@@ -1333,3 +1356,10 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   advective convergence, ocean sensible heat up to 500 W m⁻², air–ice fluxes < 10 W m⁻², maximum ice area
   1.31 × 10⁶ km²; atmospheric prior uncertainties wind speed 0.5/0.9 m s⁻¹, air temperature 2.5/2.0 °C
   (Table D1). The salinity-preconditioning (SIPW) results are in the companion paper (pp. 863–883), not read.
+
+### 2026-11-30
+
+- Gradient benchmark (finding 42, 1181135–45): the gradient costs 8–10 forward windows at 2° and 16–19 at 0.5°,
+  nearly flat from 1 to 90 days; Revolve's counts times the piece times account for it to 10 %. At 0.5° half of
+  it is host checkpoint copies. The device need (31 GiB at 0.5°) does not grow with the window; host memory is the
+  checkpoints.
