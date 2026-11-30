@@ -11,7 +11,7 @@
 #   SCRIPT=adjoint/memory_probe.jl CONFIG=adjoint/configs/<config>.json sbatch -A ADCIRC adjoint/omip_adjoint.slurm
 #
 # Config keys: Nx, Ny, Nz, dt, substeps, n_months, eddy_diffusivity, advection, backend, roll_barotropic_substeps,
-# frozen_mixing, frozen_buoyancy_gradients (as in test_omip_adjoint.jl, ECCO4 forcing only), plus
+# frozen_mixing, frozen_buoyancy_gradients, split_stages (as in test_omip_adjoint.jl, ECCO4 forcing only), plus
 #   steps    forward and reverse steps measured (each timed to its outputs' completion; the first of each includes
 #            its first-call cost)
 #   output   the results file (relative to adjoint/)
@@ -100,7 +100,8 @@ measure("after build")
 ##### Compiled pieces
 
 t0 = time()
-thunks = compile_checkpointed_thunks(model, obj; Δt, compile_options = adjoint_compile_options())
+thunks = compile_checkpointed_thunks(model, obj; Δt, split_stages = get(P, "split_stages", false),
+                                     compile_options = adjoint_compile_options())
 results["compile_seconds"] = time() - t0
 stamp(@sprintf("checkpointed thunks compiled in %.1f min", results["compile_seconds"] / 60))
 measure("after compile")
@@ -122,7 +123,7 @@ shadow_arrays = device_arrays(dmodel)
 before_reverse = measure("shadow model allocated")
 reverse_seconds = Float64[]
 for n in 1:n_steps
-    t = time(); thunks.reverse_step(model, dmodel, Δt)
+    t = time(); foreach(reverse_stage! -> reverse_stage!(model, dmodel, Δt), reverse(thunks.reverse_stages))
     foreach(Reactant.synchronize, arrays); foreach(Reactant.synchronize, shadow_arrays)
     push!(reverse_seconds, time() - t)
     measure("after reverse step $n")

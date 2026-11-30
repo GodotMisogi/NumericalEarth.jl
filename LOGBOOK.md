@@ -514,6 +514,32 @@ Reference numbers (LS6 A100, Nz = 20):
    five days, in ℵ only. Not explained; not Taylor-checked (frozen); no CPU twin for this window. The job ran
    with the uncommitted `split_stages` refactor of `checkpointed_gradient.jl` in the checkout, `split_stages`
    off.
+37. **Reversing each RK3 stage on its own halves the reverse working set; 0.5° Nz = 40 fits one GH200 (11-29).**
+   The 0.5° 90-day trace (1178767, pool 0.9) ran out of device memory after 21 min on one 60.89 GiB reverse-step
+   buffer: the BFC map held live buffers near 70 % and 91–99 % of the 86 GiB pool, so no free run reached 61 GiB.
+   Reactant's GPU client sets only `preallocate` and `memory_fraction` (Enzyme-JAX `ReactantExtra/API.cpp`), so the
+   allocator cannot be changed. `split_stages` (config key) compiles `time_step_stage!` and its reverse pass
+   for each of the three stages and runs Revolve over 3 × steps pieces; a stage restarts from the fields cached at
+   tⁿ, so stage s > 1 recovers tⁿ from the clock as `clock.time - Δt / β[s - 1]`. On the CPU (2°, Kaimon) six
+   stages give two `time_step!`s exactly (u, v, T, S, η, time, iteration). 2° 8-step frozen twin, unsplit
+   (1179887) against split (1180170): J differs by 3.3e-12, gradients by ≤ 2.2e-12 relative (u 1.9e-13 of 3.74,
+   freshwater 4.1e-11 of 18.5), the 195 trace maxima by ≤ 3.0e-13 at the same cells, Taylor rows identical to
+   seven digits (rel_err 8.139e-4, VERIFIED in both). Split costs: compile 15.6 against 13.0 min, repeat 2.07
+   against 1.78 s (more pieces to recompute on 3 checkpoints). 0.5° probes, Δt = 2 h, 200 substeps, default
+   71.34 GiB pool (`memory_probe_ecco4_halfdegree_nz{20,40}_split_stages.json`): reverse working set 26.44 GiB at
+   Nz = 20 (1180171, peak 31.42; unsplit ~61 GiB, finding 34) and 42.79 GiB at Nz = 40 (1180172, peak 50.40;
+   unsplit 102.9 GiB at 100 substeps, finding 32), 5.5 and 4.4 kB per cell. Synchronized step times: forward
+   0.09 and 0.17 s, reverse (three stages) 0.51 and 0.96 s; compile 14.2 and 22.9 min. The first split jobs
+   (1179888–90) failed on calling the compiled stages without their `Val` argument.
+40. **The 0.5° 90-day frozen adjoint is bounded (11-30).** 1180253: 720 × 360 × 20, ECCO4, upwind3, frozen mixing
+   and buoyancy gradients, Δt = 2 h (200 substeps), 1080 steps from 1993-01 on 24 checkpoints with `split_stages`,
+   AMOC averaged over the last 30 days, pool 0.9 (`ecco4_halfdegree_nz20_90day_upwind3_frozen_trace.json`). Build
+   3.5 min, compile 14.7 min, one gradient 2308 s (38.5 min, first call). J 16.8927 Sv, max|g| 0.437 Sv per N m⁻²,
+   0 of 11 shadows non-finite, no non-finite trace entry. Prognostic adjoint (max over u, v, T, S, η, traced every
+   12 steps): 29 at the last step, 116–324 at the daily-sampled steps back to day 0 (143 there), peak 367 in S at
+   step 840 (day 70, 338°E 10°N, surface; T 101 in the same cell); u, v ≤ 31 at 343–344°E 26°N, levels 8–9 (day
+   59); Gⁿ.u, Gⁿ.v ≤ 1.1e4 at the seed's step (289°E 26°N, surface). The same size and region as at 1° (finding
+   19: peak 7.2e2, S in the subtropical North Atlantic near 343°E 26°N). Not Taylor-checked.
 ## Tooling added
 
 | File | Purpose |
@@ -650,6 +676,12 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1178719 | the same, checkpointed (`sea_ice_thermodynamic_nz20_2step_checkpointed.json`, `e9238108`) | Taylor 3.3e-7, VERIFIED; finding 35 |
 | Vista 1179928 | `Ice14d`: 14-day frozen ice-volume gradient with the adjoint trace (`sea_ice_thermodynamic_nz20_14day_upwind3_frozen.json`, `323eee95`) | bounded; ℵ shadow ×30 over the first five days; finding 36 |
 | Vista 1177634 | `Mem2sync`: 2° `memory_probe.jl` with synchronized step times | as 1174929; 0.02 and 0.04 s per forward and reverse step are then real at 2° |
+| Vista 1178767 | `T05z20`: 0.5° Nz = 20 90-day frozen adjoint trace, pool 0.9 (`ecco4_halfdegree_nz20_90day_upwind3_frozen_trace.json`, `83ce9367`) | out of device memory after 21 min (one 60.89 GiB reverse-step buffer, fragmented pool); finding 37 |
+| Vista 1179887, 1180170 | `G2ref`, `G2split`: 2° 8-step frozen gradient, unsplit and `split_stages` (`twodegree_nz20_8step_average4_upwind3_frozen{,_split_stages}.json`) | equal to round-off (≤ 3.3e-12); finding 37 |
+| Vista 1180171, 1180172 | `Mem05z{20,40}s`: `memory_probe.jl` with `split_stages`, 0.5° Nz = 20 and 40 (`memory_probe_ecco4_halfdegree_nz{20,40}_split_stages.json`) | reverse working set 26.44 and 42.79 GiB; both fit the default pool; finding 37 |
+| Vista 1179888–90 | the split jobs above, first attempt | stage thunks called without their `Val`; fixed |
+| Vista 1180253 | `T05z20s`: 1178767 with `split_stages` | bounded; 38.5 min per gradient; finding 40 |
+| Vista 1180569 | `B2d1c24`: `gradient_benchmark.jl`, 2° 1-day window on 24 checkpoints (`benchmark_twodegree_nz20_1day_c24.json`) | gradient 0.93 s against forward window 0.12 s (7.7×); pieces predict 0.8 s |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
 ## Open
@@ -673,10 +705,9 @@ Reference numbers (LS6 A100, Nz = 20):
 - Flux controls: smoothing merged (finding 28); `calibrate.jl` does not use flux controls yet.
 - κ gradient: central differences in log κ (`gradient` key of `calibrate.jl`) proposed after finding 29;
   deferred by the user (11-27).
-- 0.5° (findings 32–34): Nz = 20 at Δt = 2 h runs 90 days forward and its 8-step frozen gradient runs on one GH200
-  with `gpu_memory_fraction` 0.9 (one reverse step ~61 GiB of ~86). Next: the adjoint's growth over 14–90 days.
-  Nz = 40, and margin at Nz = 20, need less device memory per reverse step: compile the step's three RK3 stages
-  as separate thunks (stage inputs on the device), or shard.
+- 0.5° (findings 32–34, 37, 40): Nz = 20 at Δt = 2 h runs 90 days forward, and its 90-day frozen adjoint is
+  bounded on one GH200 with `split_stages` (26 GiB per reverse step; 43 GiB at Nz = 40). Next: Nz = 40 gradients
+  and its 90-day trace; gradient cost and memory against window length (`gradient_benchmark.jl`).
 - Sea ice (findings 35, 36): S1 (thermodynamics only) verified over 2 steps and bounded over 14 days. Open: the
   concentration shadow's ×30 rise over the window's first five days (which cells, which switch; a longer window);
   secants along the wind gradient for the 14-day window. Then S2, ice advection in free drift; S3,
@@ -1230,3 +1261,7 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   Taylor 0.3 % at large h, as at 2°.
 - Sea ice: findings 35 and 36 recorded; the adjoint trace takes the ice shadows (`323eee95`); 14-day frozen
   window bounded (1179928).
+- 1178767 (0.5° 90-day trace) ran out of device memory on a fragmented pool; each RK3 stage is now compiled and
+  reversed on its own (`split_stages`, `time_step_stage!`), exact against `time_step!` on the CPU and to
+  round-off against the unsplit 2° gradient; 0.5° reverse working set 26 GiB at Nz = 20, 43 GiB at Nz = 40
+  (finding 37). Trace resubmitted with it (1180253): bounded over 90 days, 38.5 min per gradient (finding 40).
