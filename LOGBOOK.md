@@ -631,6 +631,10 @@ Reference numbers (LS6 A100, Nz = 20):
    is advected by `UpwindBiased(order = 1)` in flux form instead (CPU twin 18.2232, nothing non-finite). Its
    `ifelse(ℵᶠ > 0, 𝓋ᶠ / ℵᶠ, 0)` and ClimaSeaIce's `h = 𝓋 / ℵ` divide by zero in discarded branches, which the
    strong-zero reverse mode of the checkpointed gradient absorbs (why S1, with the same division, was finite).
+   Vista 1185791 (the same config, upwind, `c4351438`): CPU twin 18.2232; the 2-step gradient compiles in 19.8 min
+   and runs in 54.5 s (0.75 s repeated, bit-identical J, max|Δg| 1.7e-21); max|g| 4.5e-5 10³ km³ per m s⁻¹, no NaN or
+   Inf in the 14 ocean and forcing shadows; Taylor slope 1.78369961e-4 against gᵀd 1.78369855e-4, rel_err 5.9e-7,
+   VERIFIED. The census did not yet include the ice shadows (added in `f7f05b63`).
 ## Tooling added
 
 | File | Purpose |
@@ -777,6 +781,9 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1179888–90 | the split jobs above, first attempt | stage thunks called without their `Val`; fixed |
 | Vista 1180253 | `T05z20s`: 1178767 with `split_stages` | bounded; 38.5 min per gradient; finding 40 |
 | Vista 1180569 | `B2d1c24`: `gradient_benchmark.jl`, 2° 1-day window on 24 checkpoints (`benchmark_twodegree_nz20_1day_c24.json`) | gradient 0.93 s against forward window 0.12 s (7.7×); pieces predict 0.8 s |
+| Vista 1185672 | `IceFD2`: S2 free drift, 2-step gradient with nothing frozen, incremental remapping (`sea_ice_free_drift_nz20_2step_checkpointed.json`, `e6d99fe0`) | primal fails to compile (`llvm.intr.trap` in the remapping); finding 43 |
+| Vista 1185791 | `IceFD2`: 1185672 with first-order upwind advection (`c4351438`) | Taylor rel_err 5.9e-7, no NaN shadows; finding 43 |
+| Vista 1186036 | `IceFD14`: S2 14-day frozen traced window (`sea_ice_free_drift_nz20_14day_upwind3_frozen.json`, `f7f05b63`) | running |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
@@ -1387,3 +1394,11 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   nearly flat from 1 to 90 days; Revolve's counts times the piece times account for it to 10 %. At 0.5° half of
   it is host checkpoint copies. The device need (31 GiB at 0.5°) does not grow with the window; host memory is the
   checkpoints.
+
+### 2026-12-01
+
+- S2, free-drift ice (finding 43): `FreeDriftSolver` and `NonsingularSemiImplicitStress` in
+  `adjoint/src/sea_ice_free_drift.jl` and a NaN-safe friction velocity in `src/` (`e6d99fe0`); first-order upwind
+  ice advection after incremental remapping failed to compile (1185672, `c4351438`). The 2-step gradient with
+  nothing frozen is verified (1185791, rel_err 5.9e-7). The shadow census now covers the ice state (`f7f05b63`).
+  Submitted 1186036 (14-day frozen traced window).
