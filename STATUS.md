@@ -1,4 +1,4 @@
-# OMIP adjoint: status as of 2026-11-29
+# OMIP adjoint: status as of 2026-12-01
 
 Branch `ajs/omip-adjoint-oc117` (fork GodotMisogi, Oceananigans 0.117.2, Reactant 0.2.309), checked out in the
 main checkouts only: `~/.julia/dev/NumericalEarth.jl` on the Mac and `/work/09603/ajseth/vista/.julia/dev/NumericalEarth.jl`,
@@ -110,8 +110,12 @@ before the end of the window, near coasts and fronts. What is known:
    finite wind changes of ⅛–1 m s⁻¹ give 12–35 % less response than the gradient over open water, a few percent
    over the pack (findings 38, 39). Comparison with Fenty and Heimbach (2013): with ice that does not move, the
    Labrador and Baffin ice area after 30 days depends on the top 30 m only, not on the Irminger Water layer, and
-   the box fills with ice (finding 41); their mechanism needs ice advection. Next: S2 (ice advection in free
-   drift), then a non-saturating objective (ice south of the front, mid-March) and S3 (EVP).
+   the box fills with ice (finding 41); their mechanism needs ice advection. S2 (12-01, finding 43): free drift
+   (`sea_ice_free_drift`), with our own solver and drag whose derivatives stay finite, and first-order upwind
+   advection (incremental remapping does not compile under Reactant); the 2-step gradient with nothing frozen
+   passes Taylor (5.9e-7), no NaN shadows. Running: 1186036, the 14-day frozen traced window. Next: the
+   six-region finite differences with free drift, a non-saturating objective (ice south of the front,
+   mid-March), then S3 (EVP).
 
 ## Constraints to remember
 
