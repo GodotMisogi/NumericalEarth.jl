@@ -1,5 +1,5 @@
 {
-  "_comment": "Stage S2: ocean + free-drift sea ice advected by incremental remapping, nothing frozen; 2-step checkpointed gradient of northern ice volume with respect to the winds, Taylor-checked, with the CPU twin.",
+  "_comment": "Stage S2: ocean + free-drift sea ice advected by first-order upwinding, nothing frozen; 2-step checkpointed gradient of northern ice volume with respect to the winds, Taylor-checked, with the CPU twin.",
   "Nz": 20,
   "steps": 2,
   "dt": 7200.0,

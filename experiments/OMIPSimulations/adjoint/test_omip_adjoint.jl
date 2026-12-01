@@ -53,7 +53,7 @@
 # Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
 # the ocean and the ice initialized from ECCO4's month `initial_date` (ISO date, required then).
 # Optional `sea_ice_free_drift` (default false; needs `sea_ice`): the ice also moves, in free drift, advected by
-# incremental remapping.
+# first-order upwinding.
 # Optional `objective` (default "amoc"): "sea_ice_volume" and "sea_ice_area" are the ice volume and area (`SeaIceVolume`,
 # `SeaIceArea`, need `sea_ice`) over `objective_boxes` (list of [[λ₁, λ₂], [φ₁, φ₂]] in degrees; default the northern
 # hemisphere).
