@@ -113,9 +113,10 @@ before the end of the window, near coasts and fronts. What is known:
    the box fills with ice (finding 41); their mechanism needs ice advection. S2 (12-01, finding 43): free drift
    (`sea_ice_free_drift`), with our own solver and drag whose derivatives stay finite, and first-order upwind
    advection (incremental remapping does not compile under Reactant); the 2-step gradient with nothing frozen
-   passes Taylor (5.9e-7), no NaN shadows. Running: 1186036, the 14-day frozen traced window. Next: the
-   six-region finite differences with free drift, a non-saturating objective (ice south of the front,
-   mid-March), then S3 (EVP).
+   passes Taylor (5.9e-7), no NaN shadows, but that check barely sees the drift. The 14-day frozen gradient is
+   finite and bounded but misses regional central differences by factors of −4 to 5 (finding 44). Running:
+   1186391–3 (7 days, frozen against unfrozen with a Taylor check, central differences) to tell the freezing from
+   a wrong drift derivative. Then a non-saturating objective (ice south of the front, mid-March), and S3 (EVP).
 
 ## Constraints to remember
 
