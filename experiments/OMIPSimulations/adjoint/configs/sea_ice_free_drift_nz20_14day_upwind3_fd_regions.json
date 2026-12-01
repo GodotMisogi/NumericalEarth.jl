@@ -1,0 +1,29 @@
+{
+  "_comment": "Stage S2 gate 4: central differences of the full forward model with the ice in free drift along wind-speed perturbations in six regions and periods, against the 14-day frozen free-drift ice-volume wind gradient (Vista 1186036). The regions and periods are those of sea_ice_thermodynamic_nz20_14day_upwind3_fd_regions (chosen from the S1 sensitivity map), for comparison. speed: the wind-speed change at the largest step.",
+  "Nz": 20,
+  "steps": 168,
+  "dt": 7200.0,
+  "substeps": 50,
+  "n_atmosphere_slices": 120,
+  "advection": "upwind3",
+  "sea_ice": true,
+  "sea_ice_free_drift": true,
+  "initial_date": "1993-01-01",
+  "objective": "sea_ice_volume",
+  "backend": "gpu",
+  "stages": "primal,fd_scan",
+  "roll_barotropic_substeps": true,
+  "frozen_mixing": true,
+  "frozen_buoyancy_gradients": true,
+  "fd_gradient": "results/sea_ice_free_drift_nz20_14day_upwind3_frozen.jld2",
+  "fd_nh": 4,
+  "fd_regions": [
+    {"label": "central_arctic_days0-4",  "boxes": [[[0, 360], [83, 90]]],   "days": [0, 4],  "speed": 1.0},
+    {"label": "central_arctic_days9-14", "boxes": [[[0, 360], [83, 90]]],   "days": [9, 14], "speed": 1.0},
+    {"label": "barents",                 "boxes": [[[30, 60], [68, 78]]],   "days": [0, 14], "speed": 1.0},
+    {"label": "fram_greenland_sea",      "boxes": [[[-15, 25], [72, 82]]],  "days": [0, 14], "speed": 1.0},
+    {"label": "labrador_baffin",         "boxes": [[[-80, -45], [66, 78]], [[-65, -45], [50, 66]]], "days": [0, 14], "speed": 1.0},
+    {"label": "north_of_45",             "boxes": [[[0, 360], [45, 90]]],   "days": [0, 14], "speed": 1.0}
+  ],
+  "output": "results/sea_ice_free_drift_nz20_14day_upwind3_fd_regions.jld2"
+}
