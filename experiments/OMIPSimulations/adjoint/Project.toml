@@ -4,6 +4,7 @@ version = "0.1.0"
 authors = ["NumericalEarth contributors"]
 
 [deps]
+Adapt = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
 CUDA = "052768ef-5323-5732-b1bb-66c8b64840ba"
 Checkpointing = "eb46d486-4f9c-4c3d-b445-a617f2a2f1ca"
 ClimaSeaIce = "6ba0ff68-24e6-4315-936c-2e99227c95a4"

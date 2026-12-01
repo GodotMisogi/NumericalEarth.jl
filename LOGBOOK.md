@@ -43,6 +43,8 @@ and dropped, and what is open. Dates are 2026.
 | 11-26 | Accept the frozen-CATKE adjoint's bias in convecting columns (user) | Exact along stress and stable-column fluxes; the alternatives are a stable-column control mask or smoothed CATKE switches, a physics change |
 | 11-26 | Pause sharding within a window; calibrate with windows over MPI (user) | Two Reactant gaps block the sharded build, and IFRT, the only runtime where sharding works, makes each gradient ~4× slower (finding 27) |
 | 11-26 | Test the frozen κ gradient against the misfit surface J(κ) from forward windows (user) | Finding 22's unfrozen reference is wrong past ~120 steps (finding 24); forward runs need no adjoint |
+| 12-01 | S2 ice dynamics: free drift as a `SeaIceMomentumEquation` with our own `FreeDriftSolver` and `NonsingularSemiImplicitStress` (`adjoint/src/sea_ice_free_drift.jl`), incremental remapping, config `sea_ice_free_drift` | ClimaSeaIce 0.7.3 cannot step a bare `StressBalanceFreeDrift` (no `prognostic_fields`), and its free drift, explicit step and drag have NaN derivatives (finding 43); the container keeps the coupler unchanged |
+| 12-01 | NaN-safe derivatives: the friction velocity in NumericalEarth `src/`; ClimaSeaIce's three by dispatch on our types in `adjoint/src`, TODO upstream (user: "Mixed") | Same forward values; the friction velocity is our code, ClimaSeaIce is not |
 | standing | Manifests and `../omip_adjoint_handoff/` stay uncommitted | Local manifests |
 | standing | Scripts take a JSON config, never environment variables | Project convention |
 
@@ -607,6 +609,22 @@ Reference numbers (LS6 A100, Nz = 20):
    on 24 checkpoints whatever the window, 16.6, 17.2, 20.1, 27.4 GiB on 1, 7, 30, 90 (0.12 GiB each); 0.5° 77–80 GiB
    on 24 (2.33 GiB each, 56 GiB). The gradient's J equals the forward window's to the printed digits except at 0.5°
    over 30 and 90 days (6e-8 and 3.8e-6 relative), where the gradient steps by separately compiled stages.
+43. **Free-drift ice: ClimaSeaIce's free drift has NaN derivatives; ours does not, with the same values (12-01, CPU,
+   Kaimon).** Stage S2. ClimaSeaIce 0.7.3 cannot step a bare `StressBalanceFreeDrift` (MethodError in
+   `prognostic_fields`). As a `SeaIceMomentumEquation` (explicit solver, no rheology, `minimum_concentration = 2` so
+   every ice face drifts), an Enzyme gradient of one momentum step on a 6 × 5 grid is NaN in 57 of 120 entries: in
+   every ice-free cell (the discarded dynamic velocity divides by zero mass) and where the top stress is zero (√|τ|).
+   The coupler adds two more once the ice moves: the drag's |uₒ - u| on land and the friction velocity (τ²)^¼ where
+   τ = 0. `FreeDriftSolver` and `NonsingularSemiImplicitStress` (`sea_ice_free_drift.jl`) and the friction velocity
+   take the roots of a positive stand-in there: velocities bit-identical to ClimaSeaIce's, gradient finite, ∂u/∂τ
+   = −½/√(ρC|τ|) and ∂u/∂uₒ = 1 on ice faces (0 at τ = 0, where the true derivative is infinite). 2° CPU twin from
+   ECCO4 1993-01, 2 steps: ice volume 18.1949 → 18.2234 (18.2366 without motion), ice speed on cells with ℵ > 0.15
+   (660 cells) 0.019, 0.15, 0.38, 0.78 m s⁻¹ at the 10th, 50th, 90th percentiles and maximum (no rheology, so fast),
+   ice–ocean stress ≤ 2.2 N m⁻², nothing non-finite. Restores are deterministic; a step after
+   `restore_state!` + `refresh_diagnostics!` differs from the continued step (ice thickness 0.05 m, ocean T 1.4e-3 K)
+   because the refresh is not idempotent (fixed-iteration skin temperature, frazil heat), as in S1. The checkpointed
+   gradient is unaffected: Revolve restores every device array, and the refresh runs only at the window's start, in
+   the primal and the gradient alike. On CPU, `snapshot_state` aliases the live arrays (copy it before stepping).
 ## Tooling added
 
 | File | Purpose |

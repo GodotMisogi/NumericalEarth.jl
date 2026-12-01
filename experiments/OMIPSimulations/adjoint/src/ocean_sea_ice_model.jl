@@ -1,26 +1,27 @@
 #####
-##### Thermodynamic sea ice coupled to the OMIP ocean
+##### Sea ice coupled to the OMIP ocean
 #####
-# OMIPSimulations' sea ice without motion: slab thermodynamics, no snow, no advection and no momentum equation, so
-# the ice grows and melts in place. The coupling is OMIPSimulations' `:ncar` configuration, with a fixed
-# iteration count in the atmosphere-ice flux solver so that it traces.
+# OMIPSimulations' sea ice without snow: slab thermodynamics, and either no motion (the ice grows and melts in place) or
+# free drift with incremental remapping (`sea_ice_free_drift.jl`). The coupling is OMIPSimulations' `:ncar`
+# configuration, with a fixed iteration count in the atmosphere-ice flux solver so that it traces.
 
 const OceanSeaIceAdjointModel = EarthSystemModel{<:Any, <:Any, <:Any, <:Simulation{<:SeaIceModel}}
 
 """
 $(TYPEDSIGNATURES)
 
-The thermodynamic sea ice simulation on `grid` above `ocean`, with thickness and concentration from ECCO4's
-monthly mean for `initial_date`, regridded on `cpu_grid` and copied onto `grid`.
+The sea ice simulation on `grid` above `ocean`, with thickness and concentration from ECCO4's monthly mean for
+`initial_date`, regridded on `cpu_grid` and copied onto `grid`. The ice is thermodynamic only, or with `free_drift` it
+also moves in free drift ([`free_drift_dynamics`](@ref)) and is advected by incremental remapping.
 """
-function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4)
+function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4, free_drift = false)
     FT = eltype(grid)
     itd_shape = UniformThicknessDistribution(FT; categories = 1)
     # The frazil heat flux reads the simulation's Δt, which a compiled step does not update.
     sea_ice = sea_ice_simulation(grid, ocean;
                                  Δt,
-                                 dynamics = nothing,
-                                 advection = nothing,
+                                 dynamics = free_drift ? free_drift_dynamics(grid, ocean) : nothing,
+                                 advection = free_drift ? IncrementalRemapping() : nothing,
                                  ice_salinity,
                                  internal_heat_flux = ConductiveFlux(FT; conductivity = 2, itd_shape),
                                  snow_thermodynamics = nothing)
@@ -76,10 +77,10 @@ end
 component_clocks(model::OceanSeaIceAdjointModel) =
     (model.clock, ocean_model(model).clock, model.atmosphere.clock, model.radiation.clock, model.sea_ice.model.clock)
 
-# The surface temperature is the flux solver's first guess and the mass fluxes drive the next ice-ocean exchange,
-# so both are carried from step to step with the thickness and concentration.
+# The surface temperature is the flux solver's first guess, the mass fluxes drive the next ice-ocean exchange and the
+# velocities advect the ice in the next step, so all are carried from step to step with the thickness and concentration.
 sea_ice_state_fields(sea_ice) = (; sea_ice.ice_thickness, sea_ice.ice_concentration, sea_ice.ice_thermodynamics,
-                                   sea_ice.mass_fluxes)
+                                   sea_ice.mass_fluxes, sea_ice.velocities)
 
 sea_ice_state(model) = nothing
 sea_ice_state(model::OceanSeaIceAdjointModel) = prognostic_state(sea_ice_state_fields(model.sea_ice.model))
@@ -95,6 +96,8 @@ function traced_shadow_fields(dmodel::OceanSeaIceAdjointModel)
     named_fields!(out, "sea_ice.h", ice.ice_thickness)
     named_fields!(out, "sea_ice.ℵ", ice.ice_concentration)
     named_fields!(out, "sea_ice.top_surface_temperature", ice.ice_thermodynamics.top_surface_temperature)
+    named_fields!(out, "sea_ice.u", ice.velocities.u)
+    named_fields!(out, "sea_ice.v", ice.velocities.v)
     return out
 end
 
@@ -185,9 +188,10 @@ initial_state_adjoint(dmodel::OceanSeaIceAdjointModel) =
        h = Array(interior(dmodel.sea_ice.model.ice_thickness)),
        ℵ = Array(interior(dmodel.sea_ice.model.ice_concentration)))
 
-function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date)
+function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date,
+                             free_drift = false)
     isnothing(initial_date) && throw(ArgumentError("sea ice needs an initial_date for its ECCO4 initial state"))
-    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date)
+    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, free_drift)
     forcing = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices,
                                    sea_ice_surface = sea_ice_radiation_properties(sea_ice))
     interfaces = ocean_sea_ice_interfaces(forcing.atmosphere, ocean, sea_ice, forcing.radiation)

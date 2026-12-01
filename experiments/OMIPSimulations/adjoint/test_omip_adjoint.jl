@@ -52,6 +52,8 @@
 # constants; the forward model is unchanged.
 # Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
 # the ocean and the ice initialized from ECCO4's month `initial_date` (ISO date, required then).
+# Optional `sea_ice_free_drift` (default false; needs `sea_ice`): the ice also moves, in free drift, advected by
+# incremental remapping.
 # Optional `objective` (default "amoc"): "sea_ice_volume" and "sea_ice_area" are the ice volume and area (`SeaIceVolume`,
 # `SeaIceArea`, need `sea_ice`) over `objective_boxes` (list of [[λ₁, λ₂], [φ₁, φ₂]] in degrees; default the northern
 # hemisphere).
@@ -108,6 +110,8 @@ date_kwargs = haskey(P, "start_date") ? (; start_date = DateTime(P["start_date"]
 eddy_fields = get(P, "eddy_diffusivity_fields", false)   # GM/Redi diffusivities as fields, with a gradient
 section_width = get(P, "section_width", 0)   # AMOC averaged over a latitude band this wide (degrees); 0 is the staircase
 with_sea_ice = get(P, "sea_ice", false)
+sea_ice_free_drift = get(P, "sea_ice_free_drift", false)
+sea_ice_free_drift && !with_sea_ice && error("sea_ice_free_drift needs sea_ice")
 objective_kind = get(P, "objective", "amoc")
 objective_name, objective_units = objective_kind == "sea_ice_volume" ? ("ice volume", "10³ km³") :
                                   objective_kind == "sea_ice_area"   ? ("ice area", "10⁶ km²")   :
@@ -144,6 +148,7 @@ elseif forcing == "jra55"
                                              convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian,
                                              materialize_buoyancy_gradients = frozen_gradients,
                                              sea_ice = with_sea_ice,
+                                             sea_ice_free_drift,
                                              initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
                                              date_kwargs...)
     gradient_units = "$objective_units per m/s"
