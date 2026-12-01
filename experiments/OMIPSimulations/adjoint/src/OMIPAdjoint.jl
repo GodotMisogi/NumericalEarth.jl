@@ -20,7 +20,7 @@ using Oceananigans.Architectures: CPU, ReactantState, architecture, on_architect
 using Oceananigans.Grids: AbstractGrid, ExponentialDiscretization, LatitudeLongitudeGrid, inactive_node, peripheral_node,
                           λnode, φnode, znode, Center, Face, Periodic, Bounded, Flat, volume_kernel_parameters
 using Oceananigans.Operators: Δxᶜᶠᶜ, Δzᶜᶠᶜ, Δyᶠᶜᶜ, Δzᶠᶜᶜ, Azᶜᶜᶜ, ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, intrinsic_vector,
-                              Δxᶜᶜᶜ, Δyᶜᶜᶜ, Δxᶠᶜᶜ, Δyᶜᶠᶜ
+                              Δxᶜᶜᶜ, Δyᶜᶜᶜ, Δxᶠᶜᶜ, Δyᶜᶠᶜ, ℑxyᶠᶜᵃ, ℑxyᶜᶠᵃ
 using Oceananigans.BoundaryConditions: fill_halo_regions!, cache_boundary_conditions!
 using Oceananigans.Fields: Field, CenterField, interior, interpolate!, instantiated_location
 using Oceananigans.OutputReaders: FieldTimeSeries, cpu_interpolating_time_indices
@@ -49,7 +49,7 @@ using NumericalEarth.DataWrangling: Metadatum
 using NumericalEarth.DataWrangling.WOA: WOAAnnual
 using NumericalEarth.DataWrangling.ECCO: ECCO4Monthly
 using NumericalEarth.DataWrangling.JRA55: RepeatYearJRA55, JRA55PrescribedAtmosphere, JRA55PrescribedRadiation
-using NumericalEarth.EarthSystemModels: default_sea_ice, reference_density, heat_capacity
+using NumericalEarth.EarthSystemModels: default_sea_ice, reference_density, heat_capacity, ocean_surface_velocities
 using NumericalEarth.EarthSystemModels.InterfaceComputations: ComponentInterfaces, net_fluxes, FixedIterations,
                                                               InterfaceTemperatureMeltwater
 
@@ -57,10 +57,13 @@ using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_adve
                        ncar_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar,
                        ncar_atmosphere_sea_ice_fluxes, corrected_ice_ocean_heat_flux, saturation_enhanced_humidities
 
-using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, compute_tendencies!, dynamic_time_step!
-using ClimaSeaIce.SeaIceDynamics: time_step_momentum!
+using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, IncrementalRemapping, compute_tendencies!,
+                   dynamic_time_step!, ice_mass, default_sea_ice_boundary_conditions
+using ClimaSeaIce.SeaIceDynamics: SeaIceDynamics, SeaIceMomentumEquation, SemiImplicitStress, time_step_momentum!,
+                                  materialize_stress, update_external_stress!, explicit_τx, explicit_τy
 using ClimaSeaIce.SeaIceThermodynamics: thermodynamic_time_step!, UniformThicknessDistribution
 
+using Adapt: Adapt
 using KernelAbstractions: @kernel, @index
 using Reactant: Reactant, @compile, @trace, @allowscalar
 using SeawaterPolynomials.TEOS10: Sᴬ_from_Sᴾ, Θ_from_θᴾ
@@ -82,6 +85,7 @@ include("adjoint_trace.jl")
 include("checkpointed_gradient.jl")
 include("step_jacobian.jl")
 include("calibration.jl")
+include("sea_ice_free_drift.jl")
 include("ocean_sea_ice_model.jl")
 
 end # module OMIPAdjoint

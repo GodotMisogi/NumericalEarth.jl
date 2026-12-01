@@ -23,8 +23,8 @@ MomentumBasedFrictionVelocity (computed from momentum stresses)
 """
 struct MomentumBasedFrictionVelocity end
 
-@inline ϕ²(i, j, k, grid, ϕ)        = @inbounds ϕ[i, j, k]^2
-@inline τᶜᶜᶜ(i, j, k, grid, τˣ, τʸ) = @inbounds sqrt(ℑxᶜᵃᵃ(i, j, k, grid, ϕ², τˣ) + ℑyᵃᶜᵃ(i, j, k, grid, ϕ², τʸ))
+@inline ϕ²(i, j, k, grid, ϕ)         = @inbounds ϕ[i, j, k]^2
+@inline τ²ᶜᶜᶜ(i, j, k, grid, τˣ, τʸ) = ℑxᶜᵃᵃ(i, j, k, grid, ϕ², τˣ) + ℑyᵃᶜᵃ(i, j, k, grid, ϕ², τʸ)
 
 Base.summary(::MomentumBasedFrictionVelocity) = "MomentumBasedFrictionVelocity"
 
@@ -41,4 +41,12 @@ For a constant friction velocity (`u★::Number`), returns the value directly.
 For `MomentumBasedFrictionVelocity`, computes ``u_* = \\sqrt{|\\tau| / \\rho_o}`` from momentum stresses.
 """
 @inline get_friction_velocity(u★::Number, i, j, grid, τˣ, τʸ, ρᵒᶜ) = u★
-@inline get_friction_velocity(::MomentumBasedFrictionVelocity, i, j, grid, τˣ, τʸ, ρᵒᶜ) = sqrt(τᶜᶜᶜ(i, j, 1, grid, τˣ, τʸ) / ρᵒᶜ)
+
+# u★ = (τ²)^¼ / √ρ has an infinite derivative at τ = 0, which reverse-mode differentiation turns into NaN even in a
+# discarded `ifelse` branch; there the roots are taken of a positive stand-in.
+@inline function get_friction_velocity(::MomentumBasedFrictionVelocity, i, j, grid, τˣ, τʸ, ρᵒᶜ)
+    τ² = τ²ᶜᶜᶜ(i, j, 1, grid, τˣ, τʸ)
+    stressed = τ² > 0
+    τ²⁺ = ifelse(stressed, τ², one(τ²))
+    return ifelse(stressed, sqrt(sqrt(τ²⁺) / ρᵒᶜ), zero(τ²))
+end
