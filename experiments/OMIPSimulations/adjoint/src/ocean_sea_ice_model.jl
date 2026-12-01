@@ -103,6 +103,10 @@ function traced_shadow_fields(dmodel::OceanSeaIceAdjointModel)
     return out
 end
 
+sea_ice_shadows(dmodel::OceanSeaIceAdjointModel) =
+    (("sea_ice.h", dmodel.sea_ice.model.ice_thickness), ("sea_ice.ℵ", dmodel.sea_ice.model.ice_concentration),
+     ("sea_ice.u", dmodel.sea_ice.model.velocities.u), ("sea_ice.v", dmodel.sea_ice.model.velocities.v))
+
 function refresh_diagnostics!(model::OceanSeaIceAdjointModel)
     update_state!(model.sea_ice.model)
     update_state!(model)
