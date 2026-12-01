@@ -635,6 +635,22 @@ Reference numbers (LS6 A100, Nz = 20):
    and runs in 54.5 s (0.75 s repeated, bit-identical J, max|Δg| 1.7e-21); max|g| 4.5e-5 10³ km³ per m s⁻¹, no NaN or
    Inf in the 14 ocean and forcing shadows; Taylor slope 1.78369961e-4 against gᵀd 1.78369855e-4, rel_err 5.9e-7,
    VERIFIED. The census did not yet include the ice shadows (added in `f7f05b63`).
+44. **The 14-day frozen free-drift gradient is finite and bounded but misses the central differences by factors of
+   −4 to 5 (12-01).** Stage S2, gates 3 and 4. 1186036 (`sea_ice_free_drift_nz20_14day_upwind3_frozen.json`): build
+   10.8 min, compile 15.0 min, gradient 67.4 s; J 19.9354 (S1 20.9570, both from 18.1949); max|g| 2.441e-3 (S1
+   3.445e-5), ‖g‖ 5.61e-3 (×14), Σ∂J/∂u −0.0027, Σ∂J/∂v +0.062 (northward wind, more ice); cosine with S1's
+   gradient 0.058, its component along S1's direction 0.81 of S1's (LS6 3630065, `reduced_sea_ice_14day_free_drift.jld2`).
+   0 of 18 shadows (ice h, ℵ, u, v included) and no trace entry non-finite. Trace: S1's ×30 growth of the ℵ shadow
+   is gone (0.21–0.49), but single-cell ℵ spikes at ice-edge cells (rss = max) appear at single traced states and
+   are gone by the next: 265 at step 96 (3.6°E, 73°N), 5.4 at 36 (177°E, 56°N), 1.75, 0.93, 0.75 around 330°E,
+   54–60°N; presumably ∂(𝓋/ℵ)/∂ℵ = −h/ℵ where ℵ is tiny (not checked). Ocean S and u shadows ×10 S1's; h shadow
+   0.076–0.09 as in S1. 1186285 (`sea_ice_free_drift_nz20_14day_upwind3_fd_regions.json`, S1's regions): the central
+   differences are clean (linear from 1 to ⅛ m s⁻¹, symmetric) but their ratio to the frozen gᵀd is 0.77–1.04 for
+   the central Arctic on days 0–4, −0.35 to −0.41 on days 9–14, 2.6–3.0 Barents, 2.4–2.7 Fram Strait and Greenland
+   Sea, 4.7–5.0 Labrador and Baffin, −2.3 to −4.4 north of 45°N (S1: within a few percent over the pack). Gate 2's
+   Taylor check does not cover this: upwind advection conserves volume, so 2 steps of drift barely move J. Freezing
+   (κu sets the top-cell velocity the ice drifts with) or a wrong derivative in the drift path; 7-day tests
+   1186391–3 separate the two.
 ## Tooling added
 
 | File | Purpose |
@@ -783,7 +799,10 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1180569 | `B2d1c24`: `gradient_benchmark.jl`, 2° 1-day window on 24 checkpoints (`benchmark_twodegree_nz20_1day_c24.json`) | gradient 0.93 s against forward window 0.12 s (7.7×); pieces predict 0.8 s |
 | Vista 1185672 | `IceFD2`: S2 free drift, 2-step gradient with nothing frozen, incremental remapping (`sea_ice_free_drift_nz20_2step_checkpointed.json`, `e6d99fe0`) | primal fails to compile (`llvm.intr.trap` in the remapping); finding 43 |
 | Vista 1185791 | `IceFD2`: 1185672 with first-order upwind advection (`c4351438`) | Taylor rel_err 5.9e-7, no NaN shadows; finding 43 |
-| Vista 1186036 | `IceFD14`: S2 14-day frozen traced window (`sea_ice_free_drift_nz20_14day_upwind3_frozen.json`, `f7f05b63`) | running |
+| Vista 1186036 | `IceFD14`: S2 14-day frozen traced window (`sea_ice_free_drift_nz20_14day_upwind3_frozen.json`, `f7f05b63`) | finite, bounded; finding 44 |
+| LS6 3630065 | `Ice14red`: S1 and S2 14-day gradients reduced and compared (`reduce_sea_ice_14day_free_drift.json`) | cosine 0.058, norm ×14; finding 44 |
+| Vista 1186285 | `IceFDregD`: S2 regional central differences against 1186036 (`sea_ice_free_drift_nz20_14day_upwind3_fd_regions.json`) | ratios −4.4 to 5.0; finding 44 |
+| Vista 1186391–3 | `IceD7U`, `IceD7F`, `IceD7FD`: S2 7-day gradient unfrozen with Taylor along the gradient, frozen, regional central differences (`sea_ice_free_drift_nz20_7day_upwind3_*.json`) | running |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
@@ -1402,3 +1421,6 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   ice advection after incremental remapping failed to compile (1185672, `c4351438`). The 2-step gradient with
   nothing frozen is verified (1185791, rel_err 5.9e-7). The shadow census now covers the ice state (`f7f05b63`).
   Submitted 1186036 (14-day frozen traced window).
+- Gate 3 (1186036) finite and bounded; gate 4 (1186285) fails: the frozen free-drift gradient misses the regional
+  central differences by factors of −4 to 5 (finding 44). Submitted the 7-day frozen/unfrozen/central-difference
+  triple 1186391–3 to separate the freezing from a wrong derivative in the drift path.
