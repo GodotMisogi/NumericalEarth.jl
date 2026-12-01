@@ -57,7 +57,7 @@ using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_adve
                        ncar_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar,
                        ncar_atmosphere_sea_ice_fluxes, corrected_ice_ocean_heat_flux, saturation_enhanced_humidities
 
-using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, IncrementalRemapping, compute_tendencies!,
+using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, compute_tendencies!,
                    dynamic_time_step!, ice_mass, default_sea_ice_boundary_conditions
 using ClimaSeaIce.SeaIceDynamics: SeaIceDynamics, SeaIceMomentumEquation, SemiImplicitStress, time_step_momentum!,
                                   materialize_stress, update_external_stress!, explicit_τx, explicit_τy

@@ -43,7 +43,7 @@ and dropped, and what is open. Dates are 2026.
 | 11-26 | Accept the frozen-CATKE adjoint's bias in convecting columns (user) | Exact along stress and stable-column fluxes; the alternatives are a stable-column control mask or smoothed CATKE switches, a physics change |
 | 11-26 | Pause sharding within a window; calibrate with windows over MPI (user) | Two Reactant gaps block the sharded build, and IFRT, the only runtime where sharding works, makes each gradient ~4× slower (finding 27) |
 | 11-26 | Test the frozen κ gradient against the misfit surface J(κ) from forward windows (user) | Finding 22's unfrozen reference is wrong past ~120 steps (finding 24); forward runs need no adjoint |
-| 12-01 | S2 ice dynamics: free drift as a `SeaIceMomentumEquation` with our own `FreeDriftSolver` and `NonsingularSemiImplicitStress` (`adjoint/src/sea_ice_free_drift.jl`), incremental remapping, config `sea_ice_free_drift` | ClimaSeaIce 0.7.3 cannot step a bare `StressBalanceFreeDrift` (no `prognostic_fields`), and its free drift, explicit step and drag have NaN derivatives (finding 43); the container keeps the coupler unchanged |
+| 12-01 | S2 ice dynamics: free drift as a `SeaIceMomentumEquation` with our own `FreeDriftSolver` and `NonsingularSemiImplicitStress` (`adjoint/src/sea_ice_free_drift.jl`), first-order upwind advection (not incremental remapping: it does not compile, 1185672), config `sea_ice_free_drift` | ClimaSeaIce 0.7.3 cannot step a bare `StressBalanceFreeDrift` (no `prognostic_fields`), and its free drift, explicit step and drag have NaN derivatives (finding 43); the container keeps the coupler unchanged |
 | 12-01 | NaN-safe derivatives: the friction velocity in NumericalEarth `src/`; ClimaSeaIce's three by dispatch on our types in `adjoint/src`, TODO upstream (user: "Mixed") | Same forward values; the friction velocity is our code, ClimaSeaIce is not |
 | standing | Manifests and `../omip_adjoint_handoff/` stay uncommitted | Local manifests |
 | standing | Scripts take a JSON config, never environment variables | Project convention |
@@ -625,6 +625,12 @@ Reference numbers (LS6 A100, Nz = 20):
    because the refresh is not idempotent (fixed-iteration skin temperature, frazil heat), as in S1. The checkpointed
    gradient is unaffected: Revolve restores every device array, and the refresh runs only at the window's start, in
    the primal and the gradient alike. On CPU, `snapshot_state` aliases the live arrays (copy it before stepping).
+   Vista 1185672 (gh-dev, `sea_ice_free_drift_nz20_2step_checkpointed.json`, incremental remapping): CPU twin 18.2234,
+   then the primal step fails to compile, "cannot raise op to stablehlo llvm.intr.trap" in the remapping's quadrature loop
+   over a tuple (`incremental_remapping.jl:320`, `:360`; unrolled it would not trap, but the job runs at -O0). The ice
+   is advected by `UpwindBiased(order = 1)` in flux form instead (CPU twin 18.2232, nothing non-finite). Its
+   `ifelse(ℵᶠ > 0, 𝓋ᶠ / ℵᶠ, 0)` and ClimaSeaIce's `h = 𝓋 / ℵ` divide by zero in discarded branches, which the
+   strong-zero reverse mode of the checkpointed gradient absorbs (why S1, with the same division, was finite).
 ## Tooling added
 
 | File | Purpose |

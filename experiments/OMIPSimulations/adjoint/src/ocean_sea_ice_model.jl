@@ -2,8 +2,8 @@
 ##### Sea ice coupled to the OMIP ocean
 #####
 # OMIPSimulations' sea ice without snow: slab thermodynamics, and either no motion (the ice grows and melts in place) or
-# free drift with incremental remapping (`sea_ice_free_drift.jl`). The coupling is OMIPSimulations' `:ncar`
-# configuration, with a fixed iteration count in the atmosphere-ice flux solver so that it traces.
+# free drift with first-order upwind advection (`sea_ice_free_drift.jl`). The coupling is OMIPSimulations'
+# `:ncar` configuration, with a fixed iteration count in the atmosphere-ice flux solver so that it traces.
 
 const OceanSeaIceAdjointModel = EarthSystemModel{<:Any, <:Any, <:Any, <:Simulation{<:SeaIceModel}}
 
@@ -12,7 +12,7 @@ $(TYPEDSIGNATURES)
 
 The sea ice simulation on `grid` above `ocean`, with thickness and concentration from ECCO4's monthly mean for
 `initial_date`, regridded on `cpu_grid` and copied onto `grid`. The ice is thermodynamic only, or with `free_drift` it
-also moves in free drift ([`free_drift_dynamics`](@ref)) and is advected by incremental remapping.
+also moves in free drift ([`free_drift_dynamics`](@ref)) and is advected by first-order upwinding.
 """
 function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4, free_drift = false)
     FT = eltype(grid)
@@ -21,7 +21,9 @@ function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_sali
     sea_ice = sea_ice_simulation(grid, ocean;
                                  Δt,
                                  dynamics = free_drift ? free_drift_dynamics(grid, ocean) : nothing,
-                                 advection = free_drift ? IncrementalRemapping() : nothing,
+                                 # not OMIPSimulations' incremental remapping: Reactant cannot raise the bounds-check
+                                 # trap in its quadrature loop
+                                 advection = free_drift ? UpwindBiased(order = 1) : nothing,
                                  ice_salinity,
                                  internal_heat_flux = ConductiveFlux(FT; conductivity = 2, itd_shape),
                                  snow_thermodynamics = nothing)
