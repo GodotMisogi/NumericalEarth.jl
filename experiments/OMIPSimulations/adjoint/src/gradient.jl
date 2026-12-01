@@ -312,11 +312,13 @@ forcing_shadows(dmodel) = (("atmosphere.u", dmodel.atmosphere.velocities.u), ("a
                            ("radiation.sw", dmodel.radiation.downwelling_shortwave),
                            ("radiation.lw", dmodel.radiation.downwelling_longwave))
 
+sea_ice_shadows(dmodel) = ()
+
 """
 $(TYPEDSIGNATURES)
 
 Per-field census of the Enzyme shadows in `dmodel`: ocean velocities, tracers and free-surface
-displacement, the GM/Redi diffusivity fields when present, and the forcing slices (atmosphere and radiation, or
+displacement, the GM/Redi diffusivity fields when present, the sea ice state when present, and the forcing slices (atmosphere and radiation, or
 prescribed fluxes). Each entry holds
 the counts of NaN, Inf and non-zero finite entries, the vertical levels and `(i, j)` columns holding NaN
 (3-D fields, interior indices; out-of-range ones are halo) and, for ocean surface fields with `cpu_grid`
@@ -336,6 +338,9 @@ function shadow_census(dmodel; cpu_grid = nothing)
     if !isnothing(closure) && closure.κ_skew isa Field
         push!(out, field_census("closure.κ_skew", closure.κ_skew, wet))
         push!(out, field_census("closure.κ_symmetric", closure.κ_symmetric, wet))
+    end
+    for (name, f) in sea_ice_shadows(dmodel)
+        push!(out, field_census(name, f, wet))
     end
     for (name, f) in forcing_shadows(dmodel)
         push!(out, field_census(name, f, nothing))
