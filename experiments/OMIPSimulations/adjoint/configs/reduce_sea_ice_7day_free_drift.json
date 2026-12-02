@@ -1,0 +1,10 @@
+{
+  "_comment": "7-day free-drift ice-volume wind gradients, nothing frozen (Vista 1186391) and CATKE and buoyancy gradients frozen (1186392): slice sums, traces and their comparison, for the regional central differences (1187771) offline.",
+  "gradients": {
+    "s2_7d_unfrozen": "results/sea_ice_free_drift_nz20_7day_upwind3_unfrozen.jld2",
+    "s2_7d_frozen": "results/sea_ice_free_drift_nz20_7day_upwind3_frozen.jld2"
+  },
+  "pairs": [["s2_7d_unfrozen", "s2_7d_frozen"]],
+  "copy": ["adjoint_trace", "geometry", "slice_times"],
+  "output": "results/reduced_sea_ice_7day_free_drift.jld2"
+}
