@@ -116,8 +116,9 @@ before the end of the window, near coasts and fronts. What is known:
    passes Taylor (5.9e-7), no NaN shadows, but that check barely sees the drift. The 14-day frozen gradient is
    finite and bounded but misses regional central differences by factors of −4 to 5 (finding 44): freezing CATKE
    is wrong once the ice drifts with the ocean's top cell. Unfrozen, the 7-day adjoint matches them to 0.89–1.10
-   (finding 45). Next: whether the 14-day unfrozen adjoint stays bounded; then a non-saturating objective (ice
-   south of the front, mid-March), and S3 (EVP).
+   (finding 45). The 14-day unfrozen adjoint is bounded and matches in five of six regions; the central Arctic over
+   days 9–14 has the wrong sign (finding 46; small-step scan 1188322 running). Then a non-saturating objective
+   (ice south of the front, mid-March), run unfrozen, and S3 (EVP).
 
 ## Constraints to remember
 
