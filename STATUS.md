@@ -117,7 +117,7 @@ before the end of the window, near coasts and fronts. What is known:
    finite and bounded but misses regional central differences by factors of −4 to 5 (finding 44): freezing CATKE
    is wrong once the ice drifts with the ocean's top cell. Unfrozen, the 7-day adjoint matches them to 0.89–1.10
    (finding 45). The 14-day unfrozen adjoint is bounded and matches in five of six regions; the central Arctic over
-   days 9–14 has the wrong sign (finding 46; small-step scan 1188322 running). Then a non-saturating objective
+   days 9–14 has the wrong sign down to 1/64 m s⁻¹ (finding 46; candidate: the per-cell ridging/lead kink). Then a non-saturating objective
    (ice south of the front, mid-March), run unfrozen, and S3 (EVP).
 
 ## Constraints to remember
