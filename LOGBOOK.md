@@ -674,8 +674,13 @@ Reference numbers (LS6 A100, Nz = 20):
    1.02, Barents 0.93, Fram Strait and Greenland Sea 0.99, Labrador and Baffin 1.09, north of 45°N 1.22 (frozen:
    0.77, 2.6, 2.7, 5.0, −3.5). Central Arctic days 9–14: −1.17; the frozen-setup scan (1186285) has both one-sided
    differences negative down to ⅛ m s⁻¹ (slope ≈ −2.6e-6), the unfrozen gᵀd is +2.2e-6 (frozen +7.3e-6), a small
-   residual of cancelling terms over the pack. Small-step scan 1188322 (1/16 to 1/512 m s⁻¹) pending. The 1187922
-   job hit its 1 h limit after printing all six scans.
+   residual of cancelling terms over the pack. Small-step scan 1188322 (1/16 to 1/512 m s⁻¹, unfrozen forward):
+   central differences −3.3e-6, −3.6e-6, −4.6e-6 at 1/16, 1/32, 1/64 m s⁻¹, both one-sided slopes negative (−3.8e-6,
+   −2.8e-6 at 1/16); below 1/64 the jumps (1e-5–3e-5 absolute) swamp h gᵀd, and the days 0–4 control scatters
+   0.57–1.37 there too. So over days 9–14 the response is negative from 1 down to 1/16 m s⁻¹ and the adjoint is
+   positive. Candidate, not checked: in pack cells ClimaSeaIce's dynamic step caps ℵ at 1 under convergence while
+   divergence opens refreezing leads, so volume growth is ~max(0, ∇·u) per cell, a kink a finite change crosses in
+   many cells. The 1187922 job hit its 1 h limit after printing all six scans.
 ## Tooling added
 
 | File | Purpose |
@@ -833,7 +838,7 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1187921 | `IceD14U`: S2 14-day unfrozen gradient with trace (`sea_ice_free_drift_nz20_14day_upwind3_unfrozen.json`) | bounded; finding 46 |
 | Vista 1187922 | `IceD14FDu`: its gᵀd along the 14-day regions, one row at 1 m s⁻¹ (`…_fd_regions_unfrozen.json`) | five of six regions 0.93–1.22, central Arctic days 9–14 −1.17; TIMEOUT after the scans; finding 46 |
 | LS6 3631743 | `Ice14red`: S1, S2 frozen, S2 unfrozen 14-day gradients reduced | cosine unfrozen/frozen 0.979 |
-| Vista 1188322 | `IceD14FDs`: small-step central Arctic scans (`…_fd_regions_small_h.json`) | running |
+| Vista 1188322 | `IceD14FDs`: small-step central Arctic scans (`…_fd_regions_small_h.json`) | days 9–14 negative to 1/64 m s⁻¹, jumps below; finding 46 |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
@@ -1462,4 +1467,4 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - Finding 45: with free drift the unfrozen 7-day adjoint matches regional central differences to 0.89–1.10, the
   frozen one does not (0.16–1.75 of the unfrozen gᵀd); finding 44's 14-day misfit is the freezing.
 - Finding 46: unfrozen, the 14-day free-drift adjoint is bounded (TKE shadow aside) and matches central differences
-  in five of six regions; the central Arctic over days 9–14 has the wrong sign (small-step scan 1188322 running).
+  in five of six regions; the central Arctic over days 9–14 has the wrong sign down to 1/64 m s⁻¹ (1188322).
