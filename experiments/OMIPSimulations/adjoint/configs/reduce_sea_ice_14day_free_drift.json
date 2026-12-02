@@ -1,10 +1,24 @@
 {
-  "_comment": "14-day frozen ice-volume wind gradients with ice that does not move (S1, Vista 1179928) and in free drift (S2, Vista 1186036), for the local plots: slice sums, the trace and their comparison.",
+  "_comment": "14-day ice-volume wind gradients with ice that does not move (S1, frozen, Vista 1179928) and in free drift, frozen (1186036) and unfrozen (1187921), for the local plots: slice sums, the traces and their comparison.",
   "gradients": {
     "s1_14d": "results/sea_ice_thermodynamic_nz20_14day_upwind3_frozen.jld2",
-    "s2_14d": "results/sea_ice_free_drift_nz20_14day_upwind3_frozen.jld2"
+    "s2_14d": "results/sea_ice_free_drift_nz20_14day_upwind3_frozen.jld2",
+    "s2_14d_unfrozen": "results/sea_ice_free_drift_nz20_14day_upwind3_unfrozen.jld2"
   },
-  "pairs": [["s1_14d", "s2_14d"]],
-  "copy": ["adjoint_trace", "geometry", "slice_times"],
+  "pairs": [
+    [
+      "s1_14d",
+      "s2_14d"
+    ],
+    [
+      "s2_14d_unfrozen",
+      "s2_14d"
+    ]
+  ],
+  "copy": [
+    "adjoint_trace",
+    "geometry",
+    "slice_times"
+  ],
   "output": "results/reduced_sea_ice_14day_free_drift.jld2"
 }
