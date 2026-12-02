@@ -839,6 +839,7 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1187922 | `IceD14FDu`: its gᵀd along the 14-day regions, one row at 1 m s⁻¹ (`…_fd_regions_unfrozen.json`) | five of six regions 0.93–1.22, central Arctic days 9–14 −1.17; TIMEOUT after the scans; finding 46 |
 | LS6 3631743 | `Ice14red`: S1, S2 frozen, S2 unfrozen 14-day gradients reduced | cosine unfrozen/frozen 0.979 |
 | Vista 1188322 | `IceD14FDs`: small-step central Arctic scans (`…_fd_regions_small_h.json`) | days 9–14 negative to 1/64 m s⁻¹, jumps below; finding 46 |
+| Vista 1188774, 1188775 | `LabD30`, `LabD75`: S2 gate 5, Labrador Sea ice area (65–45°W, 50–66°N) on day 30 and day 75 (16 March), free drift, unfrozen, traced, initial-state adjoint (`labrador_sea_ice_area_free_drift_nz20_{30,75}day_upwind3_unfrozen.json`) | running |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
@@ -1468,3 +1469,5 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   frozen one does not (0.16–1.75 of the unfrozen gᵀd); finding 44's 14-day misfit is the freezing.
 - Finding 46: unfrozen, the 14-day free-drift adjoint is bounded (TKE shadow aside) and matches central differences
   in five of six regions; the central Arctic over days 9–14 has the wrong sign down to 1/64 m s⁻¹ (1188322).
+- Gate 5 started (user: move on, the pack residual stays open): Labrador Sea ice area with free drift, unfrozen,
+  30 and 75 days (1188774, 1188775). Baffin Bay left out of the objective (it fills with ice, finding 41).
