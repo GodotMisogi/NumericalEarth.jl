@@ -1,4 +1,4 @@
-# OMIP adjoint: status as of 2026-12-01
+# OMIP adjoint: status as of 2026-12-02
 
 Branch `ajs/omip-adjoint-oc117` (fork GodotMisogi, Oceananigans 0.117.2, Reactant 0.2.309), checked out in the
 main checkouts only: `~/.julia/dev/NumericalEarth.jl` on the Mac and `/work/09603/ajseth/vista/.julia/dev/NumericalEarth.jl`,
@@ -114,9 +114,10 @@ before the end of the window, near coasts and fronts. What is known:
    (`sea_ice_free_drift`), with our own solver and drag whose derivatives stay finite, and first-order upwind
    advection (incremental remapping does not compile under Reactant); the 2-step gradient with nothing frozen
    passes Taylor (5.9e-7), no NaN shadows, but that check barely sees the drift. The 14-day frozen gradient is
-   finite and bounded but misses regional central differences by factors of −4 to 5 (finding 44). Running:
-   1186391–3 (7 days, frozen against unfrozen with a Taylor check, central differences) to tell the freezing from
-   a wrong drift derivative. Then a non-saturating objective (ice south of the front, mid-March), and S3 (EVP).
+   finite and bounded but misses regional central differences by factors of −4 to 5 (finding 44): freezing CATKE
+   is wrong once the ice drifts with the ocean's top cell. Unfrozen, the 7-day adjoint matches them to 0.89–1.10
+   (finding 45). Next: whether the 14-day unfrozen adjoint stays bounded; then a non-saturating objective (ice
+   south of the front, mid-March), and S3 (EVP).
 
 ## Constraints to remember
 

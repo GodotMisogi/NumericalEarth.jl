@@ -651,6 +651,19 @@ Reference numbers (LS6 A100, Nz = 20):
    Taylor check does not cover this: upwind advection conserves volume, so 2 steps of drift barely move J. Freezing
    (κu sets the top-cell velocity the ice drifts with) or a wrong derivative in the drift path; 7-day tests
    1186391–3 separate the two.
+45. **With the ice in free drift the unfrozen adjoint is exact and freezing CATKE is not (12-02).** 7-day (84-step)
+   twins from 1993-01: nothing frozen (1186391; J 19.0030, max|g| 2.53e-4, ‖g‖ 2.73e-3, compile 20.2 min, gradient
+   63.6 s) and CATKE and buoyancy gradients frozen (1186392; J 19.0029, max|g| 1.74e-4, ‖g‖ 2.75e-3, 14.5 min, 61.5 s);
+   0 of 18 shadows non-finite in both. Taylor along the unfrozen gradient: Δf/h ÷ gᵀd 0.993, 0.995, 1.010 at h = 1,
+   ½, ¼, then 0.93–1.09 (J's jumps of ~1e-5); reported MISMATCH (the slope fit), so the job exits 1 after saving.
+   Regional central differences (1187771, S1's 7-day regions) ÷ the unfrozen gᵀd at the smallest clean steps:
+   central Arctic days 0–3 0.89–1.05, days 4–7 0.99–1.01, Barents 0.99–1.06, Fram Strait and Greenland Sea 0.96–0.98,
+   Labrador and Baffin 0.91–0.95, north of 45°N 0.97–1.10. The frozen gᵀd along the same directions (1187866) ÷ the
+   unfrozen: 1.75, 0.62, 0.28, 0.57, 0.37, 0.16 (S1: 0.98–1.04), though the whole gradients have cosine 0.957 and norm
+   ratio 1.009 (LS6 3631415); the frozen Σ∂J/∂v is 0.031 against 0.048. So finding 44's 14-day misfit is the freezing:
+   the drift follows the top-cell ocean velocity, whose wind response goes through CATKE's viscosity. The forward J
+   of the frozen setup differs by 4.6e-6 relative (stored buoyancy gradients change the forward at rounding, which
+   the thermodynamic switches amplify).
 ## Tooling added
 
 | File | Purpose |
@@ -802,7 +815,10 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1186036 | `IceFD14`: S2 14-day frozen traced window (`sea_ice_free_drift_nz20_14day_upwind3_frozen.json`, `f7f05b63`) | finite, bounded; finding 44 |
 | LS6 3630065 | `Ice14red`: S1 and S2 14-day gradients reduced and compared (`reduce_sea_ice_14day_free_drift.json`) | cosine 0.058, norm ×14; finding 44 |
 | Vista 1186285 | `IceFDregD`: S2 regional central differences against 1186036 (`sea_ice_free_drift_nz20_14day_upwind3_fd_regions.json`) | ratios −4.4 to 5.0; finding 44 |
-| Vista 1186391–3 | `IceD7U`, `IceD7F`, `IceD7FD`: S2 7-day gradient unfrozen with Taylor along the gradient, frozen, regional central differences (`sea_ice_free_drift_nz20_7day_upwind3_*.json`) | running |
+| Vista 1186391, 1186392 | `IceD7U`, `IceD7F`: S2 7-day gradient unfrozen with Taylor along the gradient, and frozen (`sea_ice_free_drift_nz20_7day_upwind3_{unfrozen,frozen}.json`) | Δf/h within 1 % of gᵀd (MISMATCH from J's jumps, exit 1); finding 45 |
+| Vista 1186393, 1187771 | `IceD7FD`: S2 7-day regional central differences against the unfrozen gradient (`sea_ice_free_drift_nz20_7day_upwind3_fd_regions.json`); 1186393 never ran (afterok on 1186391's exit 1) | 0.89–1.10; finding 45 |
+| Vista 1187866 | `IceD7FDf`: the frozen gradient's gᵀd along the same directions (`…_fd_regions_frozen.json`) | 0.16–1.75 of the unfrozen; finding 45 |
+| LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
@@ -1424,3 +1440,8 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - Gate 3 (1186036) finite and bounded; gate 4 (1186285) fails: the frozen free-drift gradient misses the regional
   central differences by factors of −4 to 5 (finding 44). Submitted the 7-day frozen/unfrozen/central-difference
   triple 1186391–3 to separate the freezing from a wrong derivative in the drift path.
+
+### 2026-12-02
+
+- Finding 45: with free drift the unfrozen 7-day adjoint matches regional central differences to 0.89–1.10, the
+  frozen one does not (0.16–1.75 of the unfrozen gᵀd); finding 44's 14-day misfit is the freezing.
