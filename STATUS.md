@@ -124,7 +124,9 @@ before the end of the window, near coasts and fronts. What is known:
    (130 m, day 17) as a T → κ → T loop through CATKE's κc and the Redi ϵκR₃₃, gain ≈ 10 per step. Freezing the
    buoyancy gradients and/or CATKE's Jᵇ does not fix it (Jᵇ: no change; N²: worse, max|g| 3e3–2e4). Down to
    1e-6 m s⁻¹ the forward jumps by 1e-6–4e-4 from switches; the early adjoint is ≥ 10× the smooth response wherever
-   that is visible. Next: a regularization for days 0–15 (user's choice), then S3 (EVP).
+   that is visible. Freezing κc and κe (κu live) is worse too and breaks the late window (central differences
+   3.6–7.9 × gᵀd). Whole-field freezes are out. Next: the user's choice between locating the loop with the
+   step-Jacobian power iteration, adjoint damping, or moving to S3 (EVP).
 
 ## Constraints to remember
 
