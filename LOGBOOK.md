@@ -694,7 +694,13 @@ Reference numbers (LS6 A100, Nz = 20):
    halved to ⅛ (1189687) ÷ gᵀd: Flemish Cap days 0–15 ≈ 0 (adjoint −4.6e-3, forward changes 1e-4–7e-3 erratic, no
    h scaling), Labrador days 0–15 ≈ 0 (adjoint +6.6e-4), Labrador days 20–30 1.09, 1.31, 0.71, 0.50, north of 40°N
    −0.41 to −0.13; Flemish Cap days 18–30 is below the forward noise. So the adjoint after day 18 is a derivative and
-   the jump at days 16–18 is not. Every-step trace submitted (1189826) to find the step and field.
+   the jump at days 16–18 is not. Every-step trace (1189826, reduced on LS6 3634759): the mode is born in 4 reverse
+   steps, 204 → 200 (day 17), in one cell, 316°E 48.2°N, 130 m (j = 46, k = 16): the T shadow 0.15, 0.98, 11, 110,
+   1.5e3 (S likewise, ×6), then relaxes to ≈ 7 by step 196 and stays; the CATKE κc and GM/Redi ϵκR₃₃ shadows grow
+   in lockstep (0.063/0.066, 0.63/0.63, 5.0/4.9, 46/45), so the total vertical diffusivity there closes a T → κ → T
+   loop of gain ≈ 10 per step. Candidates: the FluxTapering(1e-2) Redi term κ min(S², S_max²), ∂/∂b_z ∝ b_z⁻³ in
+   weak stratification, or CATKE's stable length ∝ N⁻¹. Frozen GM/Redi slopes with CATKE live: 1189889 (gradient),
+   1189891 (central differences).
 ## Tooling added
 
 | File | Purpose |
@@ -856,7 +862,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1188774, 1188775 | `LabD30`, `LabD75`: S2 gate 5, Labrador Sea ice area (65–45°W, 50–66°N) on day 30 and day 75 (16 March), free drift, unfrozen, traced, initial-state adjoint (`labrador_sea_ice_area_free_drift_nz20_{30,75}day_upwind3_unfrozen.json`) | finding 47 |
 | LS6 3634124 | `LabFDred`: their reduction (`reduce_labrador_sea_ice_area_free_drift.json`) | finding 47 |
 | Vista 1189687 | `LabD30FD`: central differences of the 30-day area along Flemish Cap and Labrador Sea wind directions (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_regions.json`) | finding 47 |
-| Vista 1189826 | `LabD30T1`: the 30-day gradient traced every step (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen_trace1.json`) | running |
+| Vista 1189826 | `LabD30T1`: the 30-day gradient traced every step (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen_trace1.json`); trace reduced on LS6 3634759 | finding 47 |
+| Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`) | running |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
@@ -1493,3 +1500,6 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   submitted (1189687) to tell a forward sensitivity from an adjoint artifact.
 - Finding 47: central differences say the Flemish Cap mode is an artifact (before day 16 the forward barely
   responds), the late-window adjoint is a derivative. Every-step trace submitted (1189826).
+- Every-step trace: the mode is born at day 17 in one cell at 130 m (316°E 48.2°N), ×10 per step for 4 steps, with
+  the CATKE and GM/Redi diffusivity shadows in lockstep. Submitted the frozen-slope pair 1189889, 1189891 to
+  separate the Redi taper from CATKE.
