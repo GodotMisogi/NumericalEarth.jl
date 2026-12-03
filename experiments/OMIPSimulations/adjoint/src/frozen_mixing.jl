@@ -32,6 +32,31 @@ function TurbulenceClosures.compute_closure_fields!(closure_fields, closure::Fla
     return nothing
 end
 
+const FREEZE_CONVECTIVE_FLUX = Ref(false)
+
+"""
+$(TYPEDSIGNATURES)
+
+Choose whether CATKE's averaged surface buoyancy flux and its radiative part (`Jᵇ`, `Jʳ`) are held constant in
+derivatives (`true`) or differentiated (`false`). The choice is read when a model step is traced, so it must be set
+before `@compile`. Returns `flag`.
+"""
+freeze_convective_flux!(flag::Bool) = (FREEZE_CONVECTIVE_FLUX[] = flag; flag)
+
+# The convective layer depth w★³ / (Jᵇ - Jʳ + Jᵇᵋ) and the entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) are regularized
+# only by the tiny minimum flux Jᵇᵋ, so their derivatives in Jᵇ are near-singular where the flux is small.
+function TurbulenceClosures.step_closure_prognostics!(closure_fields, closure::FlavorOfCATKE,
+                                                      model::HydrostaticFreeSurfaceModel, Δt)
+    invoke(TurbulenceClosures.step_closure_prognostics!, Tuple{Any, FlavorOfCATKE, Any, Any},
+           closure_fields, closure, model, Δt)
+    if FREEZE_CONVECTIVE_FLUX[]
+        for J in (closure_fields.Jᵇ, closure_fields.Jʳ)
+            parent(J) .= ignore_derivatives(parent(J))
+        end
+    end
+    return nothing
+end
+
 const FREEZE_BUOYANCY_GRADIENTS = Ref(false)
 
 """

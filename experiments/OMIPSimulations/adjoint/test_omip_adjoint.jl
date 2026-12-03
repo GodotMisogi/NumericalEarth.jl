@@ -50,6 +50,8 @@
 # Optional `frozen_buoyancy_gradients` (default false): store the buoyancy gradients in fields and hold them
 # constant in derivatives (`freeze_buoyancy_gradients!`), so the GM/Redi slopes and tapers enter the gradient as
 # constants; the forward model is unchanged.
+# Optional `frozen_convective_flux` (default false): CATKE's averaged surface buoyancy flux enters the gradient as a
+# constant (`freeze_convective_flux!`); the forward model is unchanged.
 # Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
 # the ocean and the ice initialized from ECCO4's month `initial_date` (ISO date, required then).
 # Optional `sea_ice_free_drift` (default false; needs `sea_ice`): the ice also moves, in free drift, advected by
@@ -216,6 +218,7 @@ if any(in(stages), reactant_stages)
     roll_barotropic_substeps!(P["roll_barotropic_substeps"])
     freeze_mixing!(get(P, "frozen_mixing", false))
     freeze_buoyancy_gradients!(frozen_gradients)
+    freeze_convective_flux!(get(P, "frozen_convective_flux", false))
     options = haskey(P, "excluded_passes") ? adjoint_compile_options(; excluded_passes = String.(P["excluded_passes"])) :
                                              adjoint_compile_options()
     while_unroll_threshold = get(P, "while_unroll_threshold", 0)
