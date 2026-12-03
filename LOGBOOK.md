@@ -681,6 +681,20 @@ Reference numbers (LS6 A100, Nz = 20):
    positive. Candidate, not checked: in pack cells ClimaSeaIce's dynamic step caps ℵ at 1 under convergence while
    divergence opens refreezing leads, so volume growth is ~max(0, ∇·u) per cell, a kink a finite change crosses in
    many cells. The 1187922 job hit its 1 h limit after printing all six scans.
+47. **Gate 5: the Labrador Sea ice-area adjoint with free drift, unfrozen, is finite and bounded but, before day 16,
+   is one spurious mode at Flemish Cap (12-02).** 1188774, 1188775 (`labrador_sea_ice_area_free_drift_nz20_{30,75}day_
+   upwind3_unfrozen.json`; 65–45°W, 50–66°N, from 1993-01-01): compile 20.1 and 19.4 min, gradient 92.7 and 149.8 s,
+   0 of 18 shadows non-finite. Area 0.6426 → 0.6338 (day 30) → 0.5496 × 10⁶ km² (16 March): no saturation, but the
+   box loses ice through winter (observed: grows to a March maximum). Reduced on LS6 3634124. Trace: no field grows;
+   TKE spikes at the window start (2.7e7 at 30 d, 6.4e6 at 75 d) and step 96. But ∂A/∂T₀, ∂A/∂S₀ and the wind
+   gradient are one pattern: two columns at 316°E, 45.5 and 48.2°N, 30–180 m, ∂A/∂T₀ up to ±6.7e6 km² per K per
+   cell, ∂A/∂S₀ ±2.6e7 km² per g/kg; 63 % of the wind gradient's norm² is in 50–38°W, 42–50°N. The 75-day gradient is
+   the 30-day one × 0.24 (cosine 0.9999 for T₀ and S₀, 0.999 for winds). In the reverse sweep the T shadow jumps from
+   0.017 (step 216) to 6.8 (step 192, 316°E 45.5°N, 180 m) and stays there to step 0. Central differences at 1 m s⁻¹
+   halved to ⅛ (1189687) ÷ gᵀd: Flemish Cap days 0–15 ≈ 0 (adjoint −4.6e-3, forward changes 1e-4–7e-3 erratic, no
+   h scaling), Labrador days 0–15 ≈ 0 (adjoint +6.6e-4), Labrador days 20–30 1.09, 1.31, 0.71, 0.50, north of 40°N
+   −0.41 to −0.13; Flemish Cap days 18–30 is below the forward noise. So the adjoint after day 18 is a derivative and
+   the jump at days 16–18 is not. Every-step trace submitted (1189826) to find the step and field.
 ## Tooling added
 
 | File | Purpose |
@@ -841,7 +855,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1188322 | `IceD14FDs`: small-step central Arctic scans (`…_fd_regions_small_h.json`) | days 9–14 negative to 1/64 m s⁻¹, jumps below; finding 46 |
 | Vista 1188774, 1188775 | `LabD30`, `LabD75`: S2 gate 5, Labrador Sea ice area (65–45°W, 50–66°N) on day 30 and day 75 (16 March), free drift, unfrozen, traced, initial-state adjoint (`labrador_sea_ice_area_free_drift_nz20_{30,75}day_upwind3_unfrozen.json`) | finding 47 |
 | LS6 3634124 | `LabFDred`: their reduction (`reduce_labrador_sea_ice_area_free_drift.json`) | finding 47 |
-| Vista 1189687 | `LabD30FD`: central differences of the 30-day area along Flemish Cap and Labrador Sea wind directions (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_regions.json`) | running |
+| Vista 1189687 | `LabD30FD`: central differences of the 30-day area along Flemish Cap and Labrador Sea wind directions (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_regions.json`) | finding 47 |
+| Vista 1189826 | `LabD30T1`: the 30-day gradient traced every step (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen_trace1.json`) | running |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
@@ -1476,3 +1491,5 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - Gate 5 gradients finite, no field grows through the trace; but both are one mode at Flemish Cap (316°E, 45–48°N,
   30–180 m) that appears in a 2-day jump at days 16–18 of the reverse sweep; regional central differences
   submitted (1189687) to tell a forward sensitivity from an adjoint artifact.
+- Finding 47: central differences say the Flemish Cap mode is an artifact (before day 16 the forward barely
+  responds), the late-window adjoint is a derivative. Every-step trace submitted (1189826).
