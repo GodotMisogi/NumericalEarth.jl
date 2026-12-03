@@ -1,0 +1,8 @@
+{
+  "_comment": "The every-step adjoint trace of the 30-day Labrador Sea ice-area gradient (Vista 1189826), for locating the Flemish Cap mode (finding 47).",
+  "gradients": {
+    "lab30d_trace1": "results/labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen_trace1.jld2"
+  },
+  "copy": ["adjoint_trace", "geometry"],
+  "output": "results/reduced_labrador_sea_ice_area_free_drift_trace1.jld2"
+}
