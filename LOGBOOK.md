@@ -699,8 +699,15 @@ Reference numbers (LS6 A100, Nz = 20):
    1.5e3 (S likewise, ×6), then relaxes to ≈ 7 by step 196 and stays; the CATKE κc and GM/Redi ϵκR₃₃ shadows grow
    in lockstep (0.063/0.066, 0.63/0.63, 5.0/4.9, 46/45), so the total vertical diffusivity there closes a T → κ → T
    loop of gain ≈ 10 per step. Candidates: the FluxTapering(1e-2) Redi term κ min(S², S_max²), ∂/∂b_z ∝ b_z⁻³ in
-   weak stratification, or CATKE's stable length ∝ N⁻¹. Frozen GM/Redi slopes with CATKE live: 1189889 (gradient),
-   1189891 (central differences).
+   weak stratification, or CATKE's stable length ∝ N⁻¹. Frozen buoyancy gradients (GM/Redi slopes and CATKE's N²),
+   CATKE otherwise live (1189889, 1189891; LS6 3635376): far worse, max|g| 3.2e3 (cosine with the unfrozen gradient
+   3e-5); the Flemish Cap mode is gone but new ones appear in the Kuroshio (128–152°E, 30–40°N) and the Norwegian Sea
+   (9°E 67.8°N, ∂A/∂T₀ 2e10 km² per K), each led by the Jᵇ shadow (to 2.3e10); central differences ≈ 0 against
+   gᵀd in every early region and north of 40°N. So not the Redi taper, and not N² alone: CATKE's convective branch,
+   whose layer depth w★³ / (Jᵇ − Jʳ + Jᵇᵋ) and entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) are regularized only by the
+   minimum flux Jᵇᵋ, so ∂/∂Jᵇ is near-singular where the averaged surface buoyancy flux is small; which cells sit
+   near the pole changes with a 5e-6 change of the forward. `freeze_convective_flux!` (`ce1b03a5`) stops the
+   gradient through Jᵇ and Jʳ; tested alone (1190022, 1190023) and with frozen buoyancy gradients (1190024, 1190026).
 ## Tooling added
 
 | File | Purpose |
@@ -863,7 +870,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | LS6 3634124 | `LabFDred`: their reduction (`reduce_labrador_sea_ice_area_free_drift.json`) | finding 47 |
 | Vista 1189687 | `LabD30FD`: central differences of the 30-day area along Flemish Cap and Labrador Sea wind directions (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_regions.json`) | finding 47 |
 | Vista 1189826 | `LabD30T1`: the 30-day gradient traced every step (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen_trace1.json`); trace reduced on LS6 3634759 | finding 47 |
-| Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`) | running |
+| Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`); reduced on LS6 3635376 | finding 47 |
+| Vista 1190022–24, 1190026 | `LabD30frozen_flux{,_slopes}{,FD}`: the same with CATKE's Jᵇ frozen, alone and with frozen buoyancy gradients, and their central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_flux{,_slopes}{,_fd_regions}.json`) | running |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
@@ -1503,3 +1511,5 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - Every-step trace: the mode is born at day 17 in one cell at 130 m (316°E 48.2°N), ×10 per step for 4 steps, with
   the CATKE and GM/Redi diffusivity shadows in lockstep. Submitted the frozen-slope pair 1189889, 1189891 to
   separate the Redi taper from CATKE.
+- Frozen slopes: worse (max|g| 3.2e3), modes move to the Kuroshio and the Norwegian Sea, led by CATKE's Jᵇ shadow.
+  Added `freeze_convective_flux!` (stop-gradient on CATKE's averaged surface buoyancy flux); submitted 1190022–26.
