@@ -125,8 +125,9 @@ before the end of the window, near coasts and fronts. What is known:
    buoyancy gradients and/or CATKE's Jᵇ does not fix it (Jᵇ: no change; N²: worse, max|g| 3e3–2e4). Down to
    1e-6 m s⁻¹ the forward jumps by 1e-6–4e-4 from switches; the early adjoint is ≥ 10× the smooth response wherever
    that is visible. Freezing κc and κe (κu live) is worse too and breaks the late window (central differences
-   3.6–7.9 × gᵀd). Whole-field freezes are out. Next: the user's choice between locating the loop with the
-   step-Jacobian power iteration, adjoint damping, or moving to S3 (EVP).
+   3.6–7.9 × gᵀd). Whole-field freezes are out. The step Jacobian locates the loop: TKE in cells just above
+   CATKE's `minimum_tke`, where the TKE step's derivatives go as 1 / e and 1 / √e (650–3500 per step). Testing
+   `freeze_small_tke!` (e < 1e-6 constant in derivatives; 1191892–94), then S3 (EVP).
 
 ## Constraints to remember
 

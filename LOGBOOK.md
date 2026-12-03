@@ -731,6 +731,15 @@ Reference numbers (LS6 A100, Nz = 20):
    κc 1.3e3), neither of which can reach the Labrador Sea in 30 days. Score of whole-field freezes: N² worse, Jᵇ
    no change, N² + Jᵇ worse, κc + κe worse and spoils the late window. CATKE's tangent has several local loops with
    gain above one; cutting one field globally exposes the next.
+   Step-Jacobian power iteration, unfrozen, at states 190, 199–203, 210 (1191565): leading growth 650–3500 per step
+   at every state, controls included, and the mode is pure TKE (share of the shadow norm 1.0; T, S, u, v < 1e-9) in
+   one near-surface cell (k = 17–18) that moves with the state (167°E 51°S, 93°E 19°N, 41°E 66°S, …). At the window
+   start 87 % of active cells hold e < 1e-8, i.e. below CATKE's `minimum_tke` (1e-9) where √max(eᵐⁱⁿ, e) is flat,
+   but ~3400 sit between 1e-9 and 1e-6, where the TKE step's implicit term wb⁻ / e and the diffusivities' √e have
+   derivatives ∝ 1 / e and ∝ 1 / √e. The trace's e shadow peak (5.5e6) is at Flemish Cap at 130 m, so the T → κc →
+   T loop closes through e in such a cell. `freeze_small_tke!` (`3ba34bd9`) holds e constant in derivatives where
+   e < threshold, after each TKE step; forward unchanged (Reactant + Enzyme check: zero gradient below, exact above).
+   With 1e-6: step Jacobian (1191892), 30-day gradient (1191893) and its regional central differences (1191894).
 ## Tooling added
 
 | File | Purpose |
@@ -896,7 +905,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`); reduced on LS6 3635376 | finding 47 |
 | Vista 1190022–24, 1190026 | `LabD30frozen_flux{,_slopes}{,FD}`: the same with CATKE's Jᵇ frozen, alone and with frozen buoyancy gradients, and their central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_flux{,_slopes}{,_fd_regions}.json`) | finding 47 |
 | Vista 1190574, 1190575 | `LabD30frozen_tm{,FD}`: the 30-day gradient with CATKE's κc and κe frozen, κu live, and its regional central differences at 1 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_tracer_mixing{,_fd_regions}.json`); reduced on LS6 3636005 | finding 47 |
-| Vista 1191565 | `LabD30SJ`: step-Jacobian power iteration, unfrozen, at states 190, 199–203, 210 of the 30-day Labrador window, 30 iterations (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_step_jacobian.json`) | running |
+| Vista 1191892–94 | `LabD30SJtke`, `LabD30tke{,FD}`: step Jacobian, 30-day gradient and regional central differences with TKE below 1e-6 held constant in derivatives (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_small_tke{_step_jacobian,,_fd_regions}.json`) | running |
+| Vista 1191565 | `LabD30SJ`: step-Jacobian power iteration, unfrozen, at states 190, 199–203, 210 of the 30-day Labrador window, 30 iterations (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_step_jacobian.json`) | finding 47 |
 | Vista 1190435 | `LabD30FDsmall`: the early-window regional central differences at 1e-2 to 1e-6 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_small.json`) | finding 47 |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
@@ -1552,3 +1562,5 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - κc/κe frozen: worse (max|g| 0.48, mode moves to the East China Sea and the equatorial Pacific) and the late
   window loses its match (3.6–7.9). Whole-field freezes are out; next step put to the user.
 - User chose to locate the loop: step-Jacobian power iteration at the birth states submitted (1191565).
+- Step Jacobian: leading mode is TKE in single cells just above `minimum_tke`, 650–3500 per step at every state;
+  the 1 / e and 1 / √e derivatives there. Added `freeze_small_tke!`; with 1e-6 submitted 1191892–94.
