@@ -120,8 +120,11 @@ before the end of the window, near coasts and fronts. What is known:
    days 9–14 has the wrong sign down to 1/64 m s⁻¹ (finding 46; candidate: the per-cell ridging/lead kink). Gate 5,
    the Labrador Sea ice area over 30 and 75 days, unfrozen (finding 47): finite, bounded, does not saturate (the box
    loses ice through winter), but before day 16 the adjoint is one spurious mode at Flemish Cap (316°E, 45–48°N,
-   30–180 m) that central differences reject; after day 18 it is a derivative. Next: the every-step trace (1189826)
-   to find the switch, then S3 (EVP).
+   30–180 m) that central differences at 1 m s⁻¹ reject; after day 18 it is a derivative. The mode is born in one cell
+   (130 m, day 17) as a T → κ → T loop through CATKE's κc and the Redi ϵκR₃₃, gain ≈ 10 per step. Freezing the
+   buoyancy gradients and/or CATKE's Jᵇ does not fix it (Jᵇ: no change; N²: worse, max|g| 3e3–2e4). Next: central
+   differences at 1e-2 to 1e-6 m s⁻¹ (1190435) to tell a saturating tangent from a wrong adjoint, then decide the
+   regularization with the user, then S3 (EVP).
 
 ## Constraints to remember
 

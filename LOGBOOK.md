@@ -708,6 +708,16 @@ Reference numbers (LS6 A100, Nz = 20):
    minimum flux Jᵇᵋ, so ∂/∂Jᵇ is near-singular where the averaged surface buoyancy flux is small; which cells sit
    near the pole changes with a 5e-6 change of the forward. `freeze_convective_flux!` (`ce1b03a5`) stops the
    gradient through Jᵇ and Jʳ; tested alone (1190022, 1190023) and with frozen buoyancy gradients (1190024, 1190026).
+   It refutes the hypothesis: alone, nothing changes (max|g| 7.9e-2 against 8.1e-2, the same early central
+   differences ≈ 0 against gᵀd, Labrador days 20–30 0.93–1.05 at the two largest steps); with frozen buoyancy
+   gradients, worse again (max|g| 1.7e4, north of 40°N gᵀd −35 against a forward change of ~1e-2). Reading: freezing
+   N² removes the negative feedback of convective mixing on stratification and keeps the positive one of the TKE
+   buoyancy production (−κc N² with N² < 0) in e, so the frozen tangent grows in convecting columns; a partial freeze
+   must not cut a feedback loop in half. Also, the early-window forward changes at 1 m s⁻¹ are erratic in h (both
+   signs of h raise the area, no scaling) and two compilations of the same forward differ by 3.8e-5 of J with Jᵇ
+   frozen: the 30-day area has kinks at that scale, so the 1 m s⁻¹ scans cannot tell a large but valid tangent
+   from a wrong one. Small-amplitude scans (1e-2 to 1e-6 m s⁻¹, Flemish Cap and Labrador days 0–15) submitted
+   (1190435).
 ## Tooling added
 
 | File | Purpose |
@@ -871,7 +881,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1189687 | `LabD30FD`: central differences of the 30-day area along Flemish Cap and Labrador Sea wind directions (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_regions.json`) | finding 47 |
 | Vista 1189826 | `LabD30T1`: the 30-day gradient traced every step (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen_trace1.json`); trace reduced on LS6 3634759 | finding 47 |
 | Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`); reduced on LS6 3635376 | finding 47 |
-| Vista 1190022–24, 1190026 | `LabD30frozen_flux{,_slopes}{,FD}`: the same with CATKE's Jᵇ frozen, alone and with frozen buoyancy gradients, and their central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_flux{,_slopes}{,_fd_regions}.json`) | running |
+| Vista 1190022–24, 1190026 | `LabD30frozen_flux{,_slopes}{,FD}`: the same with CATKE's Jᵇ frozen, alone and with frozen buoyancy gradients, and their central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_flux{,_slopes}{,_fd_regions}.json`) | finding 47 |
+| Vista 1190435 | `LabD30FDsmall`: the early-window regional central differences at 1e-2 to 1e-6 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_small.json`) | running |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
@@ -1513,3 +1524,9 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   separate the Redi taper from CATKE.
 - Frozen slopes: worse (max|g| 3.2e3), modes move to the Kuroshio and the Norwegian Sea, led by CATKE's Jᵇ shadow.
   Added `freeze_convective_flux!` (stop-gradient on CATKE's averaged surface buoyancy flux); submitted 1190022–26.
+
+### 2026-12-03
+
+- Frozen Jᵇ: no effect alone; with frozen buoyancy gradients max|g| 1.7e4. The convective-flux hypothesis is out;
+  partial freezes that cut the N² feedback make the tangent unstable. Small-amplitude central differences submitted
+  (1190435) to tell a valid but saturating tangent from a wrong adjoint.
