@@ -34,6 +34,8 @@
 # constants (`freeze_mixing!`); the forward model is unchanged, so the Taylor check then measures the
 # frozen-mixing approximation, not the adjoint's exactness.
 # `frozen_mixing` may instead list the CATKE fields to freeze (e.g. ["κc", "κe"]); the rest are differentiated.
+# Optional `small_tke_gradient_threshold` (default 0): CATKE's TKE enters the gradient as a constant in cells where it
+# is below this value (`freeze_small_tke!`); the forward model is unchanged.
 # Optional `unroll_steps` (default false): unroll the time-step loop at trace time instead of tracing
 # it, so Enzyme's reverse pass is straight-line too (no loop-carried shadow state).
 # Optional `checkpoints`: compile one step and its reverse pass instead of the whole window, and run them on
@@ -221,6 +223,7 @@ if any(in(stages), reactant_stages)
     freeze_mixing!(frozen_mixing isa Bool ? frozen_mixing : Tuple(Symbol.(frozen_mixing)))
     freeze_buoyancy_gradients!(frozen_gradients)
     freeze_convective_flux!(get(P, "frozen_convective_flux", false))
+    freeze_small_tke!(get(P, "small_tke_gradient_threshold", 0.0))
     options = haskey(P, "excluded_passes") ? adjoint_compile_options(; excluded_passes = String.(P["excluded_passes"])) :
                                              adjoint_compile_options()
     while_unroll_threshold = get(P, "while_unroll_threshold", 0)

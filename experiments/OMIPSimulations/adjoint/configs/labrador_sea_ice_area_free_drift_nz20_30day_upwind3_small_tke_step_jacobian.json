@@ -1,0 +1,42 @@
+{
+  "_comment": "Stage S2 gate 5: the step-Jacobian power iteration of the 30-day Labrador window with CATKE's TKE held constant in derivatives where e < 1e-6 (freeze_small_tke!); without it the leading mode is TKE in single near-floor cells, 650-3500 per step.",
+  "Nz": 20,
+  "steps": 360,
+  "dt": 7200.0,
+  "substeps": 50,
+  "n_atmosphere_slices": 248,
+  "advection": "upwind3",
+  "sea_ice": true,
+  "sea_ice_free_drift": true,
+  "initial_date": "1993-01-01",
+  "objective": "sea_ice_area",
+  "objective_boxes": [
+    [
+      [
+        -65,
+        -45
+      ],
+      [
+        50,
+        66
+      ]
+    ]
+  ],
+  "backend": "gpu",
+  "stages": "step_jacobian",
+  "roll_barotropic_substeps": true,
+  "frozen_mixing": false,
+  "frozen_buoyancy_gradients": false,
+  "output": "results/labrador_sea_ice_area_free_drift_nz20_30day_upwind3_small_tke_step_jacobian.jld2",
+  "jacobian_steps": [
+    190,
+    199,
+    200,
+    201,
+    202,
+    203,
+    210
+  ],
+  "jacobian_iterations": 30,
+  "small_tke_gradient_threshold": 1e-06
+}
