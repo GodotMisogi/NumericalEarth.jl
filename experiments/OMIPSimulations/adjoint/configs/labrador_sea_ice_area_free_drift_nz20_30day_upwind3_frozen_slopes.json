@@ -1,0 +1,35 @@
+{
+  "_comment": "Stage S2 gate 5: the 30-day Labrador Sea ice-area gradient with CATKE differentiated but the GM/Redi slopes frozen (stored buoyancy gradients), to test whether the Flemish Cap mode of finding 47 (T shadow ×10 per step at 316°E 48.2°N, 130 m, day 17, with the κc and ϵκR₃₃ shadows in lockstep) comes from the slope taper.",
+  "Nz": 20,
+  "steps": 360,
+  "dt": 7200.0,
+  "substeps": 50,
+  "n_atmosphere_slices": 248,
+  "advection": "upwind3",
+  "sea_ice": true,
+  "sea_ice_free_drift": true,
+  "initial_date": "1993-01-01",
+  "objective": "sea_ice_area",
+  "objective_boxes": [
+    [
+      [
+        -65,
+        -45
+      ],
+      [
+        50,
+        66
+      ]
+    ]
+  ],
+  "backend": "gpu",
+  "stages": "gradient",
+  "roll_barotropic_substeps": true,
+  "frozen_mixing": false,
+  "frozen_buoyancy_gradients": true,
+  "checkpoints": 19,
+  "adjoint_trace_every": 24,
+  "repeat_evaluation": false,
+  "initial_state_adjoint": true,
+  "output": "results/labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes.jld2"
+}
