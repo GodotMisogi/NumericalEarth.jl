@@ -1,0 +1,9 @@
+{
+  "_comment": "Labrador Sea ice-area gradients with free-drift ice, unfrozen CATKE, over 30 and 75 days from 1993-01-01 (Vista 1188774, 1188775), for the local comparison with Fenty and Heimbach (2013): slice sums, the initial-state adjoint and the trace.",
+  "gradients": {
+    "lab30d_fd": "results/labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen.jld2",
+    "lab75d_fd": "results/labrador_sea_ice_area_free_drift_nz20_75day_upwind3_unfrozen.jld2"
+  },
+  "copy": ["initial_state_adjoint", "adjoint_trace", "geometry", "slice_times"],
+  "output": "results/reduced_labrador_sea_ice_area_free_drift.jld2"
+}
