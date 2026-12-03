@@ -9,7 +9,7 @@
 #
 # TODO: an Oceananigans option (e.g. a closure keyword) instead of this method override.
 
-const FREEZE_MIXING = Ref(false)
+const FROZEN_DIFFUSIVITIES = Ref{Tuple{Vararg{Symbol}}}(())
 
 """
 $(TYPEDSIGNATURES)
@@ -18,16 +18,23 @@ Choose whether the CATKE viscosity and diffusivities are held constant in deriva
 differentiated (`false`). The choice is read when a model step is traced, so it must be set before
 `@compile`. Returns `flag`.
 """
-freeze_mixing!(flag::Bool) = (FREEZE_MIXING[] = flag; flag)
+freeze_mixing!(flag::Bool) = (freeze_mixing!(flag ? (:κu, :κc, :κe) : ()); flag)
+
+"""
+$(TYPEDSIGNATURES)
+
+Hold only the named CATKE closure fields (any of `:κu`, `:κc`, `:κe`) constant in derivatives; the others are
+differentiated. The choice is read when a model step is traced, so it must be set before `@compile`. Returns `names`.
+"""
+freeze_mixing!(names::Tuple{Vararg{Symbol}}) = (FROZEN_DIFFUSIVITIES[] = names; names)
 
 function TurbulenceClosures.compute_closure_fields!(closure_fields, closure::FlavorOfCATKE,
                                                     model::HydrostaticFreeSurfaceModel; parameters = :xyz)
     invoke(TurbulenceClosures.compute_closure_fields!, Tuple{Any, FlavorOfCATKE, Any},
            closure_fields, closure, model; parameters)
-    if FREEZE_MIXING[]
-        for κ in (closure_fields.κu, closure_fields.κc, closure_fields.κe)
-            parent(κ) .= ignore_derivatives(parent(κ))
-        end
+    for name in FROZEN_DIFFUSIVITIES[]
+        κ = getproperty(closure_fields, name)
+        parent(κ) .= ignore_derivatives(parent(κ))
     end
     return nothing
 end
