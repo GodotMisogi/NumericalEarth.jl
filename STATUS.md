@@ -117,8 +117,11 @@ before the end of the window, near coasts and fronts. What is known:
    finite and bounded but misses regional central differences by factors of −4 to 5 (finding 44): freezing CATKE
    is wrong once the ice drifts with the ocean's top cell. Unfrozen, the 7-day adjoint matches them to 0.89–1.10
    (finding 45). The 14-day unfrozen adjoint is bounded and matches in five of six regions; the central Arctic over
-   days 9–14 has the wrong sign down to 1/64 m s⁻¹ (finding 46; candidate: the per-cell ridging/lead kink). Then a non-saturating objective
-   (ice south of the front, mid-March), run unfrozen, and S3 (EVP).
+   days 9–14 has the wrong sign down to 1/64 m s⁻¹ (finding 46; candidate: the per-cell ridging/lead kink). Gate 5,
+   the Labrador Sea ice area over 30 and 75 days, unfrozen (finding 47): finite, bounded, does not saturate (the box
+   loses ice through winter), but before day 16 the adjoint is one spurious mode at Flemish Cap (316°E, 45–48°N,
+   30–180 m) that central differences reject; after day 18 it is a derivative. Next: the every-step trace (1189826)
+   to find the switch, then S3 (EVP).
 
 ## Constraints to remember
 
