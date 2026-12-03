@@ -33,6 +33,7 @@
 # Optional `frozen_mixing` (default false): the CATKE viscosity and diffusivities enter the gradient as
 # constants (`freeze_mixing!`); the forward model is unchanged, so the Taylor check then measures the
 # frozen-mixing approximation, not the adjoint's exactness.
+# `frozen_mixing` may instead list the CATKE fields to freeze (e.g. ["κc", "κe"]); the rest are differentiated.
 # Optional `unroll_steps` (default false): unroll the time-step loop at trace time instead of tracing
 # it, so Enzyme's reverse pass is straight-line too (no loop-carried shadow state).
 # Optional `checkpoints`: compile one step and its reverse pass instead of the whole window, and run them on
@@ -216,7 +217,8 @@ if any(in(stages), reactant_stages)
         error("Reactant lowers Oceananigans kernels through NVPTX; this Julia's LLVM lacks it (macOS). Run on the GPU cluster.")
     Reactant.set_default_backend(P["backend"])
     roll_barotropic_substeps!(P["roll_barotropic_substeps"])
-    freeze_mixing!(get(P, "frozen_mixing", false))
+    frozen_mixing = get(P, "frozen_mixing", false)
+    freeze_mixing!(frozen_mixing isa Bool ? frozen_mixing : Tuple(Symbol.(frozen_mixing)))
     freeze_buoyancy_gradients!(frozen_gradients)
     freeze_convective_flux!(get(P, "frozen_convective_flux", false))
     options = haskey(P, "excluded_passes") ? adjoint_compile_options(; excluded_passes = String.(P["excluded_passes"])) :

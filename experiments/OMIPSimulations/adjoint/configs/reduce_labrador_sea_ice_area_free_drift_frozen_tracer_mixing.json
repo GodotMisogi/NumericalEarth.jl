@@ -1,0 +1,10 @@
+{
+  "_comment": "The 30-day Labrador Sea ice-area gradient with CATKE κc and κe frozen beside the unfrozen one (1188774), for locating its mode (finding 47).",
+  "gradients": {
+    "lab30d_fd": "results/labrador_sea_ice_area_free_drift_nz20_30day_upwind3_unfrozen.jld2",
+    "lab30d_frozen_tracer_mixing": "results/labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_tracer_mixing.jld2"
+  },
+  "pairs": [["lab30d_frozen_tracer_mixing", "lab30d_fd"]],
+  "copy": ["initial_state_adjoint", "adjoint_trace", "geometry"],
+  "output": "results/reduced_labrador_sea_ice_area_free_drift_frozen_tracer_mixing.jld2"
+}
