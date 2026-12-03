@@ -50,8 +50,21 @@ before `@compile`. Returns `flag`.
 """
 freeze_convective_flux!(flag::Bool) = (FREEZE_CONVECTIVE_FLUX[] = flag; flag)
 
+const SMALL_TKE_THRESHOLD = Ref(0.0)
+
+"""
+$(TYPEDSIGNATURES)
+
+Hold the turbulent kinetic energy `e` constant in derivatives in every cell where it is below `threshold`, right
+after each TKE step; `e` is differentiated elsewhere, and everywhere when `threshold` is 0. The forward model is
+unchanged. The choice is read when a model step is traced, so it must be set before `@compile`. Returns `threshold`.
+"""
+freeze_small_tke!(threshold::Real) = (SMALL_TKE_THRESHOLD[] = threshold; threshold)
+
 # The convective layer depth w★³ / (Jᵇ - Jʳ + Jᵇᵋ) and the entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) are regularized
 # only by the tiny minimum flux Jᵇᵋ, so their derivatives in Jᵇ are near-singular where the flux is small.
+# Just above CATKE's `minimum_tke`, the TKE step's implicit term wb⁻ / e and the diffusivities' √e have derivatives
+# ∝ 1 / e and ∝ 1 / √e: one step's adjoint grows by ~10³ in such cells while the forward stays bounded.
 function TurbulenceClosures.step_closure_prognostics!(closure_fields, closure::FlavorOfCATKE,
                                                       model::HydrostaticFreeSurfaceModel, Δt)
     invoke(TurbulenceClosures.step_closure_prognostics!, Tuple{Any, FlavorOfCATKE, Any, Any},
@@ -60,6 +73,11 @@ function TurbulenceClosures.step_closure_prognostics!(closure_fields, closure::F
         for J in (closure_fields.Jᵇ, closure_fields.Jʳ)
             parent(J) .= ignore_derivatives(parent(J))
         end
+    end
+    eʳ = SMALL_TKE_THRESHOLD[]
+    if eʳ > 0
+        e = parent(model.tracers.e)
+        e .= ifelse.(e .< eʳ, ignore_derivatives(e), e)
     end
     return nothing
 end

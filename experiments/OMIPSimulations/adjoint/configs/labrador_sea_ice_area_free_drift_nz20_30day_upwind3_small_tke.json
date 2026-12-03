@@ -1,0 +1,36 @@
+{
+  "_comment": "Stage S2 gate 5: the 30-day Labrador Sea ice-area gradient, unfrozen except CATKE's TKE held constant in derivatives where e < 1e-6 (freeze_small_tke!), which removes the near-floor 1/e and 1/√e derivatives behind the Flemish Cap mode (finding 47).",
+  "Nz": 20,
+  "steps": 360,
+  "dt": 7200.0,
+  "substeps": 50,
+  "n_atmosphere_slices": 248,
+  "advection": "upwind3",
+  "sea_ice": true,
+  "sea_ice_free_drift": true,
+  "initial_date": "1993-01-01",
+  "objective": "sea_ice_area",
+  "objective_boxes": [
+    [
+      [
+        -65,
+        -45
+      ],
+      [
+        50,
+        66
+      ]
+    ]
+  ],
+  "backend": "gpu",
+  "stages": "gradient",
+  "roll_barotropic_substeps": true,
+  "frozen_mixing": false,
+  "frozen_buoyancy_gradients": false,
+  "checkpoints": 19,
+  "adjoint_trace_every": 24,
+  "repeat_evaluation": false,
+  "initial_state_adjoint": true,
+  "output": "results/labrador_sea_ice_area_free_drift_nz20_30day_upwind3_small_tke.jld2",
+  "small_tke_gradient_threshold": 1e-06
+}
