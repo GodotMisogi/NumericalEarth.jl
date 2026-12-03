@@ -896,6 +896,7 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`); reduced on LS6 3635376 | finding 47 |
 | Vista 1190022–24, 1190026 | `LabD30frozen_flux{,_slopes}{,FD}`: the same with CATKE's Jᵇ frozen, alone and with frozen buoyancy gradients, and their central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_flux{,_slopes}{,_fd_regions}.json`) | finding 47 |
 | Vista 1190574, 1190575 | `LabD30frozen_tm{,FD}`: the 30-day gradient with CATKE's κc and κe frozen, κu live, and its regional central differences at 1 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_tracer_mixing{,_fd_regions}.json`); reduced on LS6 3636005 | finding 47 |
+| Vista 1191565 | `LabD30SJ`: step-Jacobian power iteration, unfrozen, at states 190, 199–203, 210 of the 30-day Labrador window, 30 iterations (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_step_jacobian.json`) | running |
 | Vista 1190435 | `LabD30FDsmall`: the early-window regional central differences at 1e-2 to 1e-6 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_small.json`) | finding 47 |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
@@ -1550,3 +1551,4 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   names (`frozen_mixing` may list them); submitted 1190574 (gradient) and 1190575 (central differences).
 - κc/κe frozen: worse (max|g| 0.48, mode moves to the East China Sea and the equatorial Pacific) and the late
   window loses its match (3.6–7.9). Whole-field freezes are out; next step put to the user.
+- User chose to locate the loop: step-Jacobian power iteration at the birth states submitted (1191565).
