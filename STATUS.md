@@ -122,9 +122,9 @@ before the end of the window, near coasts and fronts. What is known:
    loses ice through winter), but before day 16 the adjoint is one spurious mode at Flemish Cap (316°E, 45–48°N,
    30–180 m) that central differences at 1 m s⁻¹ reject; after day 18 it is a derivative. The mode is born in one cell
    (130 m, day 17) as a T → κ → T loop through CATKE's κc and the Redi ϵκR₃₃, gain ≈ 10 per step. Freezing the
-   buoyancy gradients and/or CATKE's Jᵇ does not fix it (Jᵇ: no change; N²: worse, max|g| 3e3–2e4). Next: central
-   differences at 1e-2 to 1e-6 m s⁻¹ (1190435) to tell a saturating tangent from a wrong adjoint, then decide the
-   regularization with the user, then S3 (EVP).
+   buoyancy gradients and/or CATKE's Jᵇ does not fix it (Jᵇ: no change; N²: worse, max|g| 3e3–2e4). Down to
+   1e-6 m s⁻¹ the forward jumps by 1e-6–4e-4 from switches; the early adjoint is ≥ 10× the smooth response wherever
+   that is visible. Next: a regularization for days 0–15 (user's choice), then S3 (EVP).
 
 ## Constraints to remember
 
