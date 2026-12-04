@@ -740,6 +740,15 @@ Reference numbers (LS6 A100, Nz = 20):
    T loop closes through e in such a cell. `freeze_small_tke!` (`3ba34bd9`) holds e constant in derivatives where
    e < threshold, after each TKE step; forward unchanged (Reactant + Enzyme check: zero gradient below, exact above).
    With 1e-6: step Jacobian (1191892), 30-day gradient (1191893) and its regional central differences (1191894).
+   Result with 1e-6 (LS6 3642346): max|g| 2.4e-2 (8.1e-2), cosine with the unfrozen gradient 0.956, norm ratio 1 / 3.4:
+   the same Flemish Cap mode, weaker (∂A/∂T₀ ≤ 1.1e6 km² per K per cell, 6.7e6 unfrozen); the e shadow still peaks in
+   its column (6.4e4 at 316°E 45.5°N, 242 m). Central differences ÷ gᵀd: Labrador days 20–30 1.22, 1.47, 0.79, 0.56
+   (kept), Flemish Cap and Labrador days 0–15 still ≈ 0, with gᵀd 15× and 4× smaller (the adjoint now predicts ~30×,
+   not ~500×, what the forward shows). Step Jacobian: 203 drops from 993 to 15 per step, 199/201/210 to 230–280, but
+   200 and 202 are unchanged: a one-step test starts from an unfrozen eⁿ, so a cell where e rises off the floor keeps
+   its eⁿ⁺¹ / eⁿ gain there, which the chained gradient cuts; at 201 the leading mode is Jᵇ (236). The gradient's J
+   differs from the forward's f0 by 3.8e-5 whenever a stop-gradient is active (a one-cell switch tripped by rounding).
+   Thresholds 1e-5 and 1e-4 submitted (1192451–54).
 ## Tooling added
 
 | File | Purpose |
@@ -905,7 +914,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`); reduced on LS6 3635376 | finding 47 |
 | Vista 1190022–24, 1190026 | `LabD30frozen_flux{,_slopes}{,FD}`: the same with CATKE's Jᵇ frozen, alone and with frozen buoyancy gradients, and their central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_flux{,_slopes}{,_fd_regions}.json`) | finding 47 |
 | Vista 1190574, 1190575 | `LabD30frozen_tm{,FD}`: the 30-day gradient with CATKE's κc and κe frozen, κu live, and its regional central differences at 1 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_tracer_mixing{,_fd_regions}.json`); reduced on LS6 3636005 | finding 47 |
-| Vista 1191892–94 | `LabD30SJtke`, `LabD30tke{,FD}`: step Jacobian, 30-day gradient and regional central differences with TKE below 1e-6 held constant in derivatives (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_small_tke{_step_jacobian,,_fd_regions}.json`) | running |
+| Vista 1192451–54 | `LabD30tke{5,4}{,FD}`: the same with thresholds 1e-5 and 1e-4 (`..._small_tke1e-{5,4}{,_fd_regions}.json`) | running |
+| Vista 1191892–94 | `LabD30SJtke`, `LabD30tke{,FD}`: step Jacobian, 30-day gradient and regional central differences with TKE below 1e-6 held constant in derivatives (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_small_tke{_step_jacobian,,_fd_regions}.json`); reduced on LS6 3642346 | finding 47 |
 | Vista 1191565 | `LabD30SJ`: step-Jacobian power iteration, unfrozen, at states 190, 199–203, 210 of the 30-day Labrador window, 30 iterations (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_step_jacobian.json`) | finding 47 |
 | Vista 1190435 | `LabD30FDsmall`: the early-window regional central differences at 1e-2 to 1e-6 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_small.json`) | finding 47 |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
@@ -1564,3 +1574,5 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - User chose to locate the loop: step-Jacobian power iteration at the birth states submitted (1191565).
 - Step Jacobian: leading mode is TKE in single cells just above `minimum_tke`, 650–3500 per step at every state;
   the 1 / e and 1 / √e derivatives there. Added `freeze_small_tke!`; with 1e-6 submitted 1191892–94.
+- 1e-6: the Flemish Cap mode 3.4× weaker, late window kept, early window still ~30× the forward. 1e-5 and 1e-4
+  submitted (1192451–54).
