@@ -130,7 +130,8 @@ before the end of the window, near coasts and fronts. What is known:
    `freeze_small_tke!` (e below a threshold constant in derivatives): with 1e-5 the backward growth is gone (e
    shadow 2.7e7 → 2.4, every shadow decays toward step 0), late window kept; a bounded T/S sensitivity remains in
    the Flemish Cap columns from days 12–16 that switch noise keeps central differences from checking. 1e-4 grows a
-   new mode. Next: 1e-5 as the working setting (75 days, F&H comparison), then S3 (EVP).
+   new mode. Paused here (12-04) with 1e-5 as the working setting. On resuming: the 75-day gradient and the F&H
+   comparison with it, or a step Jacobian with 1e-5 at steps 144–192 for the Flemish Cap residual, or S3 (EVP).
 
 ## Constraints to remember
 
