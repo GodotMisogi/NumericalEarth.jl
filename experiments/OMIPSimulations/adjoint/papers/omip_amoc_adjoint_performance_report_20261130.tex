@@ -1,0 +1,311 @@
+% Advisor report: cost and memory of the checkpointed adjoint against the forward model, and its parallelization
+% across windows (MPI) and within a window (sharding), state as of 30 November 2026. Build with
+% `latexmk -pdf omip_amoc_adjoint_performance_report_20261130.tex` in this directory.
+% Detail: findings 26, 27, 32, 37, 40, 42 of the repository-root LOGBOOK.md; benchmark logs adjoint/logs/B2d*.o1180569,
+% B2d*.o1181135-41 and B05d*.o1181142-45 on Vista; parallel log at commit 14c43725 (adjoint/handoffs/parallelization.md).
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{titlesec}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\definecolor{twoc}{HTML}{1F77B4}
+\definecolor{twod}{HTML}{2CA02C}
+\definecolor{half}{HTML}{D62728}
+\pgfplotsset{bench/.style={width=0.355\textwidth, height=0.29\textwidth, xtick={1,7,30,90},
+             xticklabels={1,7,30,90}, xlabel={window (days)}, label style={font=\footnotesize},
+             tick label style={font=\footnotesize}, title style={font=\footnotesize}, every axis plot/.append
+             style={thick, mark size=1.6pt}, legend style={font=\scriptsize, draw=none, fill=none}}}
+
+\title{\vspace{-2em}\textbf{What an adjoint gradient costs, and how it parallelizes}\\[2pt]
+       \large Progress report\vspace{-0.4em}}
+\date{30 November 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+This report collects the performance measurements of the checkpointed adjoint: its cost against the forward model,
+its memory as the window grows, and the two ways of spreading it over GPUs.
+\begin{enumerate}
+  \item \textbf{A gradient costs 8--10 forward windows at \ang{2} and 16--19 at \ang{0.5}}, nearly independent of
+        the window length from 1 to 90 days. A 90-day gradient takes \SI{82}{s} at \ang{2} and \SI{33}{min} at
+        \ang{0.5} on one GH200.
+  \item \textbf{The cost is understood.} Timing each compiled piece and multiplying by Revolve's action counts
+        predicts every measured gradient to within \SI{10}{\percent}.
+  \item \textbf{Half the \ang{0.5} gradient is copying checkpoints to and from the host}, at
+        \SIrange{13}{14}{GB/s}. Keeping the checkpoints on the GPU should bring the ratio to about 10.
+  \item \textbf{Device memory does not grow with the window}: \SI{2.4}{GiB} at \ang{2}, \SI{31}{GiB} at \ang{0.5}.
+        Host memory holds the checkpoints, \SI{2.33}{GiB} each at \ang{0.5}.
+  \item \textbf{Across windows, MPI scales perfectly}: an iteration of 4 windows on 4 GPUs costs one window's time
+        (\SI{1.6}{min} at \ang{2}), after an MPI progress fix and preallocated checkpoint slots.
+  \item \textbf{Within a window, sharding is blocked by Reactant}: two missing pieces in its sharded-array support,
+        and a $4\times$ slower runtime where sharding otherwise works. It was paused on 26 November. Nothing up to
+        \ang{0.5} needs it; \ang{0.25} would.
+\end{enumerate}
+
+\section{How a gradient is computed}
+
+The model is the ECCO4 prescribed-flux ocean (upwind3 advection, CATKE and buoyancy gradients frozen in derivatives,
+$\Delta t = \SI{2}{h}$). The objective is the AMOC averaged over the window's last day. Reactant compiles one forward
+time step and its Enzyme reverse pass once; Checkpointing.jl's Revolve then schedules them over the window, storing
+the model state in a fixed number of checkpoints on the host and recomputing forward from them. Compile time is
+therefore independent of the window length: \SI{12.5}{min} at \ang{2}, \SI{14.2}{min} at \ang{0.5} with 20 levels and
+\SI{22.9}{min} with 40.
+
+At \ang{0.5} each of the three Runge--Kutta stages is compiled and reversed on its own, and Revolve schedules
+$3\times$ as many pieces (finding 37). This is exact (six stages reproduce two steps bit for bit on the CPU) and halves
+the memory of a reverse pass, which is what makes the \ang{0.5} gradient fit one GPU.
+
+Hardware: Vista \texttt{gh} nodes, one NVIDIA GH200 (\SI{96}{GB}) each, of which XLA's pool takes \SI{71.3}{GiB} by
+default; the sharding tests also used LS6 nodes with A100s.
+
+\section{Cost against the forward model}
+
+The benchmark (\texttt{gradient\_benchmark.jl}) runs one window length per job and times repeated calls, each
+synchronized to completion. The forward window steps whole time steps with the same compiled code as the gradient.
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[bench, xmode=log, title={gradient time $\div$ forward time}, ymin=0, ymax=21]
+\addplot[twoc, mark=*] coordinates {(1,7.73) (7,8.17) (30,8.58) (90,8.34)};
+\addplot[twod, mark=square*] coordinates {(1,10.01) (7,8.49) (30,8.99) (90,8.31)};
+\addplot[half, mark=triangle*] coordinates {(1,16.43) (7,16.99) (30,18.23) (90,18.71)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[bench, xmode=log, title={device memory (GiB)}, ymode=log, ymin=1.5, ymax=100, ytick={2,5,10,20,50},
+             yticklabels={2,5,10,20,50}, legend style={at={(0.03,0.52)}, anchor=west}]
+\addplot[half, mark=triangle*] coordinates {(1,39.84) (7,60.99) (30,60.93) (90,60.85)};
+\addplot[half, dashed, no marks] coordinates {(1,31.39) (90,31.39)};
+\addplot[twoc, mark=*] coordinates {(1,2.77) (7,6.15) (30,20.52) (90,37.82)};
+\addplot[twoc, dashed, no marks] coordinates {(1,2.38) (90,2.38)};
+\addplot[gray, dotted, no marks] coordinates {(1,71.34) (90,71.34)};
+\legend{XLA peak, need}
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[bench, xmode=log, title={host memory, max RSS (GiB)}, ymin=0, ymax=90]
+\addplot[half, mark=triangle*] coordinates {(1,80.03) (7,79.31) (30,77.45) (90,77.21)};
+\addplot[twoc, mark=*] coordinates {(1,17.66) (7,19.21) (30,19.40) (90,19.43)};
+\addplot[twod, mark=square*] coordinates {(1,16.57) (7,17.17) (30,20.05) (90,27.36)};
+\end{axis}
+\end{tikzpicture}
+\caption{Gradient benchmark on one GH200. Red: \ang{0.5}, 20 levels, 24 checkpoints; blue: \ang{2}, 24 checkpoints; green: \ang{2}, one checkpoint per
+day. Left: gradient time divided by forward-window time. Middle: XLA's peak
+device memory after the gradient (solid) and the memory the gradient needs (dashed, the peak of the compiled pieces
+with a collection before each); the dotted line is XLA's pool.
+Right: the process's peak host memory, about \SI{17}{GiB} of which is the Julia session and the forcing.}
+\label{fig:bench}
+\end{figure}
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Window & 1 day & 7 days & 30 days & 90 days \\
+\midrule
+\ang{2}, 24 checkpoints: forward / gradient (s) & 0.12 / 0.93 & 0.75 / 6.1 & 3.0 / 25.7 & 9.9 / 82.3 \\
+\ang{2}, one checkpoint per day: gradient (s) & 1.2 & 6.2 & 26.2 & 77.7 \\
+\ang{0.5}, 20 levels, 24 checkpoints: forward / gradient (s) & 1.16 / 19.0 & 8.5 / 144 & 34.8 / 635 & 105 / 1969 \\
+\midrule
+Revolve: forward pieces per piece, \ang{2} 24 / \ang{0.5} 24 & 1.00 / 1.31 & 1.70 / 1.90 & 2.03 / 2.68 & 2.68 / 2.99 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{The pieces.} Each compiled piece, timed on its own:
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Piece & \ang{2} ($180\times60\times20$) & \ang{0.5} ($720\times360\times20$) \\
+\midrule
+Forward step (three stages) & \SI{0.012}{s} & \SI{0.091}{s} ($3\times\SI{0.034}{s}$) \\
+Reverse step (three stages) & \SI{0.026}{s} & \SI{0.51}{s} ($3\times\SI{0.17}{s}$) \\
+\quad reverse $\div$ forward & 2.2 & 5.6 \\
+Checkpoint store / restore & \SI{0.012}{s} / \SI{0.012}{s} (\SI{0.12}{GiB}) & \SI{0.175}{s} / \SI{0.166}{s} (\SI{2.33}{GiB}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+With $n$ pieces and Revolve's counts of recomputed forward pieces $n_f$, stores $n_s$ and restores $n_r$, the
+gradient costs
+\[
+  T \approx n_f\,t_{\text{forward}} + n\,t_{\text{reverse}} + n_s\,t_{\text{store}} + n_r\,t_{\text{restore}}.
+\]
+This predicts every measured gradient to within \SI{10}{\percent}. At \ang{0.5} over 90 days ($n = 3240$ stages) the
+\SI{1969}{s} split as:
+
+\begin{center}\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Part & seconds & share \\
+\midrule
+Reverse passes (3240) & 550 & \SI{28}{\percent} \\
+Checkpoint restores (3240) & 537 & \SI{27}{\percent} \\
+Checkpoint stores (2601) & 453 & \SI{23}{\percent} \\
+Recomputed forward stages (9685, 2.99 per stage) & 333 & \SI{17}{\percent} \\
+Other (objective, collections, host overhead) & 96 & \SI{5}{\percent} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Reading the numbers.}
+\begin{itemize}
+  \item \emph{The ratio is nearly flat in the window length.} The only part that grows is Revolve's recomputation,
+        which rises like $\log n / \log c$ for $c$ checkpoints: with 24 checkpoints from 1.0 to 3.0 forward pieces per
+        piece between 1 and 90 days. One checkpoint per day keeps it near 1.9 for windows of a month or more (2.5
+        at a week), at the cost of host memory.
+  \item \emph{\ang{0.5} costs twice the ratio of \ang{2}} for two reasons. A reverse pass costs 5.6 forward steps
+        against 2.2, and the checkpoint copies take half the time against a quarter at \ang{2}.
+  \item \emph{The copies are slow.} \SI{2.33}{GiB} moves in \SI{0.17}{s}, i.e. \SIrange{13}{14}{GB/s}, while the
+        GH200's CPU--GPU link is nominally \SI{450}{GB/s} each way. The copies go through Julia arrays that are
+        not pinned.
+  \item \emph{Projection.} A 1-year \ang{0.5} gradient on 24 checkpoints would take about 2.3~hours as is
+        (forward \SI{7}{min}, ratio about 19, 3.75 forward stages per stage). This is cost only; whether a 1-year adjoint stays bounded
+        is a separate question (finding 13).
+\end{itemize}
+
+\textbf{The cheapest speed-up: checkpoints on the device.} Beside a reverse stage (\SI{31}{GiB}) the pool has room
+for about 17 \ang{0.5} checkpoints. With 17 checkpoints on the device, Revolve recomputes about 3.6 stages per stage,
+and the copies become device-to-device. Estimated 90-day gradient: $\approx 395 + 550 + 96 \approx \SI{1040}{s}$,
+a ratio of about 10, half the present one, and the host memory would drop by about \SI{56}{GiB}. Pinned host buffers
+are the alternative where more checkpoints are needed. Neither is implemented.
+
+\section{Memory against window length}
+
+\textbf{Device.} Every window runs the same compiled pieces on the same model, so what the gradient needs on the GPU
+does not depend on the window: \SI{2.4}{GiB} at \ang{2} and \SI{31.4}{GiB} at \ang{0.5} (\SI{2.5}{GiB} of model, the
+rest the reverse stage's temporaries). XLA's reported peak does rise with the window (Fig.~\ref{fig:bench}, middle),
+but that is uncollected garbage up to our collection thresholds, not need. Buffers that compiled calls replace are
+freed only by Julia's finalizers. The forward window therefore collects once the pool is half full, and the reverse
+sweep collects before a piece unless the piece fits. The \ang{2} 90-day forward window alone reaches \SI{35.9}{GiB},
+the half-pool point.
+
+\textbf{Host.} The host holds the checkpoints and nothing else that grows: at \ang{2}
+\SIrange{17.7}{19.4}{GiB} on 24 checkpoints whatever the window, and 16.6, 17.2, 20.1, \SI{27.4}{GiB} with one per
+day over 1, 7, 30 and 90 days (\SI{0.12}{GiB} each); at \ang{0.5} \SIrange{77}{80}{GiB} on 24 (\SI{56}{GiB} of
+checkpoints). A Vista node has about \SI{100}{GiB} free, so about 30 \ang{0.5} checkpoints fit.
+
+\textbf{Across resolutions.} Measured reverse working sets (findings 32, 37) and the one extrapolation:
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+Grid & cells & reverse step & stages split & checkpoint & one GH200? \\
+\midrule
+\ang{2}, 20 levels & \num{0.22e6} & \SI{2.1}{GiB} & & \SI{0.12}{GiB} & yes \\
+\ang{1}, 20 levels & \num{1.30e6} & \SI{13.2}{GiB} & & \SI{0.62}{GiB} & yes \\
+\ang{0.5}, 20 levels & \num{5.18e6} & \SI{61}{GiB} & \SI{26.4}{GiB} & \SI{2.33}{GiB} & yes \\
+\ang{0.5}, 40 levels & \num{10.4e6} & \SI{103}{GiB} & \SI{42.8}{GiB} & \SI{3.61}{GiB} & with split stages \\
+\ang{0.25}, 20 levels (extrapolated) & \num{20.7e6} & & $\approx\SI{106}{GiB}$ & $\approx\SI{9.3}{GiB}$ & no \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A reverse stage needs about \SI{5.5}{kB} per cell (\SI{11}{kB} per whole step). At \ang{0.25} neither the reverse stage
+nor 24 checkpoints (\SI{220}{GiB} of host memory) fit one node: that is the resolution where sharding becomes
+necessary.
+
+\section{Parallel computation}
+
+There are two levels. Across windows, each window of a calibration runs on its own GPU and the ranks sum misfits and
+gradients; this is for throughput. Within a window, the grid is sharded across GPUs; this is for memory and for the
+wall time of one long window.
+
+\subsection{Across windows: MPI}
+
+\texttt{calibrate.jl} runs one MPI rank per window, one GH200 per rank; all ranks run the same BFGS on the summed
+misfit and gradient. Twin test: \ang{2}, 90-day windows from January, April, July and October 1993, GM/Redi $\kappa$
+recovered from 600 to \SI{1000}{m^2\,s^{-1}} by iteration 8.
+
+\begin{center}\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Run & Job & iteration & gradient per rank & host allocation \\
+\midrule
+1 window & 1166514 & \SI{2.2}{min} & \SI{130}{s} & \\
+4 windows & 1166675 & \SI{7}{min} & & \\
+4 windows, progress thread & 1168552 & \SIrange{2.2}{2.3}{min} & \SIrange{115}{122}{s} (GC \SI{38}{s}) & \SI{110}{GiB} \\
+1 window, checkpoint slots & 1170932 & \SIrange{1.47}{1.63}{min} & \SIrange{78}{79}{s} (GC \SIrange{1}{2}{s}) & \SI{0.6}{GiB} \\
+4 windows, checkpoint slots & 1170933 & \SIrange{1.55}{1.73}{min} & \SIrange{78}{82}{s} & \SI{0.6}{GiB} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item \emph{The $3\times$ slowdown was MPI progress.} Every rank's window took one window's time, but MPICH
+        delivered a collective's last messages only when the sender next called MPI, so ranks waited for each
+        other's entire gradients and ran two to three deep in series. MPICH's progress thread
+        (\texttt{MPIR\_CVAR\_ASYNC\_PROGRESS=1}, MPI initialized for multiple threads) fixed it; reduction waits are now
+        the spread of the ranks' times, under \SI{5}{s}. Results are identical to every printed digit.
+  \item \emph{Preallocated checkpoint slots} (stores overwrite host arrays instead of allocating new ones) are
+        bit-identical and cut the gradient from 120 to \SI{79}{s}, almost all of it garbage collection.
+  \item \emph{The compile is not shared.} Each rank compiles the same program (\SI{12.5}{min}). The ranks compile in
+        parallel, so this costs node-hours, not wall time. XLA's kernel cache saved nothing and then reused a wrong
+        kernel (\texttt{CUDA\_ERROR\_ILLEGAL\_INSTRUCTION}); Reactant 0.2.309 cannot reload a compiled executable.
+\end{itemize}
+At \ang{0.5} the same scheme gives one window per GH200 at about \SI{35}{min} per iteration (gradient and misfit), or
+about 19 with device checkpoints, for any number of windows.
+
+\subsection{Within a window: sharding}
+
+Oceananigans shards a grid over GPUs with \texttt{Distributed(ReactantState(); partition)}, and Reactant compiles the
+sharded program. The probe builds the \ang{2} 8-step model on one device and sharded two ways, and compares $J$ and
+the gradients. None of the sharded builds got as far as compiling a time step:
+
+\begin{center}\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.68\textwidth}@{}}
+\toprule
+Runtime, layout (job) & Result \\
+\midrule
+PJRT (default), 1 process, 2 A100s (LS6 3612502) & Build fails in \texttt{set\_bottom\_height!}: a broadcast between views of sharded
+arrays raises a \texttt{TypeError}. Worse, a host-to-device \texttt{copyto!} writes the whole array into the first
+shard's buffer, corrupting memory; Oceananigans' \texttt{set!} and every checkpoint restore make that call (Reactant.jl
+\#3844). Both are correct under IFRT. \\
+IFRT, 2 processes on 2 GH200 nodes (Vista 1171559) & Build fails: \texttt{copyto!} into a sharded array targets the
+mesh's first device, which the second process cannot address. \\
+IFRT, 1 process, 2 A100s (LS6 3615047) & Build passes \texttt{set!} and fails at the first kernel on the sharded grid:
+one field reaches the kernel by two argument paths and needs a reshard, which Reactant has not implemented
+(\texttt{TODO(\#2234)}). \\
+IFRT, single device (both) & $J$ and gradients identical to PJRT, compile times the same, but each checkpointed
+gradient call $\approx 4\times$ slower: \SI{82.8}{s} against \SI{18.9}{s} (LS6), \SI{81.7}{s} against \SI{27}{s}
+(Vista). \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Sharding was paused on 26 November in favor of windows over MPI: it needs two fixes in Reactant, and the only
+runtime where sharded arrays are written correctly makes every gradient about $4\times$ slower. Minimal reproducers
+for the two IFRT failures exist (Oceananigans-free, on two CPU devices) but have not been posted.
+
+\section{Next steps}
+
+\begin{itemize}
+  \item \textbf{Checkpoints on the device} at \ang{0.5}: estimated $2\times$ on the gradient, no change to the
+        mathematics. Proposed first; the benchmark predicts and measures it directly.
+  \item \textbf{\ang{0.5} with 40 levels}: fits one GH200 with split stages (\SI{43}{GiB}); 90-day gradient and trace.
+  \item \textbf{\ang{0.5} calibration across windows}: one GH200 per window, about half an hour per BFGS iteration
+        now, whatever the number of windows.
+  \item \textbf{Sharding}, needed from \ang{0.25}: post the two reproducers upstream (the multi-process
+        \texttt{copyto!} and the aliased reshard), and find where IFRT's $4\times$ goes before relying on it.
+\end{itemize}
+
+\end{document}
