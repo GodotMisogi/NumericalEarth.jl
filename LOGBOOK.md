@@ -759,6 +759,20 @@ Reference numbers (LS6 A100, Nz = 20):
    1e-6, 2.7e7 unfrozen), and every shadow decays from mid-window back to step 0 (T: 2.4 at step 168, 0.43 at step 0;
    unfrozen 7.8 and 6.2): with 1e-5 the backward growth is gone; the bounded T/S sensitivity in that column from days
    12–16 remains, which central differences cannot check through the forward's switch noise.
+
+49. **The 0.5° 90-day frozen adjoint is ~2 % below the central differences; 12 checkpoints run as fast as 24 on
+   28 GiB less host memory (12-04).** 1192773: central differences of the 30-day-mean AMOC along 1180253's stress
+   gradient (unit direction over u and v), h = 0.4 / 2ⁱ, i = 0…6 (`ecco4_halfdegree_nz20_90day_upwind3_fd.json`).
+   f0 16.8927 Sv, 1180253's J to 1.8e-7; gᵀd 6.8243. Central ÷ gᵀd − 1: −21.4, −13.1, −4.6, +0.3, +1.8, +2.1,
+   +1.5 % (Δf 2.12 to 0.043 Sv). Down to h = 0.05 the response saturates; below it the ratio stays at +1.5–2.1 %
+   instead of falling as h², and jumps in J would grow as 1/h, so the adjoint is ~2 % low along this direction:
+   the same sign as at 2° (0.2–0.6 %, finding 16) and for 8 steps at 0.5° (0.3 %, finding 34), larger. The frozen
+   mixing and buoyancy gradients are the likely cause (finding 22); not tested. One direction; compile 13 min,
+   scan 26 min. 1192774: `gradient_benchmark.jl` on 12 checkpoints (`benchmark_halfdegree_nz20_90day_c12_split.json`):
+   gradient 1939.5 s against 1968.7 s on 24 (1181145) and finding 48's 1907 s; forward 105.5 s, ratio 18.38;
+   13821 forward stages, 1432 stores, 3240 restores, as finding 48 counted. Host max RSS 49.3 GiB against 77.2;
+   device peak 60.6 GiB, unchanged.
+
 ## Tooling added
 
 | File | Purpose |
@@ -930,6 +944,8 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1190435 | `LabD30FDsmall`: the early-window regional central differences at 1e-2 to 1e-6 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_small.json`) | finding 47 |
 | LS6 3631415 | `Ice7red`: the 7-day pair reduced (`reduce_sea_ice_7day_free_drift.json`) | cosine 0.957, norm ratio 1.009 |
 | Vista 1181135–45 | `B2d*`, `B05d*`: `gradient_benchmark.jl`, 2° on 24 checkpoints and on one per day, 0.5° Nz = 20 `split_stages` on 24, windows of 7–90 and 1–90 days (`benchmark_*.json`, `b56ae6ff`) | gradient 8–10 (2°) and 16–19 (0.5°) forward windows; finding 42 |
+| Vista 1192773 | `FD05d90`: 0.5° 90-day central differences along 1180253's stress gradient, h = 0.4 / 2ⁱ (`ecco4_halfdegree_nz20_90day_upwind3_fd.json`) | adjoint ~2 % low at h ≤ 0.025; finding 49 |
+| Vista 1192774 | `B05d90c12`: `gradient_benchmark.jl`, 0.5° 90 days on 12 checkpoints (`benchmark_halfdegree_nz20_90day_c12_split.json`) | 1939.5 s (1968.7 on 24), host 49.3 GiB (77.2); finding 49 |
 | Vista 1164314 | Calibration phase 1: twin, 2° 90 days from 1993-01, upwind3, frozen | compile 12.8 min, window 16 s, gradient ~130 s; check ratios 0.31, 0.76 (finding 22); BFGS 600, 600 → 1000.5, 999.7 in 9 iterations, then out of GPU memory (discarded shadow models; `GC.gc()` before each evaluation) |
 
 ## Open
@@ -1595,3 +1611,6 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - S2 paused here, with TKE below 1e-5 constant in derivatives as the working setting. On resuming: the 75-day
   Labrador gradient and the F&H by-level ∂A/∂T₀ comparison with it, or a step Jacobian with 1e-5 at steps 144–192
   for the remaining Flemish Cap T/S sensitivity, or S3 (EVP).
+- 0.5° 90 days: central differences along the stress gradient (1192773) and the 12-checkpoint benchmark (1192774),
+  configs copied to Vista uncommitted (checkout at `f076bc07`). Adjoint ~2 % low; 12 checkpoints as fast as 24 on
+  28 GiB less host memory (finding 49).
