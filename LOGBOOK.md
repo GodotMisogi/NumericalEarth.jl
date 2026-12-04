@@ -1586,6 +1586,12 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   the 1 / e and 1 / √e derivatives there. Added `freeze_small_tke!`; with 1e-6 submitted 1191892–94.
 - 1e-6: the Flemish Cap mode 3.4× weaker, late window kept, early window still ~30× the forward. 1e-5 and 1e-4
   submitted (1192451–54).
+
+### 2026-12-04
+
 - 1e-5 and 1e-4: late window kept at both. 1e-5 removes the backward growth (e shadow 2.4, every shadow decays
   toward step 0), leaving a bounded T/S sensitivity in the Flemish Cap columns from days 12–16; 1e-4 grows a new
   mode of the opposite sign. Reduced on LS6 3642710.
+- S2 paused here, with TKE below 1e-5 constant in derivatives as the working setting. On resuming: the 75-day
+  Labrador gradient and the F&H by-level ∂A/∂T₀ comparison with it, or a step Jacobian with 1e-5 at steps 144–192
+  for the remaining Flemish Cap T/S sensitivity, or S3 (EVP).
