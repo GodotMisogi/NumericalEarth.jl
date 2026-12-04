@@ -773,6 +773,15 @@ Reference numbers (LS6 A100, Nz = 20):
    13821 forward stages, 1432 stores, 3240 restores, as finding 48 counted. Host max RSS 49.3 GiB against 77.2;
    device peak 60.6 GiB, unchanged.
 
+50. **The 0.5° 90-day AMOC sensitivity maps have the 1° patterns and magnitudes, with sharper boundary paths
+   (12-04).** Lead maps of 1180253 at −31, −59 and −90 days (`plot_lead_sensitivity.jl`,
+   `plot_lead_ecco4_halfdegree_nz20_90day_upwind3_frozen{,_smoothed2}.json`), against 1161433's at 1°: every column's
+   color ceiling (99.5th percentile, per unit area) is the same power of ten at both resolutions (stress 1e-10 Sv
+   N⁻¹, heat 1e-15 Sv W⁻¹, freshwater 1e-9 Sv (kg s⁻¹)⁻¹), and the large-scale signs agree in every panel. The
+   unsmoothed flux gradients carry finding 30's row-to-row stripe over the subtropical gyre; two passes of Sᵀ,
+   applied offline to the saved gradient (`results/ecco4_adjoint_halfdegree_nz20_90day_upwind3_frozen_smoothed2.jld2`),
+   remove it, as at 1°. Not checked against finite differences beyond finding 49's stress direction.
+
 ## Tooling added
 
 | File | Purpose |
@@ -1614,3 +1623,5 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - 0.5° 90 days: central differences along the stress gradient (1192773) and the 12-checkpoint benchmark (1192774),
   configs copied to Vista uncommitted (checkout at `f076bc07`). Adjoint ~2 % low; 12 checkpoints as fast as 24 on
   28 GiB less host memory (finding 49).
+- 0.5° 90-day lead maps, unsmoothed and with the flux gradients through Sᵀ twice: the 1° patterns and magnitudes
+  (finding 50).

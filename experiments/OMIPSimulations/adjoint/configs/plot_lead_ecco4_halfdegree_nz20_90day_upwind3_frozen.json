@@ -1,0 +1,5 @@
+{
+  "_comment": "Pillar-style lead-time maps of the 0.5° 90-day ECCO4 window, linear third-order upwind advection, frozen mixing and buoyancy gradients in the adjoint, 24 checkpoints with split_stages (job 1180253, LOGBOOK findings 40, 49).",
+  "results": "results/ecco4_adjoint_halfdegree_nz20_90day_upwind3_frozen_trace.jld2",
+  "output": "papers/figures/lead_sensitivity_ecco4_halfdegree_nz20_90day_upwind3_frozen.png"
+}

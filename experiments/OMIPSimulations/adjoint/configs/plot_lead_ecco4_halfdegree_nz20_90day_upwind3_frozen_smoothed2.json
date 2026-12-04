@@ -1,0 +1,5 @@
+{
+  "_comment": "As plot_lead_ecco4_halfdegree_nz20_90day_upwind3_frozen with the flux controls through 2 passes of the smoothing S (LOGBOOK findings 28, 30): the results file is 1180253's with the flux gradients replaced by Sᵀ g, equal to smooth_flux_controls(g, wet; passes = 2, transpose = true) with wet = .!geometry.land.",
+  "results": "results/ecco4_adjoint_halfdegree_nz20_90day_upwind3_frozen_smoothed2.jld2",
+  "output": "papers/figures/lead_sensitivity_ecco4_halfdegree_nz20_90day_upwind3_frozen_smoothed2.png"
+}
