@@ -127,7 +127,10 @@ before the end of the window, near coasts and fronts. What is known:
    that is visible. Freezing κc and κe (κu live) is worse too and breaks the late window (central differences
    3.6–7.9 × gᵀd). Whole-field freezes are out. The step Jacobian locates the loop: TKE in cells just above
    CATKE's `minimum_tke`, where the TKE step's derivatives go as 1 / e and 1 / √e (650–3500 per step). Testing
-   `freeze_small_tke!` (e < 1e-6 constant in derivatives; 1191892–94), then S3 (EVP).
+   `freeze_small_tke!` (e below a threshold constant in derivatives): with 1e-5 the backward growth is gone (e
+   shadow 2.7e7 → 2.4, every shadow decays toward step 0), late window kept; a bounded T/S sensitivity remains in
+   the Flemish Cap columns from days 12–16 that switch noise keeps central differences from checking. 1e-4 grows a
+   new mode. Next: 1e-5 as the working setting (75 days, F&H comparison), then S3 (EVP).
 
 ## Constraints to remember
 

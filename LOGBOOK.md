@@ -748,7 +748,17 @@ Reference numbers (LS6 A100, Nz = 20):
    200 and 202 are unchanged: a one-step test starts from an unfrozen eⁿ, so a cell where e rises off the floor keeps
    its eⁿ⁺¹ / eⁿ gain there, which the chained gradient cuts; at 201 the leading mode is Jᵇ (236). The gradient's J
    differs from the forward's f0 by 3.8e-5 whenever a stop-gradient is active (a one-cell switch tripped by rounding).
-   Thresholds 1e-5 and 1e-4 submitted (1192451–54).
+   Thresholds 1e-5 and 1e-4 (1192451–54): max|g| 1.7e-2 and 3.8e-3. Central differences ÷ gᵀd, Labrador days 20–30:
+   1.30, 1.56, 0.84, 0.59 and 1.70, 2.04, 1.10, 0.77 (kept at both; 1e-4 matches the smallest amplitudes best). gᵀd on
+   Flemish Cap days 0–15, unfrozen → 1e-6 → 1e-5 → 1e-4: ≈ −4.5e-3, −3.0e-4, +2.9e-5, +1.6e-3; the forward there is
+   switch noise, ≲ 1e-5 per unit h. 1e-5 is within ~5× of that bound; 1e-4 flips sign and grows 50×, a new early mode.
+   Labrador days 0–15: 1.6e-4, 1.0e-4, −6.8e-5 against ±5e-6. North of 40°N, gᵀd 4–6e-5 has the wrong sign at every
+   threshold (forward −4e-6 to −1.2e-5). Reduced (LS6 3642710): 1e-5 is the 1e-6 mode 1.4× weaker (cosine 0.995;
+   0.92 with unfrozen); 1e-4 a different one (cosine 0.19 with 1e-5, −0.20 with unfrozen). Both still peak in the same
+   Flemish Cap columns (∂A/∂T₀ +4.6e5 and −1.4e6 at 316°E 45.5°N, 57 m). But the e shadow's peak falls to 2.4 (6.4e4 at
+   1e-6, 2.7e7 unfrozen), and every shadow decays from mid-window back to step 0 (T: 2.4 at step 168, 0.43 at step 0;
+   unfrozen 7.8 and 6.2): with 1e-5 the backward growth is gone; the bounded T/S sensitivity in that column from days
+   12–16 remains, which central differences cannot check through the forward's switch noise.
 ## Tooling added
 
 | File | Purpose |
@@ -914,7 +924,7 @@ Reference numbers (LS6 A100, Nz = 20):
 | Vista 1189889, 1189891 | `LabD30S`, `LabD30SFD`: the same with the GM/Redi slopes frozen, CATKE differentiated, and its regional central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_slopes{,_fd_regions}.json`); reduced on LS6 3635376 | finding 47 |
 | Vista 1190022–24, 1190026 | `LabD30frozen_flux{,_slopes}{,FD}`: the same with CATKE's Jᵇ frozen, alone and with frozen buoyancy gradients, and their central differences (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_flux{,_slopes}{,_fd_regions}.json`) | finding 47 |
 | Vista 1190574, 1190575 | `LabD30frozen_tm{,FD}`: the 30-day gradient with CATKE's κc and κe frozen, κu live, and its regional central differences at 1 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_frozen_tracer_mixing{,_fd_regions}.json`); reduced on LS6 3636005 | finding 47 |
-| Vista 1192451–54 | `LabD30tke{5,4}{,FD}`: the same with thresholds 1e-5 and 1e-4 (`..._small_tke1e-{5,4}{,_fd_regions}.json`) | running |
+| Vista 1192451–54 | `LabD30tke{5,4}{,FD}`: the same with thresholds 1e-5 and 1e-4 (`..._small_tke1e-{5,4}{,_fd_regions}.json`); reduced on LS6 3642710 | finding 47 |
 | Vista 1191892–94 | `LabD30SJtke`, `LabD30tke{,FD}`: step Jacobian, 30-day gradient and regional central differences with TKE below 1e-6 held constant in derivatives (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_small_tke{_step_jacobian,,_fd_regions}.json`); reduced on LS6 3642346 | finding 47 |
 | Vista 1191565 | `LabD30SJ`: step-Jacobian power iteration, unfrozen, at states 190, 199–203, 210 of the 30-day Labrador window, 30 iterations (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_step_jacobian.json`) | finding 47 |
 | Vista 1190435 | `LabD30FDsmall`: the early-window regional central differences at 1e-2 to 1e-6 m s⁻¹ (`labrador_sea_ice_area_free_drift_nz20_30day_upwind3_fd_small.json`) | finding 47 |
@@ -1576,3 +1586,6 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   the 1 / e and 1 / √e derivatives there. Added `freeze_small_tke!`; with 1e-6 submitted 1191892–94.
 - 1e-6: the Flemish Cap mode 3.4× weaker, late window kept, early window still ~30× the forward. 1e-5 and 1e-4
   submitted (1192451–54).
+- 1e-5 and 1e-4: late window kept at both. 1e-5 removes the backward growth (e shadow 2.4, every shadow decays
+  toward step 0), leaving a bounded T/S sensitivity in the Flemish Cap columns from days 12–16; 1e-4 grows a new
+  mode of the opposite sign. Reduced on LS6 3642710.
