@@ -42,6 +42,9 @@
 # Revolve's binomial schedule with this many stored model copies (`build_checkpointed_gradient`);
 # `unroll_steps` then does not apply.
 # Optional `Nx`, `Ny` (default 180, 60): the tripolar grid size.
+# Optional (ecco4 only) `mesh` (default "tripolar"): "orca" is the eORCA1 mesh, whose size replaces `Nx`, `Ny`;
+# `shortwave_penetration` (default false): ECCO4's net shortwave is absorbed over depth; `salinity_piston_velocity`
+# (m day⁻¹; default none): surface salinity restoring to the WOA monthly climatology.
 # Optional `eddy_diffusivity` (default 800 m² s⁻¹): the GM/Redi skew and symmetric diffusivity; null turns
 # GM/Redi off.
 # Optional `horizontal_diffusivity` (m² s⁻¹; default none): Laplacian horizontal diffusion of every tracer.
@@ -135,6 +138,9 @@ if forcing == "ecco4"
     (n_months - 1) * 28 * 86400 > n_steps * Δt || error("$(n_months) monthly slices do not cover $(n_steps) steps of $(Δt) s")
     model_setup = arch -> ecco_adjoint_setup(arch; Nx, Ny, Nz, Δt, substeps, n_months,
                                              κ_skew = κ_eddy, κ_symmetric = κ_eddy, advection,
+                                             mesh = Symbol(get(P, "mesh", "tripolar")),
+                                             shortwave_penetration = get(P, "shortwave_penetration", false),
+                                             salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
                                              horizontal_diffusivity = κ_horizontal,
                                              biharmonic_tracer_timescale = λ_tracer,
                                              convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian,

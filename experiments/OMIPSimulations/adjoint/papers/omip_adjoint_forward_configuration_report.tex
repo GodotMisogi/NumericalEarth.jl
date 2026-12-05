@@ -1,0 +1,232 @@
+% Advisor report: how the model the adjoint differentiates differs from the forward OMIP model. A living document:
+% update the tables in place and add a line to the revision log (last section) with each change.
+% Build with `latexmk -pdf omip_adjoint_forward_configuration_report.tex` in this directory.
+% Sources: src/omip_simulation.jl, scripts/launch.sh, adjoint/src/{ocean_only_model,prescribed_flux_ocean,
+% ocean_sea_ice_model,sea_ice_free_drift,frozen_mixing}.jl, adjoint/configs/*.json.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.15}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\vspace{-2em}\textbf{The adjoint's model against the forward OMIP model}\\[2pt]
+       \large Configuration comparison (living document)\vspace{-0.4em}}
+\date{Last updated 4 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The adjoint does not differentiate Simone's \code{omip\_simulation(:halfdegree)}. It differentiates a separate, reduced
+ocean built in \code{adjoint/src/}, which shares the forward model's closure constructor, advection helpers and
+TEOS-10 conversion but not its forcing, resolution, advection scheme or time step. This report lists every
+difference found by reading the two builds, separates changes to the forward physics from changes to the derivative
+only, and ranks them by how much they are likely to matter for the sensitivities. Nothing here was run.
+
+\begin{enumerate}
+  \item \textbf{Forcing.} The forward model computes bulk fluxes against JRA55-do, with restoring and runoff. The
+        adjoint's ocean takes ECCO4's monthly stress, heat and freshwater fluxes as given, so surface anomalies are
+        not damped.
+  \item \textbf{Eddy diffusivity.} The adjoint runs GM/Redi at \SI{800}{m^2\,s^{-1}} at every resolution; the forward
+        \ang{0.5} model uses 250.
+  \item \textbf{Numerics.} Linear third-order upwind on 20 levels at $\Delta t = \SI{2}{h}$ on a static $z$ grid,
+        against WENO on 70--100 levels at \SI{30}{min} on a $z^\star$ grid.
+  \item \textbf{No sea ice} in the AMOC runs. The sea-ice runs use a simplified ice at \ang{2} only.
+  \item \textbf{One item to check:} the box that lands the Panama isthmus was sized for \ang{2} and is applied at
+        \ang{0.5} too (Section~\ref{sec:open}).
+\end{enumerate}
+
+\section{What is compared}
+
+\textbf{Forward.} \code{omip\_simulation(:halfdegree)} in \code{src/omip\_simulation.jl}. Its keyword defaults and
+the defaults of the launcher \code{scripts/launch.sh} differ in places, so both are given. Which of the two a given
+forward run used has to be read from its job script.
+
+\textbf{Adjoint.} The \ang{0.5} 90-day production run, \code{ecco4\_halfdegree\_nz20\_90day\_upwind3\_frozen\_trace.json},
+built by \code{ecco\_adjoint\_setup}. The \ang{1} and \ang{2} runs differ from it only as in
+Table~\ref{tab:resolutions}.
+
+\section{Differences in the forward physics}
+
+These change the trajectory, so they change both the objective and its sensitivities.
+
+\begin{table}[H]
+\centering\small
+\caption{Forward physics. A dash in the launcher column means the launcher keeps the code default.}
+\label{tab:physics}
+\begin{tabular}{L{2.6cm} L{4.6cm} L{3.1cm} L{5.2cm}}
+\toprule
+ & Forward, code default & Forward, launcher & Adjoint (\ang{0.5} production) \\
+\midrule
+Components & ocean, sea ice, JRA55 atmosphere, land and rivers & --- & ocean only (\code{PrescribedFluxOcean}) \\
+Surface forcing & JRA55-do multi-year from 1958; bulk formulae (\code{:default}, COARE) with relative winds
+                & \code{:corrected} over ocean and ice
+                & ECCO4 monthly stress, net heat flux and net freshwater flux, linear in time; no feedback from
+                  SST or currents \\
+Shortwave & penetrating, two-colour, SeaWiFS chlorophyll & --- & none: the whole net heat flux enters the top cell \\
+Salinity restoring & WOA monthly, piston velocity \SI[parse-numbers=false]{1/6}{m\,day^{-1}}, zero global mean
+                   & \SI{0.254}{m\,day^{-1}} & none \\
+Freshwater normalization & off & every time step & none \\
+River-mouth mixing & $\kappa = \SI{0.1}{m^2\,s^{-1}}$ over the top \SI{10}{m} & --- & none \\
+Initial state & WOA annual climatology & --- & ECCO4 monthly mean at the start date (January 1993) \\
+Horizontal grid & tripolar $720\times360$ & --- & the same \\
+Vertical levels & 100, exponential, scale \SI{1300}{m} & 70, top cell \SI{2}{m} & 20, exponential, scale \SI{1300}{m} \\
+Vertical coordinate & $z^\star$ (\code{mutable = true}) & --- & static $z$ \\
+Bathymetry & regridded ETOPO, minimum depth \SI{20}{m}, 25 passes, one basin; active-cells map
+           & --- & the same regridding; Panama box landed; fold metrics regularized; no active-cells map \\
+Time step & \SI{30}{min} & --- & \SI{2}{h} \\
+Barotropic substeps & 100 & --- & 200 \\
+Tracer advection & WENO, order 7; adaptive-implicit in the vertical & --- & linear third-order upwind; explicit \\
+Momentum advection & WENO, order 5, vector-invariant; adaptive-implicit in the vertical & ---
+                   & third-order upwind, vector-invariant; explicit \\
+GM/Redi $\kappa_\text{skew}$, $\kappa_\text{symmetric}$ & 250, 250 \si{m^2\,s^{-1}} & 250, 100 & 800, 800 \\
+Biharmonic viscosity timescale & 50 days & 40 days & 50 days \\
+Background viscosity & \SI{1e-4}{m^2\,s^{-1}} & \num{3e-5} & \num{1e-4} \\
+Callbacks and output & restoring refresh, progress, OMIP diagnostics & --- & none: one compiled Reactant step \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The same in both:} CATKE and its parameters ($C^b = 0.28$, $C^e_c = 0.112$, diffusivities capped at 3), the
+Henyey background diffusivity, flux tapering of the isopycnal slopes at \num{e-2}, enstrophy-conserving Coriolis, the
+split Runge--Kutta 3 time stepper with a split-explicit free surface, implicit bottom drag, TEOS-10, and halos of 8
+cells. The adjoint's ocean calls the forward model's \code{omip\_closure}, so these stay in step as the forward
+model changes.
+
+\begin{table}[H]
+\centering\small
+\caption{The adjoint's ocean across resolutions (ECCO4 fluxes, 20 levels, $\Delta t = \SI{2}{h}$, upwind3, 90 days).
+         The forward model has no \ang{2} or \ang{1} tripolar configuration to compare with.}
+\label{tab:resolutions}
+\begin{tabular}{lccc}
+\toprule
+ & \ang{2} & \ang{1} & \ang{0.5} \\
+\midrule
+Grid & $180\times60$ & $360\times180$ & $720\times360$ \\
+Barotropic substeps & 50 & 100 & 200 \\
+Checkpoints & 40 & 30 & 24 (or 12) \\
+Runge--Kutta stages reversed separately & no & no & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Differences in the derivative only}
+
+These leave the forward trajectory unchanged (to rounding) and change only what the reverse pass sees.
+
+\begin{table}[H]
+\centering\small
+\caption{Derivative-only settings in the adjoint configs.}
+\label{tab:derivative}
+\begin{tabular}{L{4.6cm} L{11.2cm}}
+\toprule
+Config key & Effect \\
+\midrule
+\code{frozen\_mixing} & CATKE's $\kappa_u$, $\kappa_c$, $\kappa_e$ are constants in the derivative. \\
+\code{frozen\_buoyancy\_gradients} & The buoyancy gradients, hence the isopycnal slopes and $N^2$, are constants in
+                                     the derivative. \\
+\code{small\_tke\_gradient\_threshold} & TKE below the threshold (\num{e-5} in use) is a constant in the derivative.
+                                         Used in the sea-ice runs in place of the two freezes above. \\
+\code{flux\_smoothing\_passes} & The flux controls enter through a smoothing operator. \\
+\code{roll\_barotropic\_substeps}, \code{split\_stages}, \code{checkpoints}
+                               & How the step is traced and reversed; no effect on values. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The sea-ice runs}
+
+The ice runs (\ang{2} only) use a JRA55 atmosphere rather than ECCO4 fluxes, and a reduced version of the forward
+model's ice.
+
+\begin{table}[H]
+\centering\small
+\caption{Sea ice and its forcing.}
+\label{tab:ice}
+\begin{tabular}{L{3.2cm} L{6.0cm} L{6.6cm}}
+\toprule
+ & Forward & Adjoint \\
+\midrule
+Atmosphere & JRA55-do multi-year, read from disk during the run
+           & JRA55 repeat-year, interpolated to a latitude--longitude grid and held in memory \\
+Bulk fluxes & \code{:default} (launcher: \code{:corrected}) & NCAR (Large and Yeager) over ocean and ice \\
+Atmosphere--ice solver & iterated to convergence & 5 fixed iterations \\
+Land and runoff & JRA55 rivers & none \\
+Ice motion & elastic--viscous--plastic rheology, landfast basal stress, no-slip
+           & none (S1), or free drift with its own solver (S2) \\
+Ice advection & incremental remapping & none (S1), or first-order upwind (S2) \\
+Ice--ocean drag reference & ocean velocity averaged over \SI{6}{m} & the ocean's top cell \\
+Snow & off (launcher: on) & off \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{The same in both:} slab thermodynamics with conductivity 2 and one thickness category, ice salinity 4, the
+three-equation ice--ocean heat flux, meltwater delivered at the interface temperature, the saturation-humidity
+enhancement, the CCSM3 ice albedo, the drag coefficient \num{5.5e-3}, and ECCO4's January 1993 ice as the initial
+state.
+
+\section{What matters most}
+\label{sec:matters}
+
+Ranked by the expected effect on the AMOC sensitivities; none of these has been measured.
+
+\begin{enumerate}
+  \item \textbf{GM/Redi at \ang{0.5}.} The adjoint's ocean is more than three times as diffusive along isopycnals as
+        the forward model. GM/Redi is also the term that drives the adjoint's growth, so the two questions are
+        linked: the \ang{0.5} adjoint should be rerun at 250.
+  \item \textbf{Prescribed fluxes.} Without the bulk formulae and the restoring, an SST or salinity anomaly is not
+        damped at the surface. The sensitivities to heat and freshwater flux are therefore those of an ocean that
+        remembers surface anomalies longer than the forward model does.
+  \item \textbf{Advection and vertical resolution.} Third-order upwind on 20 levels is more diffusive than WENO on
+        70--100. The mixed layer and the overflows, to which the AMOC is most sensitive, are the parts least
+        resolved.
+  \item \textbf{No sea ice in the AMOC runs.} ECCO4's net fluxes include the ice's effect on the ocean, but the
+        sensitivity through the ice is absent.
+  \item \textbf{Shortwave in the top cell.} With 20 levels the top cell is thick, so this matters less than it would
+        on the forward grid; it will matter once the vertical grid is refined.
+  \item \textbf{Static $z$ against $z^\star$, and the time step.} Expected to be small for 90-day sensitivities.
+\end{enumerate}
+
+\section{Open items}
+\label{sec:open}
+
+\begin{itemize}
+  \item \textbf{Panama box at \ang{0.5}.} \code{close\_central\_american\_isthmus!} lands every cell in
+        \ang{276}--\ang{284}E, \ang{7}--\ang{12}N at every resolution. It was written for the \ang{2} bathymetry,
+        which leaves a wet path through Panama. At \ang{0.5} the same box probably covers real ocean in the
+        southwest Caribbean and the Gulf of Panama. Not checked against the \ang{0.5} mask.
+  \item \textbf{Which forward configuration is the reference.} The code defaults and the launcher defaults differ
+        (Table~\ref{tab:physics}). The reference should be the configuration of Simone's \ang{0.5} run, read from
+        its job script.
+  \item \textbf{None of the differences has been measured.} A forward-only comparison of the adjoint's ocean against
+        \code{omip\_simulation(:halfdegree)} over the same 90 days (AMOC, mixed-layer depth, SST) would put numbers
+        on Section~\ref{sec:matters}.
+\end{itemize}
+
+\section{Revision log}
+
+\begin{itemize}
+  \item \textbf{4 December 2026.} First version, from reading the code on branch \code{ajs/omip-adjoint-oc117}
+        (\code{da091907}).
+\end{itemize}
+
+\end{document}

@@ -759,6 +759,21 @@ Reference numbers (LS6 A100, Nz = 20):
    1e-6, 2.7e7 unfrozen), and every shadow decays from mid-window back to step 0 (T: 2.4 at step 168, 0.43 at step 0;
    unfrozen 7.8 and 6.2): with 1e-5 the backward growth is gone; the bounded T/S sensitivity in that column from days
    12–16 remains, which central differences cannot check through the forward's switch noise.
+48. **At 0.5° the gradient time is flat from 12 checkpoints up, and the restores are a fixed quarter of it (12-04,
+   predicted, not run).** `checkpoint_sweep.jl`: Revolve's action counts for the 0.5° 90-day gradient (3240 pieces)
+   times the piece times of 1181145, plus the 96 s that prediction misses on 24 checkpoints. On 4, 6, 8, 12, 17, 24, 30
+   checkpoints: 2573, 2189, 2090, 1907, 1949, 1969 (measured), 1977 s. Every reversed piece needs one restore (the
+   reverse pass overwrites its input): 3240 restores, 537 s, on any number. A store with its restore (0.34 s) costs
+   ten forward stages, so more checkpoints trade recomputation for copies one for one: 12 checkpoints store 1432
+   times and recompute 13821 stages, 24 store 2601 and recompute 9685. So 12 checkpoints should cost the same on
+   28 GiB of host memory instead of 56. Without the copies: 1121, 1046, 979 s on 12, 17, 24 (finding 42's device
+   estimate, 1040 s on 17). Device checkpoints, from Reactant 0.2.309's source (not tried): `copyto!` between two
+   device arrays compiles a program on every call, `copy` is a device-to-device buffer copy, so `restore_memory!`
+   cannot be reused; compiled calls donate the buffers of the arguments they overwrite (`donated_args = :auto`), so
+   a checkpoint has to be a copy; with ~40 GiB of checkpoints the pool is always more than half full and
+   `collect_device_garbage` would collect after every forward stage; and the pool fragmentation of findings 34 and
+   37 gets more likely. `gradient_benchmark.jl` never saved its `revolve_counts` and `predicted_seconds` (set after
+   the last save); fixed.
 
 49. **The 0.5° 90-day frozen adjoint is ~2 % below the central differences; 12 checkpoints run as fast as 24 on
    28 GiB less host memory (12-04).** 1192773: central differences of the 30-day-mean AMOC along 1180253's stress
@@ -805,6 +820,7 @@ Reference numbers (LS6 A100, Nz = 20):
 | `fd_scan` and `step_dot` stages of `test_omip_adjoint.jl` | Central differences along any forcing direction (`fd_controls`, `fd_directions`, per-label `fd_h0`); one compiled step's central difference against its reverse pass at saved states (`gc_every`) |
 | `calibrate.jl`, `calibrate_mpi.slurm`, `sharding_probe.jl`, `adjoint/ifrt/` | Per-rank evaluation, GC and reduction times; MPICH progress thread; `PROJECT=`/`SCRIPT=`; multi-process sharding probe (`distributed` key) under the IFRT environment; `scan` stage (J on κ grids, adjoint at chosen points) |
 | `src/flux_control_smoothing.jl`, `flux_smoothing_passes` key | Flux controls through the smoothing S: gradient stage saves Sᵀ g, `fd_scan` moves along S d |
+| `checkpoint_sweep.jl`, `plot_checkpoint_sweep.jl`, `plot_gradient_benchmark.jl` | Predicted gradient time against the number of checkpoints from a benchmark results file (`revolve_counts`, now in `src/checkpointed_gradient.jl`), its stacked-bar figure, and the benchmark's cost and memory against the window length |
 | `test_omip_adjoint.jl` keys since 11-07 | `checkpoints`, `average_days`, `frozen_mixing`, `eddy_diffusivity`, `advection`, `Nx`/`Ny`, `horizontal_diffusivity`, `biharmonic_tracer_timescale`, `convective_adjustment`, `laplacian_viscosity`, `adjoint_viscosity`/`adjoint_diffusivity`, `start_date`, `repeat_evaluation` |
 
 ## Jobs (LS6 unless noted)
@@ -981,7 +997,8 @@ Reference numbers (LS6 A100, Nz = 20):
 - 0.5° (findings 32–34, 37, 40): Nz = 20 at Δt = 2 h runs 90 days forward, and its 90-day frozen adjoint is
   bounded on one GH200 with `split_stages` (26 GiB per reverse step; 43 GiB at Nz = 40). Next: Nz = 40 gradients
   and its 90-day trace. Half the 0.5° gradient is host checkpoint copies at 13–14 GiB/s (finding 42): keep
-  checkpoints on the device (~17 fit beside a reverse stage) or copy through pinned host buffers.
+  checkpoints on the device (~17 fit beside a reverse stage) or copy through pinned host buffers. Predicted, to
+  check with one benchmark job: 12 checkpoints instead of 24 cost the same time on half the host memory (finding 48).
 - Sea ice (findings 35, 36): S1 (thermodynamics only) verified over 2 steps and bounded over 14 days. Open: the
   concentration shadow's ×30 rise over the window's first five days (which cells, which switch; a longer window);
   secants along the wind gradient for the 14-day window. Then S2, ice advection in free drift; S3,
@@ -1614,6 +1631,12 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 
 ### 2026-12-04
 
+- Survey of the checkpointing and runtime issues, then a re-evaluation against the code: finding 48 (checkpoint-count
+  sweep; what device checkpoints need in Reactant). Benchmark results copied from Vista to `adjoint/results/`.
+- Figures from the results files (`papers/figures/gradient_benchmark.png`,
+  `checkpoint_sweep_halfdegree_nz20_90day.png`) and the performance report updated as
+  `papers/omip_amoc_adjoint_performance_report_20261204.tex` (the 11-30 one kept). Its sharding section still says
+  the two IFRT reproducers are not posted; the Open list says posted 11-26 (not checked).
 - 1e-5 and 1e-4: late window kept at both. 1e-5 removes the backward growth (e shadow 2.4, every shadow decays
   toward step 0), leaving a bounded T/S sensitivity in the Flemish Cap columns from days 12–16; 1e-4 grows a new
   mode of the opposite sign. Reduced on LS6 3642710.
@@ -1625,3 +1648,194 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   28 GiB less host memory (finding 49).
 - 0.5° 90-day lead maps, unsmoothed and with the flux gradients through Sᵀ twice: the 1° patterns and magnitudes
   (finding 50).
+- Configuration comparison of the adjoint's ocean against Simone's `omip_simulation(:halfdegree)`, from reading the
+  code (nothing run): `adjoint/papers/omip_adjoint_forward_configuration_report.tex`, a living report with a
+  revision log. Largest differences: ECCO4 prescribed fluxes against JRA55 bulk fluxes with restoring; GM/Redi 800
+  against 250 at 0.5°; upwind3 on 20 levels at Δt = 2 h, static z, against WENO on 70–100 levels at 30 min, z-star.
+  Open: `close_central_american_isthmus!` uses its 2° box at 0.5° too (mask not checked); which forward
+  configuration (code or `launch.sh` defaults) is the reference.
+- New target (user): 1° on Simone's eORCA1 grid (`:orca`) with 40 levels, ECCO4 prescribed fluxes kept, as close to
+  Simone's ocean as the adjoint allows, staged with a gate per stage (0 grid, 1 Reactant 0.2.311 on the 2° reference,
+  2 forward health, 3 short gradient and memory, 4 WENO step Jacobian, 5 90-day adjoint, 6 z-star, 7 sharding only if
+  one device is not enough). Latest Reactant tag is v0.2.311.
+- Stage 0, local CPU (Kaimon `adjoint` session): `ORCAGrid(ORCAOne())`, 40 levels on the 1300 m exponential scale,
+  halo 8, one basin, minimum depth 0, static z. 360 × 296 × 40 = 4.26 M cells, 2.12 M wet (49.8 %), 65 087 wet
+  columns, F-pivot fold (`FaceFolded`). Top cell 9.1 m, 7 levels above 100 m, 24 above 1000 m, 450–560 m at the
+  bottom. Smallest wet spacing 21.3 km. Barotropic Courant number (Simone's formula, largest at 154.5°W 75.8°S,
+  4940 m): 0.40 at 5400 s / 300 substeps, 0.59 at 5400 / 200, 0.53 at 7200 / 300, 0.40 at 7200 / 400.
+  No zero metric in the interior (the fold has none of `TripolarGrid`'s singular u-points), but every metric is zero,
+  and its inverse Inf, in the seven outermost south halo rows (2632 points each); interior rows 1–2 are all land.
+  Candidate for NaN shadows in reverse mode, as at the tripolar fold; to be checked in stage 3.
+- Stage 1 (user go-ahead): `adjoint/Project.toml` to registered Reactant `=0.2.311`, git pin `2bb32e28` removed.
+  Local dry run (Julia 1.12.7, scratch copy): only Reactant and Reactant_jll (→ 0.0.450) move; Enzyme 0.13.216,
+  Enzyme_jll 0.0.303+1, EnzymeCore 0.8.26, Oceananigans 0.117.2 unchanged. Vista: `Project.toml` and the two
+  `*_r311.json` configs copied uncommitted (old `Project.toml` in `logs/Project.before_reactant_0.2.311.toml`);
+  update job 1193247 (`/scratch/09603/ajseth/omip_adjoint_update/update_reactant.slurm`, keeps
+  `Manifest.toml.reactant-0.2.309` and restores it on failure), then `afterok`: 1193248 (2-step CPU twin, primal,
+  Taylor) and 1193249 (8-step gradient with trace, against 1153870). `sbatch --parsable` on Vista prints a banner
+  first, so job ids cannot be captured from it.
+- User: use other nodes too, whichever starts first. 1193247–9 cancelled before starting. One update script for both
+  clusters in `/work/09603/ajseth/vista/omip_adjoint_update/` (lock directory `adjoint/.reactant_update.lock`, skips
+  if the manifest is already on 0.2.311, refreshes the registry in the depot that holds General). Same chain on
+  Vista `gh-dev,gh` (1193293 update, 1193294 2-step, 1193295 8-step) and LS6 `gpu-a100-dev,gpu-a100,gpu-h100`
+  without c318-002 (3643151, 3643152, 3643153). A local watcher cancels the other cluster's chain when one update
+  job starts, since both write the same result files.
+- Vista started first (1193293 on `gh-dev`, LS6 chain cancelled) and the update FAILED in 34 s: "empty intersection
+  between Reactant@0.2.309 and project compatibility 0.2.311". Cause: the Vista manifest tracks Reactant from git
+  (`repo-rev 2bb32e28`), and `Pkg.update` does not move a git-tracked package to a registered version; the local
+  dry run had passed only because the Mac's manifest held registered 0.2.303. (The node also could not reach
+  pkg.julialang.org; not the cause.) Manifest restored, dependents cancelled. `Pkg.add(Reactant@0.2.311)` moves ~35
+  unrelated packages, so not used. Done instead, locally with Julia 1.12.7 on a copy of Vista's manifest: the two
+  `repo-*` lines removed from the Reactant entry, then `Pkg.update` of the Reactant and Enzyme packages; only
+  Reactant (0.2.311), ReactantCore (0.1.26 → 0.1.28) and Reactant_jll (0.0.445 → 0.0.450) change. Copied to Vista as
+  `adjoint/Manifest.toml` (0.2.309 one kept as `Manifest.toml.reactant-0.2.309`). Tests resubmitted without an
+  update job: Vista 1193591 (2-step), 1193592 (8-step); LS6 3643672, 3643673; the watcher cancels the other pair.
+- Sharding probes on Reactant 0.2.311 (user: a new parallel test set). Upstream since the 11-26 pause: #3844 closed
+  by #3889 and #3890, both in 0.2.311; #3847 closed 12-04 by Enzyme-JAX #4056, merged the same day (whether
+  Reactant_jll 0.0.450 has it is not checked); #2234 open. `adjoint/ifrt/Project.toml` to `=0.2.311` without the git
+  pin; on the cluster `ifrt/Manifest.toml` rebuilt from the 0.2.311 `adjoint/Manifest.toml` (three path entries one
+  level deeper; old one kept as `ifrt/Manifest.toml.reactant-0.2.309`). Three configs
+  `sharding_probe_ecco4_nz20_8step{,_ifrt,_2processes}_r311.json`, copied uncommitted, 8-step 2° gradient on
+  `Partition(2, 1)` against one device: LS6 3643988 `ShardP311` (PJRT, one process, two A100s), LS6 3643989
+  `ShardI311` (IFRT, one process), Vista 1193699 `ShardV311` (IFRT, two nodes). Submitted while the 0.2.311
+  reference checks (1193591, 1193592) were still running.
+- 0.2.311 2-step reference check passed (1193591: primal against the CPU twin 8.1e-13, Taylor 2.2e-4); 8-step
+  (1193592) still running. Advisor report on what the sharding test set is:
+  `adjoint/papers/omip_adjoint_sharding_advisor_report_20261204.tex` (the three probes still pending).
+- **Stage 1 gate passed: Reactant 0.2.311 reproduces 0.2.309 on the 2° reference.** Vista started first again
+  (LS6 pair cancelled). Environment: 0.2.311 instantiates and precompiles from the hand-resolved manifest in ~8 min.
+  1193591 (2-step, `gh-dev`): primal 8.12e-13 from the CPU twin (0.2.309: 8.09e-13), gradient compile 19.2 min
+  (20.5), first call 18.3 s (19.5), repeat 0.63 s (4.3), max|g| 1.560, gᵀd 9.36723085, Taylor verified at 2.193e-4,
+  0 of 11 shadows non-finite. 1193592 (8-step with trace, `gh`): compile 20.6 min (21.6), first call 22.7 s (27.1),
+  J 24.1308164 Sv, max|g| 4.494; exit FAILED only for the known 8-step Taylor MISMATCH (4.255e-3, the same rows as
+  1153870). Field by field against the 0.2.309 result files (compared locally): J 8.7e-14, stress gradients
+  1.1e-12 and 1.5e-12, heat and freshwater flux gradients 4.6e-10 and 4.9e-10 relative (2-step: 4.8e-13, 5.1e-13,
+  1.2e-10, 1.4e-10). `Project.toml` and the manifest change are uncommitted on the Mac and on Vista.
+- Stage 2 (user go-ahead), code, uncommitted: `orca_adjoint_grid` (CPU `ORCAGrid(ORCAOne())`, moved with
+  `on_architecture`, bathymetry copied; no active-cells map, no fold regularization, no Panama box) selected by
+  `mesh = :orca` / config `"mesh": "orca"`; shortwave penetration (`shortwave_penetration`): ECCO4 `oceQsw` as a
+  fourth series, taken out of the surface heat flux and written to `TwoColorRadiation`'s `surface_flux`, absorption
+  from the SeaWiFS chlorophyll averaged over the forcing months and held fixed; salinity restoring
+  (`salinity_piston_velocity`, m/day): flux −vₚ (S* − S) into the S surface flux, S* the WOA monthly surface
+  salinity (TEOS-10) placed at month starts like the ECCO4 series, wet-area mean removed each update. Local checks
+  (Kaimon, CPU): the AMOC section exists on eORCA1 (row 195, 2509 wet v-faces, 30 976 km²); `on_architecture` to
+  `ReactantState` works; the mean removal runs on concrete Reactant arrays. `set!` of the 3-D WOA monthly field
+  refuses a grid deeper than its 1525 m, so only the top level is interpolated, in 2-D. (The two Kaimon session
+  deaths and one hang during these tests were DataDeps prompting on the TTY for the WOA download: the session
+  needs `ENV["DATADEPS_ALWAYS_ACCEPT"] = "true"`, as the scripts set; `interpolate_physical!` was not shown to be at
+  fault.) Vista's cache already holds oceQsw, SeaWiFS and WOA for
+  1993-01..05; the eORCA1 mesh and bathymetry were copied there from the Mac. Four health configs
+  `health_ecco4_orca_nz40_90day_{weno,upwind3}_dt{5400,7200}.json` (300 substeps).
+- Stage 2 local CPU checks (2°, upwind3, 2 steps, Kaimon). First version had the penetrating flux with the wrong
+  sign: `TwoColorRadiation.surface_flux` is positive into the ocean, the boundary fluxes positive upward; the sunniest
+  column lost 2.37 K m where 1.18 K m was moved. Fixed. ECCO4 `oceQsw` ("net Short-Wave radiation") is negative at
+  8 % of points in 1993-01, to −70 W m⁻² (Nordic Seas, polar night): only its positive part penetrates, the rest
+  stays in the surface flux. After the fix: penetrating flux 0–336.6 W m⁻²; in the sunniest column the top cell
+  cools 7.3e-3 K and the cells below warm, column heat change −5.9e-5 K m of 1.18 K m moved; global heat change
+  3.7e-4 of the shortwave input; salt content change from restoring 3.8e-11 relative, flux zero on land, area mean
+  1e-23; J −34.91754 (baseline), −34.91761 (shortwave), −34.91754 (shortwave + restoring) Sv. Largest restoring
+  flux at 2° corresponds to a 14 g/kg mismatch in one coastal cell.
+- Another session has sharding probes on Reactant 0.2.311 queued from the shared Vista checkout (ShardP311 3643988
+  running and ShardI311 3643989 on LS6, ShardV311 1193699 on Vista). My stage 2 sources, copied there before I saw
+  them, were restored with `git checkout` (they were clean) and the stage 2 configs removed. Stage 2 runs from a
+  source-only copy instead: `/work/09603/ajseth/vista/omip_stage2/NumericalEarth.jl` (rsync without .git, results,
+  logs, papers, plots; 5.3 MB), its own logs and results.
+- Stage 2 jobs (2 h limit, ADCIRC; the dev queues refused more than two or one more submissions,
+  QOSMaxSubmitJobPerUserLimit): Vista 1193783 Orca2Twin (2-step compiled step against the CPU model, WENO, 5400 s)
+  and 1193784 OrcaW54 on `gh-dev,gh`; 1193785 OrcaW72, 1193786 OrcaU54, 1193787 OrcaU72 on `gh`; LS6 3644071
+  Orca2Twin racing Vista's (the watcher cancels the later one).
+- The stage 2 copy had no `adjoint/logs` (excluded from the rsync; Slurm needs it before the job starts); created
+  while 1193784 was in its prolog.
+- **1193784 OrcaW54 COMPLETED (Vista `gh-dev`, 19 min): eORCA1 × 40 with WENO, Δt = 5400 s, 300 substeps runs 90
+  days under Reactant 0.2.311**, the first run of the F-pivot fold, the ORCA grid on the device, the shortwave
+  penetration and the restoring in a compiled step. Environment 2.3 min in the new copy; refresh and step compiled
+  in 6.5 min; 1440 steps in 5.1 min (0.21 s per step); GPU memory 73.6–74.9 GiB in `nvidia-smi` (the pool, not
+  the need). J: 6.9 Sv day 5, 47.1 day 10 (spin-up from rest), 21.9 day 20, 18.1–19.4 from day 35 to 80, 17.35 on
+  day 90. Vertical CFL ≤ 0.152 (172°E 72°S), horizontal ≤ 0.247 (130°E 1°S). Surface T noise rms 0.08 → 0.198
+  (day 55) → 0.178; largest 9–10 K at 18–19°E 74–75°N (Barents Sea opening, where there is no ice model) and
+  75°W 37°N. Statically unstable interfaces 57 541 (day 5) → 74 442 (day 90) of ~2.1 M wet cells; CATKE κc at its
+  cap of 3 m² s⁻¹ on the Antarctic shelf (78°S). SST rms from ECCO4's monthly mean 0.26 (day 5) → 0.89–1.02
+  (days 55–90).
+- **1193783 Orca2Twin COMPLETED (Vista `gh-dev`, 51 min; LS6 twin 3644071 cancelled): the compiled step on eORCA1
+  × 40 equals the CPU model, relative difference 4.11e-12 in J after 2 steps** (−23.9634 Sv; WENO, 5400 s, 300
+  substeps, shortwave penetration and restoring on). CPU model built in 130 s, 2 CPU steps 2233.9 s; Reactant
+  model built in 175 s, primal window compiled in 360.8 s, 4.4 s then 0.4 s per evaluation, repeat identical.
+  The pending health runs 1193785–7 were given `gh-dev` as well (`scontrol update Partition=gh-dev,gh`).
+- **1193785 OrcaW72 COMPLETED (17 min): WENO at Δt = 7200 s, 300 substeps, runs 90 days and agrees with 5400 s.**
+  J 17.351 Sv on day 90 (5400 s: 17.352), 19.40 on day 60 (19.42), 19.77 on day 30 (20.20); vertical CFL ≤ 0.21,
+  horizontal ≤ 0.33; surface T noise rms 0.179 and SST rms 0.89 on day 90, as at 5400 s; unstable interfaces
+  74 043. Compile 6.6 min; 1080 steps in 4.0 min (0.22 s per step, so the longer step saves a quarter of the run).
+- 1193787 OrcaU72 and 1193786 OrcaU54 COMPLETED (upwind3, 7200 s and 5400 s, 300 substeps): 90 days finite and
+  the two time steps agree, J 16.024 and 16.021 Sv on day 90 (WENO 17.35), 18.11 and 18.14 on day 60, 19.07 and
+  19.47 on day 30. Vertical CFL ≤ 0.20 / 0.15, horizontal ≤ 0.27 / 0.20. Surface T noise rms peaks at 0.186 /
+  0.185 (WENO 0.200 / 0.198) and is 0.149 on day 90 (WENO 0.179); largest 10.6–11.1 K at 19°E 74°N; SST rms
+  0.76 on day 90 (WENO 0.89); unstable interfaces 75 568 / 75 910. Compile 6.0–6.1 min; 1080 steps in 3.1 min,
+  1440 in 3.7 min (0.17 and 0.15 s per step; WENO 0.22).
+- **Stage 2 gate passed**: all four 90-day runs finite, AMOC 16.0–17.4 Sv on day 90, the compiled step equal to
+  the CPU model to 4.1e-12, Δt = 7200 s with 300 substeps usable with both schemes. Result files copied to the
+  Mac's scratchpad; on Vista in `/work/09603/ajseth/vista/omip_stage2/.../adjoint/results/`.
+- **Stage 3 submitted** (user's go-ahead; first gradient on eORCA1 × 40, Δt = 7200 s, 300 substeps, shortwave
+  penetration and salinity restoring on), from the stage 2 copy on Vista, all `-t 02:00:00`. `memory_probe.jl`
+  now takes `mesh`, `shortwave_penetration`, `salinity_piston_velocity`. Memory probes (3 forward and reverse
+  steps, frozen mixing and buoyancy gradients): 1194312 MemU (upwind3), 1194315 MemW (WENO), 1194317 MemUS and
+  1194318 MemWS (the same with `split_stages`). Gradients: 1194313 G2U and 1194314 G2W (2 steps, upwind3 and
+  WENO, nothing frozen, primal + gradient + shadow census + Taylor), 1194316 G8U (8 steps, upwind3, frozen,
+  3 checkpoints, trace). Expected reverse step from the 0.5° scaling (~11 kB per cell): ~47 GiB for 4.26 M cells.
+- 1194312 MemU COMPLETED (eORCA1 × 40, upwind3, frozen, unsplit): **one reverse step fits one GH200**. Peak
+  44.97 GiB of the 71.34 GiB pool; reverse working set 41.73 GiB above 3.25 GiB of model, shadow and forcing
+  (9.8 kB per cell). Checkpoint 1.53 GiB on the host. Forward step 0.09 s, reverse step 0.35 s; thunks compile
+  25.3 min.
+- 1194313 G2U COMPLETED (eORCA1 × 40, 2 steps, upwind3, nothing frozen): **first gradient on the F-pivot fold
+  mesh, verified**. Taylor check: FD slope 6.017502, adjoint gᵀd 6.017471, relative error 5.3e-6 (remainder
+  rates 3.2, 2.6, 10.8, 2.1, 2.0). Shadow census: 0 of 11 fields hold NaN/Inf, so the zero metrics of the outer
+  south halo rows give no NaN shadows. J −30.2858 Sv after 2 steps (spin-up transient), gradient objective equal
+  to the primal to 1.3e-13, repeat max|Δg| 2.9e-24, max|g| 0.495 Sv per N m⁻². Gradient compile 23.2 min,
+  first evaluation 27.3 s, repeat 3.9 s.
+- 1194314 G2W FAILED (eORCA1 × 40, 2 steps, WENO, nothing frozen, unsplit): **the WENO reverse step does not fit
+  one GH200 in one call**. Primal fine (J −30.2849 Sv, window compile 353 s), gradient compiled in 27.0 min,
+  then `RESOURCE_EXHAUSTED: Out of memory while trying to allocate 116.27GiB` in the reverse step (pool at 0.9).
+  Resubmitted with `split_stages` as `ecco4_orca_nz40_2step_weno_split_checkpointed` (G2WS).
+- 2026-12-05. 1194315 MemW FAILED (eORCA1 × 40, WENO, frozen mixing and buoyancy gradients, unsplit, default
+  pool 71.34 GiB): the reverse step asks for one 84.11 GiB allocation (116.27 GiB unfrozen, 1194314), about twice
+  upwind3's 41.7 GiB working set. WENO forward step peaks at 9.74 GiB (upwind3 6.55). Thunks compile 30.1 min.
+  WENO on one GH200 depends on split stages (1194318 MemWS, 1194458 G2WS pending).
+- 1194316 G8U (eORCA1 × 40, 8 steps, upwind3, frozen mixing and buoyancy gradients, 3 checkpoints, unsplit):
+  **gradient runs on one GH200**; job FAILED only on the Taylor test, which frozen derivatives are not expected
+  to pass (FD slope 12.6342, adjoint 12.6590, relative error 1.96e-3; the 2° reference 8-step has 4.3e-3).
+  J 19.4810 Sv, gradient objective equal to the primal to 2.1e-12, max|g| 1.171 Sv per N m⁻², census 0 of 11
+  fields NaN/Inf, repeat max|Δg| 8.9e-16. Compile 24.6 min, first evaluation 39.2 s, repeat 14.4 s (1.8 s per
+  step with 3 checkpoints).
+- 1194318 MemWS COMPLETED (eORCA1 × 40, WENO, frozen, `split_stages`): **WENO fits one GH200 with split
+  stages**. Peak 34.40 GiB of 71.34 GiB; reverse working set 31.15 GiB (unsplit: one 84.11 GiB allocation).
+  Forward step 0.15 s, reverse step 0.80 s (upwind3 unsplit: 0.09 and 0.35 s).
+- 1194458 G2WS COMPLETED (eORCA1 × 40, 2 steps, WENO, nothing frozen, `split_stages`): **WENO gradient verified
+  on one GH200**. Taylor: FD slope 6.018588, adjoint 6.018762, relative error 2.9e-5 (upwind3 5.3e-6); the
+  remainders stop falling near 3e-7 (rates 2.5, 0.7, 13.5, 1.1, 1.5), so the agreement is limited by noise in
+  the differences, not shown to second order. Census 0 of 11 fields NaN/Inf; objective equal to the primal to
+  1.2e-13; repeat max|Δg| 2.0e-24. Compile 34.2 min (upwind3 unsplit 23.2), first evaluation 47.3 s, repeat 6.8 s
+  (upwind3 3.9 s).
+- 1194317 MemUS COMPLETED (eORCA1 × 40, upwind3, frozen, `split_stages`): peak 17.40 GiB, reverse working set
+  14.15 GiB (unsplit 41.73), reverse step 0.43 s (unsplit 0.35 s), compile 24.7 min.
+- **Stage 3 gate passed**: one GH200 suffices at eORCA1 × 40 for both schemes (WENO needs `split_stages`); exact
+  2-step gradients verified for upwind3 and WENO; no NaN shadows from the south-halo zero metrics; frozen 8-step
+  upwind3 gradient finite and 0.2 % from finite differences. Sharding (stage 7) is not needed at this size.
+  Result files copied to the Mac's scratchpad `stage3/`.
+
+### 2026-12-05
+
+- Sharding probes on Reactant 0.2.311, all three ran; every sharded build still fails, each further along than on
+  0.2.309, and every single-device half reproduces J 24.1308164238 Sv, max|∂J/∂τx| 4.494038.
+  - LS6 3643988 `ShardP311` (PJRT, one process): past #3844 (grid, bathymetry, model all built), fails in
+    `Simulation` with `InexactError: Int64(Inf)` (`whole_steps` in OceananigansReactantExt). Cause in NumericalEarth:
+    `default_stop_time(::ReactantState, clock) = nothing` (`src/EarthSystemModels/EarthSystemModels.jl:78`) does not
+    match `Distributed{ReactantState}`, which falls to the `Inf` default. Not a Reactant gap.
+  - Vista 1193699 `ShardV311` (IFRT, two nodes): past #3847 (the `copyto!`), now fails where the one-process IFRT
+    run does, `TODO(#2234)` in `codegen_unflatten_aliased_args!` at `compute_numerical_heights!`.
+  - LS6 3643989 `ShardI311` (IFRT, one process): `TODO(#2234)`, as on 0.2.309.
+  - IFRT single-device gradient call 79.1 s (A100) and 83.6–85.4 s (GH200) against 7.7 s under PJRT on the A100:
+    the IFRT slowdown is still there. Gradient compile 25 min (A100), 19–20 min (GH200).
+- 0.2.311 8-step reference (1193592) exits FAILED on its Taylor test, with the same numbers as the 0.2.309 run
+  1153870 (FD slope 27.3801633, gᵀd 27.4971756, 4.255e-3, also MISMATCH there): 0.2.311 reproduces 0.2.309.
+- The #2234 reproducer posted 11-26 (two virtual CPU devices, IFRT) still fails on registered Reactant 0.2.311,
+  Reactant_jll 0.0.450, Julia 1.12.7, macOS arm64: same three outcomes (ok, `TODO(#2234)`, ok), error now at
+  `Codegen.jl:1402`. Run in a scratch environment; nothing posted upstream.

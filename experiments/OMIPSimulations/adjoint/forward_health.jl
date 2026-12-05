@@ -8,7 +8,7 @@
 #
 # Config keys: those of test_omip_adjoint.jl that set up the model (forcing, n_months or n_atmosphere_slices,
 # Nx, Ny, Nz, dt, substeps, eddy_diffusivity, horizontal_diffusivity, advection, backend,
-# roll_barotropic_substeps), plus
+# roll_barotropic_substeps, and for ECCO4 forcing mesh, shortwave_penetration, salinity_piston_velocity), plus
 #   architecture   optional "reactant" (default) or "cpu" (the plain CPU model, to check the diagnostics locally)
 #   steps          number of steps
 #   snapshot_days  interval between diagnostics
@@ -71,6 +71,9 @@ end
 setup = forcing == "ecco4" ?
     ecco_adjoint_setup(arch; Nx, Ny, Nz, Δt, substeps, n_months = P["n_months"],
                        κ_skew = κ_eddy, κ_symmetric = κ_eddy, advection, start_date,
+                       mesh = Symbol(get(P, "mesh", "tripolar")),
+                       shortwave_penetration = get(P, "shortwave_penetration", false),
+                       salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
                        horizontal_diffusivity = κ_horizontal, biharmonic_tracer_timescale = λ_tracer,
                        convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian) :
     omip_adjoint_setup(arch; Nx, Ny, Nz, Δt, substeps, n_atmosphere_slices = P["n_atmosphere_slices"],
@@ -78,6 +81,7 @@ setup = forcing == "ecco4" ?
                        biharmonic_tracer_timescale = λ_tracer,
                        convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian)
 model, cpu_grid = setup.model, setup.cpu_grid
+Nx, Ny, _ = size(cpu_grid)   # the mesh's own size when it is not Nx × Ny
 obj = OverturningStrength(cpu_grid)
 if on_reactant
     options = adjoint_compile_options()

@@ -42,6 +42,25 @@ function omip_adjoint_grid(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500)
     return (; grid = ImmersedBoundaryGrid(underlying, GridFittedBottom(bottom)), cpu_grid)
 end
 
+"""
+$(TYPEDSIGNATURES)
+
+The NEMO eORCA1 grid with its own bathymetry, `Nz` exponentially spaced levels and a static vertical coordinate,
+returned as `(; grid, cpu_grid)`: the grid on `arch` and its `CPU()` twin. The mesh is read and assembled on the CPU
+and moved onto `arch`.
+"""
+function orca_adjoint_grid(arch; Nz = 40, depth = 5500)
+    z = ExponentialDiscretization(Nz, -depth, 0; scale = exponential_scale(Nz, depth, nothing))
+    cpu_grid = ORCAGrid(CPU(); dataset = ORCAOne(), Nz, z, halo = (8, 8, 8), major_basins = 1,
+                        active_cells_map = false)
+    arch isa CPU && return (; grid = cpu_grid, cpu_grid)
+
+    underlying = on_architecture(arch, cpu_grid.underlying_grid)
+    bottom = Field{Center, Center, Nothing}(underlying)
+    parent(bottom) .= Array(parent(cpu_grid.immersed_boundary.bottom_height))
+    return (; grid = ImmersedBoundaryGrid(underlying, GridFittedBottom(bottom)), cpu_grid)
+end
+
 # TODO: Oceananigans' `TripolarGrid` sets Δxᶠᶜᵃ, Δyᶠᶜᵃ and Azᶠᶜᵃ to zero at the fold's singular u-points (i = 1 and
 # Nx ÷ 2 + 1, j = Ny), so their inverses are Inf. The cells there are land and the forward model masks the 0/0, but
 # reverse mode multiplies zero adjoints by the masked NaN, which pollutes the shadows beside the fold, the GM/Redi
@@ -76,7 +95,8 @@ stored in fields when `materialize_buoyancy_gradients` (see [`freeze_buoyancy_gr
 diffusivities held in uniform center fields instead of numbers when `eddy_diffusivity_fields` (so that they are
 device arrays with a gradient, see [`eddy_diffusivity_gradient`](@ref)),
 enstrophy-conserving Coriolis, `substeps` split-explicit
-barotropic substeps and SplitRK3 time stepping. The initial state is the WOA annual climatology
+barotropic substeps and SplitRK3 time stepping. `radiative_forcing` is the penetrating shortwave scheme, or `nothing`
+when the whole surface heat flux enters the top cell. The initial state is the WOA annual climatology
 converted to TEOS-10 variables on `cpu_grid` and copied onto `grid`, or ECCO4's monthly mean for
 `initial_date` when one is given.
 """
@@ -84,7 +104,8 @@ function omip_adjoint_ocean(grid, cpu_grid; Δt, substeps = 50, vertical_closure
                             κ_skew = 800, κ_symmetric = 800, biharmonic_timescale = 50days, initial_date = nothing,
                             advection = :weno, horizontal_diffusivity = nothing, biharmonic_tracer_timescale = nothing,
                             convective_adjustment = nothing, laplacian_viscosity = nothing,
-                            materialize_buoyancy_gradients = false, eddy_diffusivity_fields = false)
+                            materialize_buoyancy_gradients = false, eddy_diffusivity_fields = false,
+                            radiative_forcing = nothing)
 
     if eddy_diffusivity_fields && !isnothing(κ_skew)
         κ_skew, κ_symmetric = uniform_center_field(grid, κ_skew), uniform_center_field(grid, κ_symmetric)
@@ -124,7 +145,7 @@ function omip_adjoint_ocean(grid, cpu_grid; Δt, substeps = 50, vertical_closure
                              closure,
                              momentum_advection,
                              tracer_advection = (T = tracer_scheme, S = tracer_scheme),
-                             radiative_forcing = nothing,
+                             radiative_forcing,
                              implicit_bottom_drag = true,
                              materialize_buoyancy_gradients,
                              warn = false)

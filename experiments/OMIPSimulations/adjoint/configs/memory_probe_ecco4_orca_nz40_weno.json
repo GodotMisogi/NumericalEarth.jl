@@ -1,0 +1,19 @@
+{
+  "_comment": "Stage 3 on eORCA1 x 40 (360 x 296 x 40): device memory of one checkpointed forward step and its reverse step (one reverse call), weno, frozen mixing and buoyancy gradients, dt = 7200 s with 300 substeps. Does a reverse step fit one GPU?",
+  "forcing": "ecco4",
+  "n_months": 2,
+  "mesh": "orca",
+  "Nz": 40,
+  "dt": 7200.0,
+  "substeps": 300,
+  "shortwave_penetration": true,
+  "salinity_piston_velocity": 0.16666666666666666,
+  "backend": "gpu",
+  "roll_barotropic_substeps": true,
+  "steps": 3,
+  "advection": "weno",
+  "frozen_mixing": true,
+  "frozen_buoyancy_gradients": true,
+  "split_stages": false,
+  "output": "results/memory_probe_ecco4_orca_nz40_weno.jld2"
+}
