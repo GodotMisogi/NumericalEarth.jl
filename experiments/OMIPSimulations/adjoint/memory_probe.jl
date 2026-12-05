@@ -11,7 +11,8 @@
 #   SCRIPT=adjoint/memory_probe.jl CONFIG=adjoint/configs/<config>.json sbatch -A ADCIRC adjoint/omip_adjoint.slurm
 #
 # Config keys: Nx, Ny, Nz, dt, substeps, n_months, eddy_diffusivity, advection, backend, roll_barotropic_substeps,
-# frozen_mixing, frozen_buoyancy_gradients, split_stages (as in test_omip_adjoint.jl, ECCO4 forcing only), plus
+# frozen_mixing, frozen_buoyancy_gradients, split_stages, mesh, shortwave_penetration, salinity_piston_velocity
+# (as in test_omip_adjoint.jl, ECCO4 forcing only), plus
 #   steps    forward and reverse steps measured (each timed to its outputs' completion; the first of each includes
 #            its first-call cost)
 #   output   the results file (relative to adjoint/)
@@ -31,7 +32,7 @@ ENV["DATADEPS_ALWAYS_ACCEPT"] = "true"
 
 config_path = length(ARGS) >= 1 ? ARGS[1] : error("usage: memory_probe.jl <config.json>")
 P = JSON.parsefile(config_path)
-Nx, Ny, Nz = P["Nx"], P["Ny"], P["Nz"]
+Nx, Ny, Nz = get(P, "Nx", 180), get(P, "Ny", 60), P["Nz"]
 n_steps, Δt, substeps = P["steps"], Float64(P["dt"]), P["substeps"]
 κ_eddy = get(P, "eddy_diffusivity", 800)
 advection = Symbol(get(P, "advection", "weno"))
@@ -81,8 +82,12 @@ freeze_buoyancy_gradients!(frozen_gradients)
 t0 = time()
 setup = ecco_adjoint_setup(ReactantState(); Nx, Ny, Nz, Δt, substeps, n_months = P["n_months"],
                            κ_skew = κ_eddy, κ_symmetric = κ_eddy, advection,
+                           mesh = Symbol(get(P, "mesh", "tripolar")),
+                           shortwave_penetration = get(P, "shortwave_penetration", false),
+                           salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
                            materialize_buoyancy_gradients = frozen_gradients)
 model = setup.model
+Nx, Ny, _ = size(setup.cpu_grid)   # the mesh's own size when it is not Nx × Ny
 obj = OverturningStrength(setup.cpu_grid)
 state = snapshot_state(model)
 stamp(@sprintf("%d × %d × %d model built in %.1f min", Nx, Ny, Nz, (time() - t0) / 60))

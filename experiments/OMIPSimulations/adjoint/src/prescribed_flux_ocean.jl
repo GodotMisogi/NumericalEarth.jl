@@ -15,8 +15,14 @@ northward stress (N m⁻²), `heat_flux` the net heat flux into the ocean (W m�
 net freshwater mass flux into the ocean (kg m⁻² s⁻¹), all at cell centers of the ocean grid.
 `update_state!` writes them into the ocean's surface flux fields at the current time; `time_step!` steps
 the ocean and then updates the fluxes, as the coupled model does.
+
+`shortwave` is `nothing`, or `(; flux, surface_flux)`: the net shortwave flux into the ocean (W m⁻²), which is then
+taken out of `heat_flux` at the surface and handed to the ocean's radiative forcing through its `surface_flux`.
+`salinity_restoring` is `nothing`, or `(; salinity, piston_velocity, weight, mask)`: the surface salinity is restored
+to the series `salinity` with `piston_velocity` (m s⁻¹), and the wet-area mean of the restoring flux, taken with
+`weight` (wet-cell area over the total wet area) over the cells of `mask`, is removed so that it adds no salt.
 """
-struct PrescribedFluxOcean{O, S, Q, W, F, FT}
+struct PrescribedFluxOcean{O, S, Q, W, F, FT, P, R}
     ocean :: O
     stress :: S
     heat_flux :: Q
@@ -24,6 +30,8 @@ struct PrescribedFluxOcean{O, S, Q, W, F, FT}
     surface_fluxes :: F
     reference_density :: FT
     heat_capacity :: FT
+    shortwave :: P
+    salinity_restoring :: R
 end
 
 @inline function intrinsic_stress(i, j, k, grid, τᵉ, τⁿ, itp)
@@ -37,18 +45,45 @@ end
 # freshwater volume flux Jʷ = F / ρ₀, positive into the ocean; the salinity boundary condition turns it into
 # the virtual salt flux. The freshwater arrives at the surface temperature (heat content Tᴺ Jʷ), as in the
 # coupled model.
-@kernel function _prescribe_surface_fluxes!(fluxes, grid, T, τᵉ, τⁿ, Q, F, itp, ρ₀, cₚ)
+@kernel function _prescribe_surface_fluxes!(fluxes, grid, T, S, τᵉ, τⁿ, Q, F, shortwave, restoring, itp, ρ₀, cₚ)
     i, j = @index(Global, NTuple)
     kᴺ = size(grid, 3)
     inactive = inactive_node(i, j, kᴺ, grid, Center(), Center(), Center())
+    Qˢʷ = penetrating_shortwave!(shortwave, i, j, itp, inactive, ρ₀, cₚ)
     @inbounds begin
         Jʷ = F[i, j, 1, itp] / ρ₀
         fluxes.u[i, j, 1] = ifelse(inactive, zero(grid), - ℑxᶠᵃᵃ(i, j, kᴺ, grid, intrinsic_zonal_stress, τᵉ, τⁿ, itp) / ρ₀)
         fluxes.v[i, j, 1] = ifelse(inactive, zero(grid), - ℑyᵃᶠᵃ(i, j, kᴺ, grid, intrinsic_meridional_stress, τᵉ, τⁿ, itp) / ρ₀)
-        fluxes.T[i, j, 1] = ifelse(inactive, zero(grid), - Q[i, j, 1, itp] / (ρ₀ * cₚ))
+        fluxes.T[i, j, 1] = ifelse(inactive, zero(grid), - (Q[i, j, 1, itp] - Qˢʷ) / (ρ₀ * cₚ))
+        fluxes.S[i, j, 1] = ifelse(inactive, zero(grid), restoring_salinity_flux(restoring, i, j, kᴺ, itp, S))
         fluxes.η[i, j, 1] = ifelse(inactive, zero(grid), Jʷ)
         fluxes.freshwater_heat_content[i, j, 1] = ifelse(inactive, zero(grid), T[i, j, kᴺ] * Jʷ)
     end
+end
+
+# The shortwave part of the net heat flux, which the radiative forcing absorbs over depth instead of the top cell.
+# ECCO4's optimized shortwave is negative in places (polar night); that part stays in the surface flux.
+@inline penetrating_shortwave!(::Nothing, i, j, itp, inactive, ρ₀, cₚ) = 0
+
+@inline function penetrating_shortwave!(shortwave, i, j, itp, inactive, ρ₀, cₚ)
+    Qˢʷ = @inbounds max(0, shortwave.flux[i, j, 1, itp])
+    # the radiative forcing's surface flux is positive into the ocean, unlike the boundary fluxes
+    @inbounds shortwave.surface_flux[i, j, 1] = ifelse(inactive, zero(Qˢʷ), Qˢʷ / (ρ₀ * cₚ))
+    return Qˢʷ
+end
+
+# Upward salt flux relaxing the surface salinity toward the series, before its area mean is removed.
+@inline restoring_salinity_flux(::Nothing, i, j, kᴺ, itp, S) = 0
+
+@inline restoring_salinity_flux(restoring, i, j, kᴺ, itp, S) =
+    @inbounds - restoring.piston_velocity * (restoring.salinity[i, j, 1, itp] - S[i, j, kᴺ])
+
+remove_area_mean!(flux, ::Nothing) = nothing
+
+function remove_area_mean!(flux, restoring)
+    J = interior(flux)
+    J .-= sum(restoring.weight .* J) .* restoring.mask
+    return nothing
 end
 
 function TimeSteppers.update_state!(model::PrescribedFluxOcean)
@@ -59,8 +94,11 @@ function TimeSteppers.update_state!(model::PrescribedFluxOcean)
     # `find_time_index` reads `times[n]` at a traced index; under tracing that read is a dynamic slice.
     # TODO: `cpu_interpolating_time_indices` in OceananigansReactantExt should allow it for traced vectors.
     itp = @allowscalar cpu_interpolating_time_indices(arch, τᵉ.times, τᵉ.time_indexing, model.ocean.model.clock.time)
-    launch!(arch, grid, :xy, _prescribe_surface_fluxes!, model.surface_fluxes, grid, model.ocean.model.tracers.T,
-            τᵉ, τⁿ, model.heat_flux, model.freshwater_flux, itp, model.reference_density, model.heat_capacity)
+    tracers = model.ocean.model.tracers
+    launch!(arch, grid, :xy, _prescribe_surface_fluxes!, model.surface_fluxes, grid, tracers.T, tracers.S,
+            τᵉ, τⁿ, model.heat_flux, model.freshwater_flux, model.shortwave, model.salinity_restoring, itp,
+            model.reference_density, model.heat_capacity)
+    remove_area_mean!(model.surface_fluxes.S, model.salinity_restoring)
     return nothing
 end
 
@@ -135,37 +173,116 @@ function ecco_surface_series(grid, cpu_grid, name, dates)
     return series
 end
 
+# The two-color shortwave scheme on `grid` with the blue-green absorption of the SeaWiFS chlorophyll climatology
+# averaged over the months of `dates`, held fixed: a compiled step cannot read the monthly files.
+function window_mean_two_color_radiation(grid, cpu_grid, dates)
+    radiation = TwoColorRadiation(grid; chlorophyll = Field{Center, Center, Nothing}(grid))
+    optics = radiation.chlorophyll_optics
+    clear_water = equivalent_chlorophyll(optics, 1 / 23)   # where SeaWiFS has no data (polar night, ice)
+
+    chlorophyll = Field{Center, Center, Nothing}(cpu_grid)
+    for date in dates
+        monthly = Field{Center, Center, Nothing}(cpu_grid)
+        set!(monthly, Metadatum(:chlorophyll; dataset = SeaWiFSMonthly(), date = DateTime(2000, month(date), 1)))
+        C = parent(monthly)
+        parent(chlorophyll) .+= ifelse.(isfinite.(C), C, clear_water) ./ length(dates)
+    end
+    absorption = Field{Center, Center, Nothing}(cpu_grid)
+    parent(absorption) .= absorption_coefficient.(Ref(optics), parent(chlorophyll))
+
+    parent(radiation.chlorophyll) .= Array(parent(chlorophyll))
+    parent(radiation.second_absorption_coefficient) .= Array(parent(absorption))
+    return radiation
+end
+
+# Surface Absolute Salinity of the WOA monthly climatology for the months of `dates`, as a series on `grid` whose
+# times are seconds from the first date.
+function woa_surface_salinity_series(grid, cpu_grid, dates)
+    times = [Dates.value(Millisecond(date - first(dates))) / 1000 for date in dates]
+    series = FieldTimeSeries{Center, Center, Nothing}(grid, times)
+    Nx, Ny, Nz = size(cpu_grid)
+    for (n, date) in enumerate(dates)
+        # The monthly climatology reaches ~1500 m, less than the grid, so only its top level is interpolated.
+        native = Field(Metadatum(:salinity; dataset = WOAMonthly(), date = DateTime(2018, month(date), 1)), CPU())
+        native_surface = Field{Center, Center, Nothing}(native.grid)
+        interior(native_surface) .= interior(native, :, :, size(native.grid, 3):size(native.grid, 3))
+        fill_halo_regions!(native_surface)
+        salinity = Field{Center, Center, Nothing}(cpu_grid)
+        interpolate!(salinity, native_surface)
+        slice = Field{Center, Center, Nothing}(cpu_grid)
+        for j in 1:Ny, i in 1:Nx
+            inactive_node(i, j, Nz, cpu_grid, Center(), Center(), Center()) && continue
+            λ, φ, z = λnode(i, j, Nz, cpu_grid, Center(), Center(), Center()),
+                      φnode(i, j, Nz, cpu_grid, Center(), Center(), Center()),
+                      znode(i, j, Nz, cpu_grid, Center(), Center(), Center())
+            slice[i, j, 1] = Sᴬ_from_Sᴾ(salinity[i, j, 1], approx_pressure_dbar(z), λ, φ)
+        end
+        parent(series[n]) .= Array(parent(slice))
+    end
+    return series
+end
+
+# Wet-cell area over the total wet area and the wet mask at the surface, (Nx, Ny, 1), on `arch`.
+function wet_area_weights(arch, cpu_grid)
+    Nx, Ny, Nz = size(cpu_grid)
+    mask = [!inactive_node(i, j, Nz, cpu_grid, Center(), Center(), Center()) for i in 1:Nx, j in 1:Ny, _ in 1:1]
+    area = [mask[i, j, 1] * Azᶜᶜᶜ(i, j, Nz, cpu_grid) for i in 1:Nx, j in 1:Ny, _ in 1:1]
+    return on_architecture(arch, area ./ sum(area)), on_architecture(arch, Float64.(mask))
+end
+
 """
 $(TYPEDSIGNATURES)
 
-Build the 2° OMIP ocean on `arch` driven by `n_months` of ECCO4 monthly wind stress, net heat flux and net
+Build the OMIP ocean on `arch` driven by `n_months` of ECCO4 monthly wind stress, net heat flux and net
 freshwater flux from `start_date`, initialized from ECCO4's temperature and salinity for that month, and
 return `(; model, cpu_grid, Δt, times)` as [`omip_adjoint_setup`](@ref) does, with `model` a
-[`PrescribedFluxOcean`](@ref).
+[`PrescribedFluxOcean`](@ref). `mesh` is `:tripolar` (`Nx` × `Ny`, [`omip_adjoint_grid`](@ref)) or `:orca`
+(eORCA1, [`orca_adjoint_grid`](@ref)). With `shortwave_penetration`, ECCO4's net shortwave flux is absorbed over
+depth by a two-color scheme with the window-mean SeaWiFS chlorophyll. With `salinity_piston_velocity` (m day⁻¹), the
+surface salinity is restored to the WOA monthly climatology, with no net salt flux.
 """
 function ecco_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt = 7200.0, substeps = 50,
                             vertical_closure = :catke, κ_skew = 800, κ_symmetric = 800,
                             biharmonic_timescale = 50days, advection = :weno, horizontal_diffusivity = nothing,
                             biharmonic_tracer_timescale = nothing, convective_adjustment = nothing,
                             laplacian_viscosity = nothing, materialize_buoyancy_gradients = false,
-                            eddy_diffusivity_fields = false, start_date = DateTime(1993, 1, 1), n_months = 2)
+                            eddy_diffusivity_fields = false, start_date = DateTime(1993, 1, 1), n_months = 2,
+                            mesh = :tripolar, shortwave_penetration = false, salinity_piston_velocity = nothing)
 
     n_months >= 2 || throw(ArgumentError("time interpolation needs n_months ≥ 2, got $n_months"))
-    grid, cpu_grid = omip_adjoint_grid(arch; Nx, Ny, Nz, depth)
+    grid, cpu_grid = mesh === :orca     ? orca_adjoint_grid(arch; Nz, depth) :
+                     mesh === :tripolar ? omip_adjoint_grid(arch; Nx, Ny, Nz, depth) :
+                     throw(ArgumentError("mesh must be :tripolar or :orca, got $mesh"))
+    dates = [start_date + Month(n) for n in 0:n_months-1]
+
+    radiative_forcing = shortwave_penetration ? window_mean_two_color_radiation(grid, cpu_grid, dates) : nothing
     ocean = omip_adjoint_ocean(grid, cpu_grid; Δt, substeps, vertical_closure, κ_skew, κ_symmetric,
                                biharmonic_timescale, advection, horizontal_diffusivity, biharmonic_tracer_timescale,
                                convective_adjustment, laplacian_viscosity, materialize_buoyancy_gradients,
-                               eddy_diffusivity_fields, initial_date = start_date)
+                               eddy_diffusivity_fields, radiative_forcing, initial_date = start_date)
 
-    dates = [start_date + Month(n) for n in 0:n_months-1]
     stress = (east  = ecco_surface_series(grid, cpu_grid, :zonal_wind_stress, dates),
               north = ecco_surface_series(grid, cpu_grid, :meridional_wind_stress, dates))
     heat_flux = ecco_surface_series(grid, cpu_grid, :net_heat_flux, dates)
     freshwater_flux = ecco_surface_series(grid, cpu_grid, :net_freshwater_flux, dates)
 
+    # ECCO4 names its net shortwave flux into the ocean (oceQsw) `:downwelling_shortwave`.
+    shortwave = shortwave_penetration ?
+        (flux = ecco_surface_series(grid, cpu_grid, :downwelling_shortwave, dates),
+         surface_flux = radiative_forcing.surface_flux) : nothing
+
     FT = eltype(grid)
+    salinity_restoring = if isnothing(salinity_piston_velocity)
+        nothing
+    else
+        weight, mask = wet_area_weights(arch, cpu_grid)
+        (salinity = woa_surface_salinity_series(grid, cpu_grid, dates),
+         piston_velocity = convert(FT, salinity_piston_velocity / days), weight, mask)
+    end
+
     model = PrescribedFluxOcean(ocean, stress, heat_flux, freshwater_flux, net_fluxes(ocean),
-                                convert(FT, reference_density(ocean)), convert(FT, heat_capacity(ocean)))
+                                convert(FT, reference_density(ocean)), convert(FT, heat_capacity(ocean)),
+                                shortwave, salinity_restoring)
     update_state!(model)
 
     return (; model, cpu_grid, Δt, times = heat_flux.times)

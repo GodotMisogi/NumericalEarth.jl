@@ -43,11 +43,14 @@ using Oceananigans.Models.HydrostaticFreeSurfaceModels.SplitExplicitFreeSurfaces
 
 using NumericalEarth: OceanOnlyModel, OceanSeaIceModel, EarthSystemModel, PrescribedAtmosphere, PrescribedRadiation,
                       SurfaceRadiationProperties, regrid_bathymetry
-using NumericalEarth.Oceans: ocean_simulation
+using NumericalEarth.Oceans: ocean_simulation, TwoColorRadiation, absorption_coefficient, equivalent_chlorophyll
+using NumericalEarth.Bathymetry: ORCAGrid
 using NumericalEarth.SeaIces: sea_ice_simulation
 using NumericalEarth.Radiations: SeaIceAlbedo
 using NumericalEarth.DataWrangling: Metadatum
-using NumericalEarth.DataWrangling.WOA: WOAAnnual
+using NumericalEarth.DataWrangling.WOA: WOAAnnual, WOAMonthly
+using NumericalEarth.DataWrangling.ORCA: ORCAOne
+using NumericalEarth.DataWrangling.SeaWiFS: SeaWiFSMonthly
 using NumericalEarth.DataWrangling.ECCO: ECCO4Monthly
 using NumericalEarth.DataWrangling.JRA55: RepeatYearJRA55, JRA55PrescribedAtmosphere, JRA55PrescribedRadiation
 using NumericalEarth.EarthSystemModels: default_sea_ice, reference_density, heat_capacity, ocean_surface_velocities
@@ -70,7 +73,7 @@ using Reactant: Reactant, @compile, @trace, @allowscalar
 using SeawaterPolynomials.TEOS10: Sᴬ_from_Sᴾ, Θ_from_θᴾ
 using Enzyme: autodiff, set_strong_zero, Reverse, ReverseWithPrimal, Active, Duplicated, Const, make_zero, ignore_derivatives
 using Checkpointing: Checkpointing, Revolve, next_action!
-using Dates: Dates, DateTime, Hour, Month, Millisecond
+using Dates: Dates, DateTime, Hour, Month, Millisecond, month
 using Printf: @printf
 using DocStringExtensions: TYPEDSIGNATURES
 
