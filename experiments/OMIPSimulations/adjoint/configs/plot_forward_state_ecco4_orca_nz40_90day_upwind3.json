@@ -1,0 +1,7 @@
+{
+  "_comment": "Ocean state at day 90 of the eORCA1 × 40 forward run (upwind3, Δt = 7200 s).",
+  "results": "results/forward_state_ecco4_orca_nz40_90day_upwind3.jld2",
+  "output": "papers/figures/forward_state_ecco4_orca_nz40_90day_upwind3.png",
+  "day": 90,
+  "title": "eORCA1 × 40 forward run from 1993-01 (ECCO4 fluxes, upwind3, Δt = 2 h)"
+}

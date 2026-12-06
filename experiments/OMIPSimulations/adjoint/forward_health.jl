@@ -20,7 +20,8 @@
 # unstable interfaces and the most negative N² (TEOS-10 densities of both cells at the interface depth); the
 # largest CATKE tracer diffusivity; and, for ECCO4 forcing, the rms SST difference from ECCO4's monthly mean. Each
 # snapshot also stores 2-D maps (column maxima of the CFL numbers, surface noise, surface κ, unstable interfaces per
-# column and the most negative N² per column) for plotting.
+# column and the most negative N² per column) and the ocean's surface fields and overturning (`forward_state`, the
+# objective's `overturning_profile`) for plotting.
 # ==============================================================================
 
 using OMIPAdjoint
@@ -104,6 +105,7 @@ zᶠ = [znode(1, 1, k, cpu_grid, Center(), Center(), Face()) for k in 1:Nz+1]
 λ = [λnode(i, j, Nz, cpu_grid, Center(), Center(), Center()) for i in 1:Nx, j in 1:Ny]
 φ = [φnode(i, j, Nz, cpu_grid, Center(), Center(), Center()) for i in 1:Nx, j in 1:Ny]
 eos = TEOS10EquationOfState()
+rows = row_overturning_geometry(cpu_grid)
 
 # Interior of a (device) field on the host.
 function host_interior(f)
@@ -218,7 +220,8 @@ function snapshot(n)
     return (; day = n * Δt / 86400, J, cfl_w_max = cw, cfl_h_max = ch,
               noise_rms = Dict(k => rms(v) for (k, v) in noise), unstable, N²min, κc_max = κmax, sst_rms,
               cfl_w = Float32.(cfl_w), cfl_h = Float32.(cfl_h), noise_T = Float32.(noise["T"]),
-              noise_u = Float32.(noise["u"]), κc_surface = Float32.(κ[:, :, Nz]), unstable_columns, N²min_columns)
+              noise_u = Float32.(noise["u"]), κc_surface = Float32.(κ[:, :, Nz]), unstable_columns, N²min_columns,
+              fields = forward_state(model, rows), section_streamfunction = overturning_profile(obj, model))
 end
 
 # %%
@@ -240,5 +243,6 @@ stamp(@sprintf("%d steps in %.1f min", n_steps, (time() - t0) / 60))
 
 output_path = joinpath(@__DIR__, P["output"])
 mkpath(dirname(output_path))
-jldsave(output_path; config = P, records, λ, φ, surface_wet = wet[:, :, Nz])
+jldsave(output_path; config = P, records, λ, φ, surface_wet = wet[:, :, Nz],
+        row_latitude = rows.latitude, depth = rows.depth)
 stamp("saved ", output_path)

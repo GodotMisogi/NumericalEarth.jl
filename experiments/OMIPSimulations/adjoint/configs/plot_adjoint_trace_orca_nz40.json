@@ -1,0 +1,9 @@
+{
+  "_comment": "Largest prognostic adjoint in the traced frozen sweeps on eORCA1 × 40 (jobs 1195970, 1195971, 1196266).",
+  "runs": [["results/ecco4_orca_nz40_90day_upwind3_frozen_trace.jld2", "upwind3, 90 days"],
+           ["results/ecco4_orca_nz40_14day_upwind3_frozen_trace.jld2", "upwind3, 14 days"],
+           ["results/ecco4_orca_nz40_14day_weno_frozen_trace.jld2", "WENO, 14 days"]],
+  "ylims": [1e0, 1e10],
+  "legend_position": "rc",
+  "output": "papers/figures/adjoint_trace_ecco4_orca_nz40.png"
+}

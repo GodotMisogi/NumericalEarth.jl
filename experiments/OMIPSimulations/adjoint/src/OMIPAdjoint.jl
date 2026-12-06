@@ -2,6 +2,7 @@ module OMIPAdjoint
 
 export omip_adjoint_setup, ecco_adjoint_setup, PrescribedFluxOcean,
        OverturningStrength, BandOverturningStrength, SeaIceVolume, SeaIceArea, objective_host,
+       overturning_profile, row_overturning_geometry, forward_state,
        initial_state_adjoint, wind_speed_direction,
        roll_barotropic_substeps!, freeze_mixing!, freeze_buoyancy_gradients!, freeze_convective_flux!,
        freeze_small_tke!,
@@ -80,6 +81,7 @@ using DocStringExtensions: TYPEDSIGNATURES
 include("ocean_only_model.jl")
 include("prescribed_flux_ocean.jl")
 include("overturning.jl")
+include("forward_state.jl")
 include("rolled_substeps.jl")
 include("frozen_mixing.jl")
 include("gradient.jl")

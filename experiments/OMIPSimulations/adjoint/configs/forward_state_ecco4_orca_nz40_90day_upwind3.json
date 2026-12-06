@@ -1,0 +1,17 @@
+{
+  "_comment": "Forward run with surface fields and overturning saved every 5 days on Simone's eORCA1 mesh with 40 levels (360 x 296 x 40, static z), ECCO4 fluxes with shortwave penetration and WOA salinity restoring (piston 1/6 m per day), 90 days from 1993-01, upwind3 advection, dt = 7200 s with 300 barotropic substeps (Courant 0.53, LOGBOOK 12-04).",
+  "forcing": "ecco4",
+  "n_months": 5,
+  "mesh": "orca",
+  "Nz": 40,
+  "steps": 1080,
+  "dt": 7200.0,
+  "substeps": 300,
+  "advection": "upwind3",
+  "shortwave_penetration": true,
+  "salinity_piston_velocity": 0.16666666666666666,
+  "backend": "gpu",
+  "roll_barotropic_substeps": true,
+  "snapshot_days": 5,
+  "output": "results/forward_state_ecco4_orca_nz40_90day_upwind3.jld2"
+}

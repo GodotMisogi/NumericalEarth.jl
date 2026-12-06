@@ -311,11 +311,16 @@ end
 if :gradient in stages
     t0 = time()
     checkpoints = get(P, "checkpoints", nothing)
+    # The ocean at the end of the window, for maps of the forward run (checkpointed gradients only).
+    rows = row_overturning_geometry(setup.cpu_grid)
+    results["row_latitude"] = rows.latitude; results["depth"] = rows.depth
+    save_final_state(model) = (results["final_state"] = forward_state(model, rows); nothing)
     evaluate! = checkpoints === nothing ?
         build_gradient(model, state, obj; n_steps, Δt, compile_options = options, while_unroll_threshold, unroll_steps) :
         build_checkpointed_gradient(model, state, obj; n_steps, Δt, checkpoints, average_steps, adjoint_damping,
                                     adjoint_trace, split_stages = get(P, "split_stages", false),
-                                    compile_options = options, while_unroll_threshold)
+                                    compile_options = options, while_unroll_threshold,
+                                    at_window_end = save_final_state)
     compile_seconds = time() - t0
     stamp(@sprintf("COMPILED %d-step gradient in %.1f min", n_steps, compile_seconds / 60))
 

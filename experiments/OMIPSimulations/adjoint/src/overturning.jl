@@ -87,15 +87,18 @@ function OverturningStrength(cpu_grid; latitude = 26.5, longitudes = (280, 346),
                                mode, Float64(latitude), Float64(reference_depth))
 end
 
-# Transport per level → ψ (Sv) at the reference level. The residual mode removes a uniform normal
+# Transport per level → ψ (m³ s⁻¹) at the top of each level. The residual mode removes a uniform normal
 # velocity through the section, so ψ closes at the surface instead of carrying the open section's
 # net through-flow.
-function overturning(obj::OverturningStrength, u, v)
+function streamfunction(obj::OverturningStrength, u, v)
     transport = vec(sum(obj.v_weight .* v .+ obj.u_weight .* u; dims = (1, 2)))   # (Nz,) m³ s⁻¹
     A = obj.section_area
     T = obj.mode === :fixed_residual ? (transport .- (sum(transport) / sum(A)) .* A) : transport
-    return sum(obj.level_selector .* -(obj.cumulative * T)) / 1e6
+    return -(obj.cumulative * T)
 end
+
+# ψ (Sv) at the reference level.
+overturning(obj::OverturningStrength, u, v) = sum(obj.level_selector .* streamfunction(obj, u, v)) / 1e6
 
 section_velocities(obj, model) = map(f -> interior(f, :, obj.rows, :), ocean_model(model).velocities[(:u, :v)])
 
@@ -108,6 +111,14 @@ $(TYPEDSIGNATURES)
 Host-side evaluation of `obj` on `model` (pulls the section to the CPU first).
 """
 objective_host(obj::OverturningStrength, model) = overturning(obj, map(Array, section_velocities(obj, model))...)
+
+"""
+$(TYPEDSIGNATURES)
+
+Host-side overturning streamfunction of `obj` on `model` at the top of each level, in Sverdrups.
+"""
+overturning_profile(obj::OverturningStrength, model) =
+    streamfunction(obj, map(Array, section_velocities(obj, model))...) ./ 1e6
 
 #####
 ##### Overturning averaged over a latitude band
@@ -152,5 +163,8 @@ end
 
 objective_host(obj::BandOverturningStrength, model) =
     sum(map((s, w) -> w * objective_host(s, model), obj.sections, obj.weights))
+
+overturning_profile(obj::BandOverturningStrength, model) =
+    sum(map((s, w) -> w .* overturning_profile(s, model), obj.sections, obj.weights))
 
 ocean_model(model) = model.ocean.model

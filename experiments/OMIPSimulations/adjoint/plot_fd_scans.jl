@@ -9,6 +9,7 @@
 #   scans   results files holding `fd_scan`
 #   labels  one column title per scan
 #   output  the image to write
+#   title   optional figure title
 # ==============================================================================
 
 using CairoMakie
@@ -24,7 +25,7 @@ P = JSON.parsefile(config_path)
 blue, orange, gray = colorant"#2a78d6", colorant"#eb6834", colorant"#8a8986"
 floor_value = 1e-14   # exact zeros on a log axis
 
-fig = Figure(size = (1500, 820), fontsize = 15)
+fig = Figure(size = (500 * max(2, length(P["scans"])), 820), fontsize = 15)
 for (column, (path, label)) in enumerate(zip(P["scans"], P["labels"]))
     scan = jldopen(f -> f["fd_scan"], joinpath(@__DIR__, path))
     h = [r.h for r in scan.rows]
@@ -51,7 +52,7 @@ for (column, (path, label)) in enumerate(zip(P["scans"], P["labels"]))
         axislegend(bottom; position = :lt, framevisible = false)
     end
 end
-Label(fig[0, :], "Finite differences of the AMOC at 26.5°N along the adjoint gradient (2° OMIP, Nz = 20, Δt = 2 h)";
+Label(fig[0, :], get(P, "title", "Finite differences of the AMOC at 26.5°N along the adjoint gradient (2° OMIP, Nz = 20, Δt = 2 h)");
       fontsize = 19, font = :bold)
 
 output_path = joinpath(@__DIR__, P["output"])

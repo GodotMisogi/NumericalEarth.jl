@@ -1893,3 +1893,35 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   equals the gradient run's J to 8.2e-16. The response is nonlinear above h ≈ 0.05 (ΔJ of ±3 Sv at h = 0.4).
 - **Stage 5 gate passed**: on eORCA1 × 40 the 90-day upwind3 frozen adjoint is bounded, runs on one GH200
   (25 min compile, 18 min per evaluation) and is accurate to ~2 % along the stress gradient.
+
+### 2026-12-06
+
+- Stage 5 committed and pushed (`b6f8cef1`). Figures of stages 2, 4 and 5 drawn from the existing scripts (new plot
+  configs `plot_*orca_nz40*`; `plot_fd_scans.jl` takes an optional `title`, `plot_adjoint_trace.jl` an optional
+  `legend_position`). The 90-day lead maps of heat and freshwater flux show grid-scale noise north of 26.5°N; only
+  the stress gradient has a finite-difference check.
+- **Field output for all future runs** (user's request, 12-06): `src/forward_state.jl` (`forward_state`: surface T,
+  S, u, v, free surface, global overturning across grid rows; `row_overturning_geometry`) and `overturning_profile`
+  (ψ(z) across the objective's section; `overturning` now sums `streamfunction` at the reference level, same
+  operation order). `forward_health.jl` stores them in every snapshot; `test_omip_adjoint.jl` stores
+  `final_state` at the end of the window of a checkpointed gradient (`at_window_end` callback of
+  `checkpointed_gradient`). Checked on the 2° CPU model (profile at the reference level equals `objective_host`
+  exactly). New `plot_forward_state.jl`. 1198081 FS90U submitted: the stage 2 upwind3 forward run again with fields.
+
+### 2026-12-06
+
+- #2234, user: mixed sharded and unsharded arrays look like a setup error. Checked on 0.2.311, IFRT, two virtual CPU
+  devices (scratch environment): an array with `Sharding.Replicated` read by two paths passes (1D and 2D); only an
+  array with no sharding fails. The sharded 2°-size tripolar grid, after `regularize_fold_metrics!` and the bottom
+  copy, has no unsharded array among the arguments of `compute_numerical_heights!` (metrics `DimsSharding`, z
+  replicated; every grid array reaches the kernel by three paths: `grid`, `bottom.grid`, `ib.bottom_height.grid`),
+  and the kernel and the whole `ImmersedBoundaryGrid` build pass locally. So the unsharded array exists only in the
+  cluster's GPU run, not yet identified. LS6 3648213 `ShardWalk` (two A100s, IFRT) lists the kernel arguments'
+  shardings there with the real bathymetry, then runs the kernel
+  (`/scratch/09603/ajseth/shard_diag/alias_walk.jl`, one-off, not in the repository).
+- 1198081 FS90U FAILED at the first snapshot: on eORCA1 `v` has 297 rows (folded northern boundary) against the
+  grid's 296; `row_overturning_geometry` now sizes from the v-faces and `forward_state` trims the surface `v` to
+  the tracer rows. 1198216 FS90U COMPLETED (1080 steps in 3.5 min, compile 5.9 min): J matches the stage 2 run
+  (16.024 Sv at day 90). Figure `papers/figures/forward_state_ecco4_orca_nz40_90day_upwind3.png`: at day 90 the
+  26.5°N profile peaks at ~16 Sv near 800–1000 m and closes at the bottom; the global row overturning still has
+  ±50 Sv equatorial cells, so the deep circulation is not adjusted after 90 days from rest.
