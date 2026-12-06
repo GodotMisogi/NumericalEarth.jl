@@ -1,0 +1,231 @@
+% Advisor report: the AMOC adjoint on the eORCA1 mesh with 40 levels, state as of 6 December 2026.
+% Build with `latexmk -pdf omip_eorca1_adjoint_advisor_report_20261206.tex` in this directory.
+% Detail: the 12-04 to 12-06 entries of the repository-root LOGBOOK.md; forward configuration compared with the
+% forward OMIP model in omip_adjoint_forward_configuration_report.tex; previous reports
+% omip_amoc_adjoint_advisor_report_20261130.tex and omip_adjoint_sharding_advisor_report_20261204.tex.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\graphicspath{{figures/}}
+
+\newcommand{\gvec}{\mathbf{g}}
+
+\title{\vspace{-2em}\textbf{The AMOC adjoint on the eORCA1 mesh with 40 levels}\\[2pt]
+       \large Progress report\vspace{-0.4em}}
+\date{6 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The adjoint now runs on the mesh of the forward OMIP model: eORCA1 with 40 levels
+($360\times296\times40$, 4.26 million cells), with ECCO4 fluxes, shortwave penetration and salinity restoring.
+\begin{enumerate}
+  \item \textbf{One GH200 is enough.} A reverse step with third-order upwind advection peaks at \SI{45}{GiB} of the
+        \SI{71}{GiB} pool. Sharding across devices is not needed at this size.
+  \item \textbf{Short gradients are exact.} With nothing frozen, 2-step gradients pass the Taylor check at
+        \num{5.3e-6} (upwind) and \num{2.9e-5} (WENO).
+  \item \textbf{The frozen adjoint is stable with upwind advection and unstable with WENO.} One reverse step
+        multiplies a perturbation by 0.988 with upwind and by 41--62 with WENO. Over 14 days the WENO adjoint
+        reaches \num{1.4e6}.
+  \item \textbf{The 90-day adjoint is bounded and about \SI{2}{\percent} below central differences} along its
+        wind-stress gradient, the same error as at \ang{0.5}. It costs \SI{25}{min} to compile and \SI{18}{min}
+        per gradient.
+  \item \textbf{The heat and freshwater gradients have grid-scale noise} north of \ang{26.5}N and are not yet
+        checked against finite differences.
+  \item \textbf{Next:} check those two gradients, then move toward the forward model one change at a time, starting
+        with the $z^\star$ vertical coordinate.
+\end{enumerate}
+Reactant 0.2.311 (registered) replaces the earlier git pin and reproduces 0.2.309 on the \ang{2} reference.
+
+\section{Forward model}
+
+\textbf{Configuration.} The mesh is the forward OMIP model's eORCA1 with 40 levels on a static $z$ coordinate. The
+ocean starts from ECCO4 in January 1993 and is driven by ECCO4's monthly wind stress, heat flux and freshwater flux.
+Shortwave radiation penetrates below the surface, and surface salinity is restored to the WOA monthly climatology
+with a piston velocity of $1/6$\,m per day. The step is \SI{2}{h} with 300 barotropic substeps. The remaining
+differences from the forward model are listed in Section~\ref{sec:next}.
+
+\textbf{Health over 90 days.} Both advection schemes run 90 days at \SI{1.5}{h} and \SI{2}{h} steps, and the two
+steps agree. The compiled step equals the CPU model to \num{4.1e-12} in the AMOC after two steps.
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Day 90, \SI{2}{h} step & upwind3 & WENO \\
+\midrule
+AMOC at \ang{26.5}N, \SI{1000}{m} & \SI{16.02}{Sv} & \SI{17.35}{Sv} \\
+SST rms difference from ECCO4 & \SI{0.76}{\celsius} & \SI{0.89}{\celsius} \\
+Surface temperature grid-scale noise, rms & \SI{0.15}{K} & \SI{0.18}{K} \\
+Largest vertical / horizontal CFL number & 0.20 / 0.27 & 0.21 / 0.33 \\
+Time per step & \SI{0.17}{s} & \SI{0.22}{s} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{State at day 90} (Figure~\ref{fig:state}). The surface fields have the expected large-scale structure: the
+subtropical gyres, the Antarctic Circumpolar Current front and the equatorial currents. The streamfunction across
+\ang{26.5}N peaks near \SI{16}{Sv} between 800 and \SI{1000}{m} and closes at the bottom, so the \SI{1000}{m}
+reference depth sits at the maximum. The model is not spun up: the AMOC overshoots to \SI{44}{Sv} on day 10 and
+settles at 17--\SI{20}{Sv} from day 35, and the global overturning still has equatorial cells of $\pm\SI{50}{Sv}$
+that reach the bottom. The objective below is the mean over days 60--90 of this adjusting state.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\textwidth]{forward_state_ecco4_orca_nz40_90day_upwind3.png}
+\caption{Forward run on eORCA1 $\times$ 40 with upwind advection, day 90. The global overturning is summed along grid
+rows, which leave the latitude circles north of about \ang{20}N. Dashed lines mark \ang{26.5}N and \SI{1000}{m}.}
+\label{fig:state}
+\end{figure}
+
+Every forward run and every checkpointed gradient now saves these fields, so later runs can be drawn the same way.
+
+\section{Memory and exactness}
+
+\textbf{Memory.} The table gives the peak device memory of one reverse step with frozen mixing. The pool is
+\SI{71}{GiB}.
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Reverse step & upwind3 & WENO \\
+\midrule
+Whole step & \SI{45.0}{GiB} & does not fit (one \SI{84}{GiB} allocation) \\
+Each Runge--Kutta stage on its own & \SI{17.4}{GiB} & \SI{34.4}{GiB} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Exactness.} With nothing frozen, the 2-step checkpointed gradient with respect to the wind stress passes the
+Taylor check with both schemes: the first-order remainder ratio is \num{5.3e-6} with upwind and \num{2.9e-5} with
+WENO (stages split). The remainders flatten near \num{1e-7}, the noise floor of the differences. No adjoint field
+holds a NaN, including the southern rows where the extended mesh has zero metrics. Over 8 steps the frozen upwind
+gradient is \num{2e-3} from first order, the expected size of the freezing error.
+
+\section{Choice of advection scheme}
+
+The forward model uses WENO. The adjoint freezes the vertical mixing and the buoyancy gradients, and with those
+frozen the WENO adjoint is unstable on this mesh.
+\begin{itemize}
+  \item \emph{One step.} Power iteration on the reverse step, at the states of days 45 and 87, gives a growth per
+        step of 0.988 with upwind and of 62 and 41 with WENO. The growing WENO modes are local, at
+        \ang{119.5}E \ang{2.7}N and \ang{51.5}E \ang{12.2}S.
+  \item \emph{14 days} (Figure~\ref{fig:trace}). The upwind adjoint stays near $10^2$ and its largest stress
+        sensitivity is \SI{1.1}{Sv} per \si{N\,m^{-2}}. The WENO adjoint is finite but its largest stress sensitivity
+        is \num{1.4e6}, with bursts at \ang{79.5}W, 23--\ang{26}N.
+\end{itemize}
+The long adjoint therefore uses third-order upwind advection in both the forward and the reverse model. This is a
+difference from the forward OMIP model that stays.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\textwidth]{adjoint_trace_ecco4_orca_nz40.png}
+\caption{Largest prognostic adjoint during the reverse sweep of the frozen adjoint, which runs from right to left.}
+\label{fig:trace}
+\end{figure}
+
+\section{The 90-day adjoint}
+
+\textbf{Setup.} 1080 steps from January 1993, upwind advection, frozen mixing and buoyancy gradients, 24
+checkpoints, whole steps reversed. The objective is the AMOC at \ang{26.5}N and \SI{1000}{m} averaged over the last
+30 days, $J = \SI{17.33}{Sv}$.
+
+\textbf{Boundedness.} Nothing is non-finite. The largest stress sensitivity is \SI{1.01}{Sv} per
+\si{N\,m^{-2}}. Going back through the window, the root sum of squares of the velocity adjoint rises from 73 to 641
+and falls to 93; the temperature adjoint rises from 53 to 966 and ends at 624; the salinity adjoint rises from 249
+to about 4200 and ends at 2770. The largest temperature and salinity adjoints end in the Gulf Stream off Cape
+Hatteras (\ang{71.5}W, 33--\ang{34}N), in the top five levels.
+
+\textbf{Accuracy} (Figure~\ref{fig:fd}). Central differences of the forward model along the stress gradient
+$d = \gvec/|\gvec|$, with $\gvec^{\mathsf T}d = 8.98$:
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Step $h$ & 0.4 & 0.2 & 0.1 & 0.05 & 0.025 & 0.0125 & 0.00625 \\
+\midrule
+Central difference $/\,\gvec^{\mathsf T}d - 1$ & $-0.111$ & $-0.065$ & $-0.025$ & $+0.006$ & $+0.021$ & $+0.019$ &
+$+0.020$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The three smallest steps agree: the true response is \SI{2}{\percent} larger than the frozen adjoint predicts, as
+at \ang{0.5}. Above $h \approx 0.05$ the response is nonlinear; at $h = 0.4$ the AMOC moves by about
+$\pm\SI{3}{Sv}$. The scan's unperturbed AMOC equals the gradient run's to \num{8e-16}. One direction was tested.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{fd_scan_ecco4_orca_nz40_90day_upwind3.png}
+\caption{Finite differences along the stress gradient of the 90-day adjoint. Top: relative difference between the
+finite-difference slope and the adjoint's prediction. Bottom: the one-sided residuals against the signal.}
+\label{fig:fd}
+\end{figure}
+
+\textbf{Cost.} Compilation takes \SI{25}{min} and one gradient \SI{18}{min} (\SI{1.0}{s} per step of the window).
+The forward window alone takes \SI{3.1}{min}, so a gradient costs about six forward windows. The 14 perturbed
+forward runs of the scan took \SI{23}{min}.
+
+\textbf{Sensitivity maps} (Figure~\ref{fig:maps}).
+\begin{itemize}
+  \item \emph{Wind stress.} The maps are smooth. The zonal stress has a band along \ang{26.5}N (the local Ekman
+        response), signals along both boundaries, and an equatorial pathway that strengthens with lead.
+  \item \emph{Heat and freshwater flux.} The large-scale pattern follows the stress maps, but north of
+        \ang{26.5}N (subpolar gyre, Labrador Sea) there is cell-to-cell noise, and thin zonal stripes lie along the
+        section. These two gradients have no finite-difference check yet, so they should not be interpreted
+        there.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen.png}
+\caption{Sensitivity of the 30-day-mean AMOC to surface fluxes held over the 90-day window, per unit area. Colors
+are logarithmic over three decades; smaller values are white.}
+\label{fig:maps}
+\end{figure}
+
+\section{Next steps}
+\label{sec:next}
+
+\begin{enumerate}
+  \item \textbf{Check the heat and freshwater gradients} with central differences along each, about one hour on a
+        development node. If the noise is in the true derivative, flux smoothing as at \ang{1} applies; if not, it
+        is an adjoint error to find.
+  \item \textbf{Move toward the forward model, one change at a time}, each with a 2-step Taylor check and a 90-day
+        forward run:
+        \begin{itemize}
+          \item the $z^\star$ vertical coordinate, the largest structural difference and the one most likely to
+                fail under Reactant;
+          \item salinity restoring targets at mid-month instead of month starts;
+          \item whether ECCO4's negative shortwave values should penetrate or stay clipped, which is a choice
+                rather than a test.
+        \end{itemize}
+  \item \textbf{Spin-up.} The window starts from rest in the velocities, so the gradients are of a circulation that
+        is still adjusting. A forward spin-up before the window, or a restart from the forward model, would give
+        gradients of an adjusted circulation.
+\end{enumerate}
+
+\textbf{Open.}
+\begin{itemize}
+  \item The overturning panel is global along grid rows; an Atlantic mask would give the basin streamfunction.
+  \item The checkpointed gradient's new field output has run only in the forward driver on the GPU so far.
+  \item The \SI{2}{\percent} freezing error is measured in one direction.
+\end{itemize}
+
+\end{document}

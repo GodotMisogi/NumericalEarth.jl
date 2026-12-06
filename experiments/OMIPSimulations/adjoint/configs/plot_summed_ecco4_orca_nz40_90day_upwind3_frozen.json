@@ -1,0 +1,6 @@
+{
+  "_comment": "Window-summed sensitivity maps of the eORCA1 × 40 90-day ECCO4 window, linear third-order upwind advection, frozen mixing and buoyancy gradients in the adjoint, 24 checkpoints (job 1196266).",
+  "results": "results/ecco4_orca_nz40_90day_upwind3_frozen_trace.jld2",
+  "sum_slices": true,
+  "output": "papers/figures/summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen.png"
+}

@@ -1925,3 +1925,11 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   (16.024 Sv at day 90). Figure `papers/figures/forward_state_ecco4_orca_nz40_90day_upwind3.png`: at day 90 the
   26.5°N profile peaks at ~16 Sv near 800–1000 m and closes at the bottom; the global row overturning still has
   ±50 Sv equatorial cells, so the deep circulation is not adjusted after 90 days from rest.
+- Field output committed and pushed (`ac7dec07`, user's go-ahead). Maps redrawn on projections from cell meshes
+  (`plots/cell_mesh.jl`, moved out of `plot_lead_sensitivity.jl`): `plot_forward_state.jl` is now four Robinson
+  maps (SST, SSS, free surface, speed) over the overturning panels; `forward_health.jl` saves `geometry` (cell
+  corners) for them. The local copy of 1198216's file got `geometry` appended from the 90-day trace file (same
+  grid, land masks equal). `plot_lead_sensitivity.jl` takes `sum_slices` (one row, gradients summed over the
+  slices).
+- Advisor report `adjoint/papers/omip_eorca1_adjoint_advisor_report_20261206.tex` (5 pages): stages 1–5 on eORCA1
+  × 40, forward state, scheme choice, 90-day adjoint and its finite-difference scan, next steps.
