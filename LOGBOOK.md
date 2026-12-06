@@ -1875,3 +1875,21 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - **Stage 4 gate: upwind3 for the long adjoint.** Frozen WENO is locally unstable on eORCA1 × 40 (one-step
   growth 41–62; 14-day shadows ×1e6), frozen upwind3 is not (one-step 0.988; 14-day shadows bounded). The split
   path of `step_adjoint_growth` ran; its stage 4 code is uncommitted (Mac and shared Vista checkout).
+- Stage 4 committed and pushed (user's yes): `95f12a53` (split stages in the step Jacobian, four configs, logs);
+  only the split-stage hunks of `checkpointed_gradient.jl` were staged, another session's `revolve_counts` stays
+  uncommitted. Shared Vista checkout fast-forwarded to it.
+- **Stage 5 submitted** (user's go-ahead): 1196266 A90U, the 90-day adjoint on eORCA1 × 40 (1080 steps from
+  1993-01, upwind3, frozen, 24 checkpoints, 30-day mean AMOC, trace every 12 steps, unsplit), and 1196267 FD90U
+  (`afterok`), central differences along its stress gradient (h0 0.4, 7 halvings).
+- 1196266 A90U COMPLETED (50 min; eORCA1 × 40, 90 days from 1993-01, upwind3, frozen, 24 checkpoints, unsplit,
+  one GH200): **the 90-day adjoint is bounded**. J 17.3319 Sv (last 30 days' mean), max|g| 1.011 Sv per N m⁻²,
+  census clean, no non-finite trace entry. Shadow root sum of squares going back (step 1079 → 0): u 73 → peak
+  641 → 93; T 53 → peak 966 → 624; S 249 → ~4200 near step 756 → 2770. Largest T and S shadows end at
+  71.5°W 33–34°N (Gulf Stream off Cape Hatteras), levels 1–5. Compile 25.2 min; one evaluation 1086.5 s (1.0 s
+  per step).
+- 1196267 FD90U COMPLETED (55 min; 14 perturbed 90-day runs in 1400 s): **the 90-day frozen adjoint is ~2 %
+  below central differences** along its own stress gradient (gᵀd 8.98294; central difference over gᵀd − 1:
+  −0.111, −0.065, −0.025, +0.006, +0.021, +0.019, +0.020 for h = 0.4 … 0.00625), as at 0.5° (finding 40s). f0
+  equals the gradient run's J to 8.2e-16. The response is nonlinear above h ≈ 0.05 (ΔJ of ±3 Sv at h = 0.4).
+- **Stage 5 gate passed**: on eORCA1 × 40 the 90-day upwind3 frozen adjoint is bounded, runs on one GH200
+  (25 min compile, 18 min per evaluation) and is accurate to ~2 % along the stress gradient.
