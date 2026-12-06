@@ -1,0 +1,7 @@
+{
+  "_comment": "Finite-difference scan along the stress gradient of the eORCA1 × 40 90-day frozen upwind3 adjoint (job 1196267).",
+  "scans": ["results/ecco4_orca_nz40_90day_upwind3_fd.jld2"],
+  "labels": ["1080 steps (90 days)"],
+  "title": "Finite differences of the AMOC at 26.5°N along the adjoint stress gradient (eORCA1 × 40, Δt = 2 h)",
+  "output": "papers/figures/fd_scan_ecco4_orca_nz40_90day_upwind3.png"
+}

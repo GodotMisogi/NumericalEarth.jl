@@ -7,7 +7,8 @@
 #
 #   julia --project=adjoint/plots adjoint/plot_adjoint_trace.jl adjoint/configs/plot_adjoint_trace.json
 #
-# Config keys (paths relative to adjoint/): runs ([[results file, label], ...]), output; optional ylims.
+# Config keys (paths relative to adjoint/): runs ([[results file, label], ...]), output; optional ylims,
+# legend_position ("lt", "rb", ...).
 # ==============================================================================
 
 using CairoMakie
@@ -44,7 +45,7 @@ for (n, (path, label)) in enumerate(P["runs"])
     lines!(ax, days, peaks; color = colors[n], label, linewidth = 2)
 end
 ylims!(ax, get(P, "ylims", [1e0, 1e40])...)
-axislegend(ax; position = :lt, framevisible = false)
+axislegend(ax; position = Symbol(get(P, "legend_position", "lt")), framevisible = false)
 
 output_path = joinpath(@__DIR__, P["output"])
 mkpath(dirname(output_path))

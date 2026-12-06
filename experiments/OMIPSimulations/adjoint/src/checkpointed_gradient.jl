@@ -133,7 +133,7 @@ end
 # adjoint of that input, seeded with a unit weight for each of the last `average_steps` states. Returns the sum of
 # the objective over those states.
 function revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkpoints, slots, average_steps, trace,
-                        need)
+                        need, at_window_end)
     S = length(thunks.stages)
     n_pieces = S * n_steps
     schedule = Revolve{Nothing}(n_pieces, min(checkpoints, n_pieces))
@@ -157,6 +157,7 @@ function revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkp
             # The model holds the last piece's input: step to the end, seed the adjoint with the objective's.
             input = memory_snapshot(model, arrays)
             thunks.stages[S](model, Δt)
+            at_window_end(model)
             J = host_number(thunks.reverse_objective(model, dmodel, obj)[2])
             restore_memory!(model, arrays, input)
             J += reverse_piece!(model, dmodel, thunks, obj, Δt, p, S, first_averaged, need, trace, n_steps)
@@ -188,7 +189,8 @@ logarithmically with it. With `adjoint_damping`, an [`AdjointDamping`](@ref), th
 step's reverse pass, so the result approximates the gradient; the forward trajectory is unchanged. With
 `adjoint_trace`, an [`AdjointTrace`](@ref), each evaluation records per-field summaries of the adjoint during
 the reverse sweep. With `split_stages`, each Runge-Kutta stage of a step is compiled and reversed on its own, which
-needs about a stage's device memory instead of a step's.
+needs about a stage's device memory instead of a step's. `at_window_end(model)` is called in each evaluation
+when the forward sweep reaches the window's last state.
 """
 function build_checkpointed_gradient(model, state, obj; Δt, adjoint_damping = nothing, split_stages = false,
                                      compile_options = adjoint_compile_options(), while_unroll_threshold = 0,
@@ -250,7 +252,7 @@ $(TYPEDSIGNATURES)
 ([`compile_checkpointed_thunks`](@ref)).
 """
 function checkpointed_gradient(thunks, model, state, obj; n_steps, Δt, checkpoints, average_steps = 1,
-                               adjoint_trace = nothing)
+                               adjoint_trace = nothing, at_window_end = Returns(nothing))
     n_steps >= 1 || throw(ArgumentError("n_steps must be at least 1, got $n_steps"))
     checkpoints >= 1 || throw(ArgumentError("checkpoints must be at least 1, got $checkpoints"))
     1 <= average_steps <= n_steps ||
@@ -266,7 +268,7 @@ function checkpointed_gradient(thunks, model, state, obj; n_steps, Δt, checkpoi
         adjoint_trace === nothing || empty!(adjoint_trace.records)
         thunks.refresh(model)
         J = revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkpoints, slots, average_steps,
-                           adjoint_trace, need)
+                           adjoint_trace, need, at_window_end)
         restore_memory!(model, arrays, start)
         thunks.reverse_refresh(model, dmodel)
         gradient = map(g -> g ./ average_steps, (; forcing_gradient(dmodel)..., eddy_diffusivity_gradient(dmodel)...))

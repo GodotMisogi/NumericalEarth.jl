@@ -1,0 +1,1 @@
+{"_comment": "Forward health of the eORCA1 × 40 90-day ECCO4 window, weno, Δt = 7200 s (stage 2).", "results": "results/health_ecco4_orca_nz40_90day_weno_dt7200.jld2", "output": "papers/figures/forward_health_ecco4_orca_nz40_90day_weno.png", "days": [30, 90]}
