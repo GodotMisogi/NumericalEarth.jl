@@ -1839,3 +1839,39 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
 - The #2234 reproducer posted 11-26 (two virtual CPU devices, IFRT) still fails on registered Reactant 0.2.311,
   Reactant_jll 0.0.450, Julia 1.12.7, macOS arm64: same three outcomes (ok, `TODO(#2234)`, ok), error now at
   `Codegen.jl:1402`. Run in a scratch environment; nothing posted upstream.
+- Stages 1–3 committed and pushed (user's yes): `4e47cdd7` (Reactant 0.2.311), `55ba80d5` (eORCA1 × 40, configs,
+  forward-configuration report, logs). The shared Vista checkout fast-forwarded to `55ba80d5`; stage 2–3 results
+  and logs copied into it from `/work/09603/ajseth/vista/omip_stage2/` (the copy is left in place, unused).
+  Other sessions' uncommitted work (`gradient_benchmark.jl`, `revolve_counts`, `ifrt/Project.toml`, sharding and
+  checkpoint-sweep files) was not committed.
+- **Stage 4 submitted** (user's yes; WENO or upwind3 for the long adjoint on eORCA1 × 40, frozen mixing and
+  buoyancy gradients, Δt = 7200 s, 300 substeps). `step_adjoint_growth` takes `split_stages` (stage compile
+  shared with the checkpointed gradient as `compile_step_pieces`), since the unsplit WENO reverse step does not
+  fit. Step Jacobian at days 45 and 87 (60 power iterations): 1195968 JacU (upwind3), 1195969 JacW (WENO,
+  split). 14-day adjoint with trace, 7-day average: 1195970 T14U, 1195971 T14W (split). From the shared
+  checkout, code uncommitted there until the jobs pass.
+- 1195968 JacU COMPLETED (eORCA1 × 40, upwind3, frozen, step Jacobian): **growth per step 0.9876 at day 45 and
+  0.9877 at day 87** after 60 power iterations (converged to four digits), so one upwind3 step's adjoint is
+  contracting. First run of the refactored step thunks (unsplit path). Stage 37 min including compile.
+- 1195969 JacW COMPLETED (eORCA1 × 40, WENO, frozen, step Jacobian with `split_stages`; first run of the split
+  path): **growth per step 62.34 at day 45 and 40.98 at day 87**, converged after ~20 iterations (2° frozen WENO
+  had 16.2 and 3.99, 1155076). The mode is local: at day 45 the shadow v exceeds 1 % of its maximum in 39 cells
+  around (49, 180, k = 32), 119.5°E 2.7°N (Indonesian seas); at day 87 in 177 cells, largest at (47, 160, k = 38)
+  and (339, 125, k = 28; 51.5°E 12.2°S). Most of the norm sits in the tendency shadows Gⁿ.u, Gⁿ.v (Δt times the
+  velocity shadows), as for upwind3. Not yet confirmed by a path independent of the new split step-Jacobian
+  code; the 14-day WENO trace (1195971, checkpointed path) will show it. Stage 48 min including compile.
+- 1195970 T14U COMPLETED (eORCA1 × 40, 14 days from 1993-01, upwind3, frozen, 14 checkpoints, unsplit):
+  **adjoint bounded**. J 21.3788 Sv (last 7 days' mean), max|g| 1.115 Sv per N m⁻², census clean, no non-finite
+  trace entry. Shadow root sum of squares over the backward sweep (steps 167 → 0): u 73 → 637 at step 120 (end of
+  the 7-day seeding) → 225; T 53 → 542 → 357; S 249 → 2470 → 1570. Compile 25.4 min; one evaluation 186 s
+  (1.1 s per step).
+- 1195971 T14W COMPLETED (eORCA1 × 40, 14 days from 1993-01, WENO, frozen, 14 checkpoints, `split_stages`):
+  **adjoint grows by six to seven orders of magnitude**, confirming the WENO step Jacobian through the
+  checkpointed path. Finite (census clean), J 22.0697 Sv, but max|g| 1.41e6 Sv per N m⁻² (upwind3 1.115). The
+  trace equals upwind3's for the first 24 reverse steps (u rss 73 → 489 at step 144), then jumps in bursts:
+  2.1e4 at step 132, 4.9e7 at 108, 1.35e9 at 24, 4.7e8 at 0; T rss 8.7e7 at step 0 (upwind3 357). The maximum
+  sits at (207–209, 191–196, k = 23–32), 79.5°W 23–26°N (Florida Straits / Bahamas), every record from step 132
+  on. Compile 30.1 min; one evaluation 405 s (upwind3 186 s).
+- **Stage 4 gate: upwind3 for the long adjoint.** Frozen WENO is locally unstable on eORCA1 × 40 (one-step
+  growth 41–62; 14-day shadows ×1e6), frozen upwind3 is not (one-step 0.988; 14-day shadows bounded). The split
+  path of `step_adjoint_growth` ran; its stage 4 code is uncommitted (Mac and shared Vista checkout).

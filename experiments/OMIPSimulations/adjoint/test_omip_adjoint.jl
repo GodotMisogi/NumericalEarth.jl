@@ -23,7 +23,7 @@
 #             wind-speed perturbations (`wind_speed_direction`): `boxes` as for `objective_boxes`, `days` the window
 #             days [d₁, d₂), `speed` (m s⁻¹) the change at the largest step h0
 #   step_jacobian  leading growth of one step's adjoint at the states `jacobian_steps` (step indices) by
-#             `jacobian_iterations` of power iteration (`step_adjoint_growth`)
+#             `jacobian_iterations` of power iteration (`step_adjoint_growth`; honors `split_stages`)
 #   step_dot  one-step dot-product test of the reverse pass at the states `dot_steps` (`step_dot_products`), with
 #             input perturbation amplitudes `dot_scales` ({field: amplitude}) and step factors `dot_epsilons`;
 #             optional `dot_gc_every` (default 20) steps between host garbage collections
@@ -388,7 +388,8 @@ end
 if :step_jacobian in stages
     t0 = time()
     jacobian = step_adjoint_growth(model, state; steps = P["jacobian_steps"], iterations = P["jacobian_iterations"], Δt,
-                                   compile_options = options, while_unroll_threshold)
+                                   compile_options = options, while_unroll_threshold,
+                                   split_stages = get(P, "split_stages", false))
     for r in jacobian
         n = length(r.growth)
         stamp(@sprintf("step %d: growth per step %.4g after %d iterations (previous %.4g)", r.step, r.growth[n], n,

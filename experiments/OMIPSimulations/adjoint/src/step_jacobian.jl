@@ -44,14 +44,29 @@ function power_iteration!(apply!, dmodel, arrays, iterations)
     return growth, records
 end
 
-# The diagnostic refresh, one time step and its reverse pass, compiled.
-function compile_step_thunks(model; Δt, compile_options, while_unroll_threshold)
+# The diagnostic refresh, one time step, and the pieces the step is reversed in with their reverse passes, compiled.
+function compile_step_thunks(model; Δt, compile_options, while_unroll_threshold, split_stages = false)
     return with_while_unroll_threshold(while_unroll_threshold) do
         dmodel = make_zero(model)
-        (refresh = @compile(compile_options = compile_options, refresh_diagnostics!(model)),
-         step = @compile(compile_options = compile_options, time_step!(model, Δt)),
-         reverse_step = @compile(compile_options = compile_options, reverse_step!(model, dmodel, Δt)))
+        step = @compile(compile_options = compile_options, time_step!(model, Δt))
+        stages, reverse_stages = compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
+        (; refresh = @compile(compile_options = compile_options, refresh_diagnostics!(model)), step, stages, reverse_stages)
     end
+end
+
+# The reverse pass of one step from the state `x`, piece by piece; each piece is reversed from its own input.
+function reverse_step_pieces!(thunks, model, dmodel, arrays, x, Δt)
+    inputs = [x]
+    restore_memory!(model, arrays, x)
+    for stage! in thunks.stages[1:end-1]
+        stage!(model, Δt)
+        push!(inputs, memory_snapshot(model, arrays))
+    end
+    for (input, reverse!) in Iterators.reverse(zip(inputs, thunks.reverse_stages))
+        restore_memory!(model, arrays, input)
+        reverse!(model, dmodel, Δt)
+    end
+    return nothing
 end
 
 """
@@ -62,14 +77,15 @@ Leading growth of one time step's adjoint at fixed states of the window that sta
 seeded with deterministic noise in the interior velocities and tracers, goes through `iterations` of
 [`power_iteration!`](@ref) with the reverse pass of the step from xₛ. The growth factors tend to the modulus
 of the step Jacobian's leading eigenvalue, which the tangent-linear step shares, and the shadow to that
-eigenvalue's adjoint mode when it is real. Returns one named tuple per step: the step, the growth factors,
+eigenvalue's adjoint mode when it is real. With `split_stages`, each Runge-Kutta stage of the step is reversed on
+its own, which needs less device memory. Returns one named tuple per step: the step, the growth factors,
 the per-field summaries and the final shadow velocities and tracers (arrays with halos).
 """
 function step_adjoint_growth(model, state; steps, iterations, Δt, compile_options = adjoint_compile_options(),
-                             while_unroll_threshold = 0)
+                             while_unroll_threshold = 0, split_stages = false)
     (!isempty(steps) && issorted(steps) && first(steps) >= 0) ||
         throw(ArgumentError("steps must be nonnegative and ascending, got $steps"))
-    thunks = compile_step_thunks(model; Δt, compile_options, while_unroll_threshold)
+    thunks = compile_step_thunks(model; Δt, compile_options, while_unroll_threshold, split_stages)
     arrays = device_arrays(model)
     restore_state!(model, state)
     thunks.refresh(model)
@@ -86,8 +102,7 @@ function step_adjoint_growth(model, state; steps, iterations, Δt, compile_optio
         om = ocean_model(dmodel)
         foreach(seed_interior_noise!, (om.velocities.u, om.velocities.v, om.tracers.T, om.tracers.S))
         growth, records = power_iteration!(dmodel, device_arrays(dmodel), iterations) do dm
-            restore_memory!(model, arrays, xₛ)
-            thunks.reverse_step(model, dm, Δt)
+            reverse_step_pieces!(thunks, model, dm, arrays, xₛ, Δt)
         end
         restore_memory!(model, arrays, xₛ)   # the reverse pass leaves the model past xₛ
         om = ocean_model(dmodel)
@@ -150,7 +165,7 @@ function step_dot_products(model, state; steps, Δt, scales, names = (:u, :v, :T
         xₛ = memory_snapshot(model, arrays)
         dmodel = make_zero(model)
         foreach(name -> add_interior!(ocean_field(dmodel, name), λ[name]), names)
-        thunks.reverse_step(model, dmodel, Δt)
+        only(thunks.reverse_stages)(model, dmodel, Δt)
         restore_memory!(model, arrays, xₛ)
         push!(snapshots, (; step = s, state = Dict(name => interior_host(ocean_field(model, name)) for name in names),
                             adjoint = Dict(name => interior_host(ocean_field(dmodel, name)) for name in names)))
