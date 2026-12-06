@@ -9,6 +9,8 @@
 # Config keys (paths relative to adjoint/):
 #   results  the results file
 #   output   the image to write
+#   sum_slices  optional (default false): one row, the gradients summed over the slices (the response to a flux
+#            perturbation held over the window)
 #   slices   optional forcing-slice indices to draw, one row each (default: every slice at least 15 days
 #            before the end of the window); the row label is the slice's lead before the window's end
 # A results file with `flux_smoothing_passes` > 0 holds smoothed flux-control gradients Sᵀ g; the title says so.
@@ -37,7 +39,8 @@ const levels_per_decade = 3
 R = jldopen(f -> Dict(k => f[k] for k in keys(f)), joinpath(@__DIR__, P["results"]))
 geometry = R["geometry"]
 lead_days = (R["window_seconds"] .- R["slice_times"]) ./ 86400
-slices = haskey(P, "slices") ? Int.(P["slices"]) : sort(findall(>=(15), lead_days); by = n -> lead_days[n])
+summed = get(P, "sum_slices", false)
+slices = summed ? [1] : haskey(P, "slices") ? Int.(P["slices"]) : sort(findall(>=(15), lead_days); by = n -> lead_days[n])
 
 # (results key, sign to Pillar's convention, column title, units of the per-area sensitivity)
 columns = [("gradient_u",                1.0, "Zonal wind stress",               "Sv N⁻¹"),
@@ -45,34 +48,7 @@ columns = [("gradient_u",                1.0, "Zonal wind stress",              
            ("gradient_heat_flux",       -1.0, "Heat flux (upward +)",            "Sv W⁻¹"),
            ("gradient_freshwater_flux", -1.0, "Freshwater flux (evaporation +)", "Sv (kg s⁻¹)⁻¹")]
 
-# %%
-##### Cells as triangles: two per quadrilateral of corners, longitudes unwrapped about the first corner and
-##### split across the ±180° seam.
-
-function cell_mesh(λc, φc, d)
-    points = Point2f[]
-    triangles = NTuple{3, Int}[]
-    cell_index = Int[]
-    linear = LinearIndices(d)
-    for j in axes(d, 2), i in axes(d, 1)
-        isfinite(d[i, j]) || continue
-        λq = (λc[i, j], λc[i+1, j], λc[i+1, j+1], λc[i, j+1])
-        φq = (φc[i, j], φc[i+1, j], φc[i+1, j+1], φc[i, j+1])
-        λ₀ = mod(λq[1] + 180, 360) - 180
-        λu = map(λ -> λ₀ + mod(λ - λq[1] + 180, 360) - 180, λq)
-        shifts = [0.0]
-        maximum(λu) > 180 && push!(shifts, -360.0)
-        minimum(λu) < -180 && push!(shifts, 360.0)
-        for shift in shifts
-            n = length(points)
-            append!(points, Point2f.(clamp.(λu .+ shift, -180, 180), φq))
-            push!(triangles, (n + 1, n + 2, n + 3), (n + 1, n + 3, n + 4))
-            append!(cell_index, fill(linear[i, j], 4))
-        end
-    end
-    faces = isempty(triangles) ? zeros(Int, 0, 3) : permutedims(reduce(hcat, collect.(triangles)))
-    return points, faces, cell_index
-end
+include(joinpath(@__DIR__, "plots", "cell_mesh.jl"))
 
 center(λc, φc) = (λ = [(λc[i, j] + λc[i+1, j] + λc[i+1, j+1] + λc[i, j+1]) / 4 for i in 1:size(λc, 1)-1, j in 1:size(λc, 2)-1],
                   φ = [(φc[i, j] + φc[i+1, j] + φc[i+1, j+1] + φc[i, j+1]) / 4 for i in 1:size(φc, 1)-1, j in 1:size(φc, 2)-1])
@@ -105,6 +81,7 @@ n_rows = length(slices)
 fig = Figure(size = (1500, 300 + 330 * n_rows), fontsize = 15)
 for (c, (key, sgn, title, units)) in enumerate(columns)
     per_area = sgn .* dropdims(R[key]; dims = 3) ./ geometry.area
+    summed && (per_area = sum(per_area; dims = 3))
     values = sort(filter(isfinite, abs.(per_area[repeat(ocean, 1, 1, size(per_area, 3))])))
     q = values[clamp(round(Int, 0.995 * length(values)), 1, length(values))]
     q > 0 || error("$key is identically zero in the plotted box")
@@ -118,7 +95,7 @@ for (c, (key, sgn, title, units)) in enumerate(columns)
         isempty(lf) || mesh!(ax, lp, lf; color = :lightgray, shading = NoShading)
         p, f, index = cell_mesh(λc, φc, d)
         isempty(f) || mesh!(ax, p, f; color = Float32.(d[index]), colormap, colorrange = (-1, 1), shading = NoShading)
-        text!(ax, 0.03, 0.03; text = @sprintf("−%d days", round(Int, lead_days[n])), space = :relative,
+        text!(ax, 0.03, 0.03; text = summed ? "all leads" : @sprintf("−%d days", round(Int, lead_days[n])), space = :relative,
               font = :bold, fontsize = 15)
         Label(fig[row, c, TopLeft()], "($('a' + (c - 1) * n_rows + row - 1))"; font = :bold, padding = (0, 5, 0, 0))
         row == 1 && (ax.title = title)
@@ -131,8 +108,8 @@ for (c, (key, sgn, title, units)) in enumerate(columns)
 end
 passes = get(R, "flux_smoothing_passes", 0)
 smoothing = passes > 0 ? " (flux controls smoothed, $passes passes)" : ""
-Label(fig[0, :], @sprintf("Sensitivity of the %.0f-day-mean AMOC at 26.5°N (ψ at 1000 m, J = %.2f Sv) to surface fluxes per unit area, by lead%s",
-                          R["average_seconds"] / 86400, R["J"], smoothing); fontsize = 18, font = :bold)
+Label(fig[0, :], @sprintf("Sensitivity of the %.0f-day-mean AMOC at 26.5°N (ψ at 1000 m, J = %.2f Sv) to surface fluxes per unit area, %s%s",
+                          R["average_seconds"] / 86400, R["J"], summed ? "held over the window" : "by lead", smoothing); fontsize = 18, font = :bold)
 rowgap!(fig.layout, 8)
 colgap!(fig.layout, 8)
 

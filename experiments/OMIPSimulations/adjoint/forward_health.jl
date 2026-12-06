@@ -244,5 +244,5 @@ stamp(@sprintf("%d steps in %.1f min", n_steps, (time() - t0) / 60))
 output_path = joinpath(@__DIR__, P["output"])
 mkpath(dirname(output_path))
 jldsave(output_path; config = P, records, λ, φ, surface_wet = wet[:, :, Nz],
-        row_latitude = rows.latitude, depth = rows.depth)
+        row_latitude = rows.latitude, depth = rows.depth, geometry = surface_geometry(cpu_grid))
 stamp("saved ", output_path)
