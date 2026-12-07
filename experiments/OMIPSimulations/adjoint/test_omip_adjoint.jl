@@ -68,6 +68,8 @@
 # Optional `initial_state_adjoint` (default false): save the gradient with respect to the initial ocean T and S (and the
 # ice thickness and concentration) as `initial_state_adjoint`.
 # Optional `start_date` (ISO date, e.g. "1993-11-01"): the window's first day, for the initial state and the forcing.
+# Optional `initial_state`: a restart file of forward_health.jl (relative to adjoint/) whose prognostic fields the
+# window starts from, instead of the model's own initial state.
 # Optional `eddy_diffusivity_fields` (ecco4 only; default false): hold the GM/Redi diffusivities in uniform fields, so
 # the gradient also has ∂J/∂κ_skew and ∂J/∂κ_symmetric; with `eddy_taylor_h0` and `eddy_taylor_nh` (m² s⁻¹) the gradient
 # stage then runs a Taylor remainder check of each (`eddy_diffusivity_taylor_check`).
@@ -86,6 +88,7 @@
 # ==============================================================================
 
 using OMIPAdjoint
+using OMIPAdjoint: restore_state!, refresh_diagnostics!
 using Oceananigans
 using Oceananigans.Architectures: ReactantState
 using Oceananigans.TimeSteppers: time_step!
@@ -198,10 +201,21 @@ end
 # %%
 ##### CPU forward twin
 
+# The state a window starts from; with `initial_state`, the model is set to that restart's fields first.
+function window_state(model)
+    state = snapshot_state(model)
+    haskey(P, "initial_state") || return state
+    state = (; state..., fields = load(joinpath(@__DIR__, P["initial_state"]), "fields"))
+    restore_state!(model, state)
+    return state
+end
+
 J_cpu = NaN
 if :cpu in stages
     t0 = time()
     cpu = model_setup(CPU())
+    window_state(cpu.model)
+    refresh_diagnostics!(cpu.model)
     obj_cpu = build_objective(cpu.cpu_grid)
     stamp("CPU model built in ", elapsed(t0), "; initial ", objective_name, " ",
           @sprintf("%.4f", objective_host(obj_cpu, cpu.model)), " ", objective_units)
@@ -241,7 +255,7 @@ if any(in(stages), reactant_stages)
     obj = build_objective(setup.cpu_grid)
     adjoint_damping = damped ? AdjointDamping(setup.cpu_grid; viscosity = get(P, "adjoint_viscosity", 0),
                                               diffusivity = get(P, "adjoint_diffusivity", 0), Δt) : nothing
-    state = snapshot_state(model)
+    state = window_state(model)
     results["geometry"] = surface_geometry(setup.cpu_grid)
     wet = .!results["geometry"].land
     results["slice_times"] = Array(setup.times)   # a device array under ReactantState

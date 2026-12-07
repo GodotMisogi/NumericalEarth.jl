@@ -13,6 +13,10 @@
 #   steps          number of steps
 #   snapshot_days  interval between diagnostics
 #   output         the diagnostics file (relative to adjoint/)
+#   initial_state  optional restart file (relative to adjoint/) whose prognostic fields the run starts from
+#   forcing_period optional (ecco4): the forcing repeats with this period in months (needs n_months > forcing_period).
+#                  After each period the clock returns to the start and the prognostic fields are saved as a restart
+#                  to `restart_output`, a path (relative to adjoint/) with a %d for the number of periods run
 #
 # Per snapshot: the objective; the largest vertical and horizontal advective CFL numbers (|w| Δt / Δz,
 # |u| Δt / Δx, |v| Δt / Δy) and their cells; grid-scale noise of surface T, S, u, v (the rms of the field minus the
@@ -25,7 +29,8 @@
 # ==============================================================================
 
 using OMIPAdjoint
-using OMIPAdjoint: ocean_model, refresh_diagnostics!, restore_state!, host_number, ecco_to_teos10!
+using OMIPAdjoint: ocean_model, refresh_diagnostics!, restore_state!, host_number, ecco_to_teos10!,
+                   component_clocks, restore_clock!
 using Oceananigans
 using Oceananigans.Architectures: ReactantState
 using Oceananigans.Grids: inactive_node, znode, λnode, φnode
@@ -75,6 +80,7 @@ setup = forcing == "ecco4" ?
                        mesh = Symbol(get(P, "mesh", "tripolar")),
                        shortwave_penetration = get(P, "shortwave_penetration", false),
                        salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
+                       forcing_period = get(P, "forcing_period", nothing),
                        horizontal_diffusivity = κ_horizontal, biharmonic_tracer_timescale = λ_tracer,
                        convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian) :
     omip_adjoint_setup(arch; Nx, Ny, Nz, Δt, substeps, n_atmosphere_slices = P["n_atmosphere_slices"],
@@ -84,6 +90,7 @@ setup = forcing == "ecco4" ?
 model, cpu_grid = setup.model, setup.cpu_grid
 Nx, Ny, _ = size(cpu_grid)   # the mesh's own size when it is not Nx × Ny
 obj = OverturningStrength(cpu_grid)
+period_steps = haskey(P, "forcing_period") ? round(Int, Array(setup.times)[P["forcing_period"] + 1] / Δt) : typemax(Int)
 if on_reactant
     options = adjoint_compile_options()
     t0 = time()
@@ -204,7 +211,7 @@ function snapshot(n)
                  for (name, f) in (("T", T), ("S", S), ("u", u), ("v", v)))
     sst_rms = NaN
     if forcing == "ecco4"
-        date = start_date + Second(round(Int, n * Δt))
+        date = start_date + Second(round(Int, (n % period_steps) * Δt))
         reference = ecco_sst_or_nothing(date)
         isnothing(reference) || (sst_rms = rms(ifelse.(surface, T[:, :, Nz] .- reference, NaN)))
     end
@@ -228,6 +235,7 @@ end
 ##### Run
 
 state = snapshot_state(model)
+haskey(P, "initial_state") && (state = (; state..., fields = load(joinpath(@__DIR__, P["initial_state"]), "fields")))
 restore_state!(model, state)
 refresh(model)
 every = round(Int, P["snapshot_days"] * 86400 / Δt)
@@ -235,6 +243,15 @@ records = [snapshot(0)]
 t0 = time()
 for n in 1:n_steps
     step(model, Δt)
+    # Device buffers of earlier steps are freed by finalizers, and the loop allocates too little on the host to
+    # trigger a collection before the device pool fills.
+    n % 100 == 0 && GC.gc()
+    if n % period_steps == 0
+        foreach(restore_clock!, component_clocks(model), state.clocks)
+        restart_path = joinpath(@__DIR__, Printf.format(Printf.Format(P["restart_output"]), n ÷ period_steps))
+        jldsave(restart_path; fields = snapshot_state(model).fields)
+        stamp("saved ", restart_path)
+    end
     n % every == 0 || continue
     push!(records, snapshot(n))
     isfinite(records[end].J) || (stamp("non-finite objective at step $n; stopping"); break)
