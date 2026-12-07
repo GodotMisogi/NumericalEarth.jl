@@ -1,0 +1,1 @@
+{"_comment": "Forward health of the eORCA1 × 40 five-year spin-up under repeated 1993 ECCO4 fluxes, upwind3, Δt = 7200 s.", "results": "results/spinup_ecco4_orca_nz40_5year_upwind3.jld2", "output": "papers/figures/forward_health_spinup_ecco4_orca_nz40_5year_upwind3.png", "days": [365, 1825]}

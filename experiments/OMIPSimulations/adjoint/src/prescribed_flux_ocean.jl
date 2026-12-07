@@ -161,11 +161,12 @@ function ecco_to_teos10!(T, S)
     return T, S
 end
 
-# Monthly ECCO4 surface fields from `start_date`, regridded onto `cpu_grid` and copied into series on `grid`.
-function ecco_surface_series(grid, cpu_grid, name, dates)
+# Monthly ECCO4 surface fields of the months `data_dates`, regridded onto `cpu_grid` and copied into a series on
+# `grid` at the times of `dates`.
+function ecco_surface_series(grid, cpu_grid, name, dates, data_dates = dates)
     times = [Dates.value(Millisecond(date - first(dates))) / 1000 for date in dates]
     series = FieldTimeSeries{Center, Center, Nothing}(grid, times)
-    for (n, date) in enumerate(dates)
+    for (n, date) in enumerate(data_dates)
         slice = Field{Center, Center, Nothing}(cpu_grid)
         set!(slice, Metadatum(name; dataset = ECCO4Monthly(), date))
         parent(series[n]) .= Array(parent(slice))
@@ -239,7 +240,8 @@ return `(; model, cpu_grid, Δt, times)` as [`omip_adjoint_setup`](@ref) does, w
 [`PrescribedFluxOcean`](@ref). `mesh` is `:tripolar` (`Nx` × `Ny`, [`omip_adjoint_grid`](@ref)) or `:orca`
 (eORCA1, [`orca_adjoint_grid`](@ref)). With `shortwave_penetration`, ECCO4's net shortwave flux is absorbed over
 depth by a two-color scheme with the window-mean SeaWiFS chlorophyll. With `salinity_piston_velocity` (m day⁻¹), the
-surface salinity is restored to the WOA monthly climatology, with no net salt flux.
+surface salinity is restored to the WOA monthly climatology, with no net salt flux. With `forcing_period` (months),
+the ECCO4 months repeat with that period (12 repeats the first year).
 """
 function ecco_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt = 7200.0, substeps = 50,
                             vertical_closure = :catke, κ_skew = 800, κ_symmetric = 800,
@@ -247,13 +249,15 @@ function ecco_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
                             biharmonic_tracer_timescale = nothing, convective_adjustment = nothing,
                             laplacian_viscosity = nothing, materialize_buoyancy_gradients = false,
                             eddy_diffusivity_fields = false, start_date = DateTime(1993, 1, 1), n_months = 2,
-                            mesh = :tripolar, shortwave_penetration = false, salinity_piston_velocity = nothing)
+                            mesh = :tripolar, shortwave_penetration = false, salinity_piston_velocity = nothing,
+                            forcing_period = nothing)
 
     n_months >= 2 || throw(ArgumentError("time interpolation needs n_months ≥ 2, got $n_months"))
     grid, cpu_grid = mesh === :orca     ? orca_adjoint_grid(arch; Nz, depth) :
                      mesh === :tripolar ? omip_adjoint_grid(arch; Nx, Ny, Nz, depth) :
                      throw(ArgumentError("mesh must be :tripolar or :orca, got $mesh"))
     dates = [start_date + Month(n) for n in 0:n_months-1]
+    ecco_dates = isnothing(forcing_period) ? dates : [start_date + Month(mod(n, forcing_period)) for n in 0:n_months-1]
 
     radiative_forcing = shortwave_penetration ? window_mean_two_color_radiation(grid, cpu_grid, dates) : nothing
     ocean = omip_adjoint_ocean(grid, cpu_grid; Δt, substeps, vertical_closure, κ_skew, κ_symmetric,
@@ -261,14 +265,14 @@ function ecco_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
                                convective_adjustment, laplacian_viscosity, materialize_buoyancy_gradients,
                                eddy_diffusivity_fields, radiative_forcing, initial_date = start_date)
 
-    stress = (east  = ecco_surface_series(grid, cpu_grid, :zonal_wind_stress, dates),
-              north = ecco_surface_series(grid, cpu_grid, :meridional_wind_stress, dates))
-    heat_flux = ecco_surface_series(grid, cpu_grid, :net_heat_flux, dates)
-    freshwater_flux = ecco_surface_series(grid, cpu_grid, :net_freshwater_flux, dates)
+    stress = (east  = ecco_surface_series(grid, cpu_grid, :zonal_wind_stress, dates, ecco_dates),
+              north = ecco_surface_series(grid, cpu_grid, :meridional_wind_stress, dates, ecco_dates))
+    heat_flux = ecco_surface_series(grid, cpu_grid, :net_heat_flux, dates, ecco_dates)
+    freshwater_flux = ecco_surface_series(grid, cpu_grid, :net_freshwater_flux, dates, ecco_dates)
 
     # ECCO4 names its net shortwave flux into the ocean (oceQsw) `:downwelling_shortwave`.
     shortwave = shortwave_penetration ?
-        (flux = ecco_surface_series(grid, cpu_grid, :downwelling_shortwave, dates),
+        (flux = ecco_surface_series(grid, cpu_grid, :downwelling_shortwave, dates, ecco_dates),
          surface_flux = radiative_forcing.surface_flux) : nothing
 
     FT = eltype(grid)

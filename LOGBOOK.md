@@ -1933,3 +1933,33 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   slices).
 - Advisor report `adjoint/papers/omip_eorca1_adjoint_advisor_report_20261206.tex` (5 pages): stages 1–5 on eORCA1
   × 40, forward state, scheme choice, 90-day adjoint and its finite-difference scan, next steps.
+- **eORCA1 × 40 spin-up (user: go ahead).** Estimate: the 26.5°N AMOC settles from the initial shock in ~35 days but
+  still drifts (18.1 Sv day 60, 16.0 Sv day 90) and the equatorial cells are ±50 Sv at day 90; a first-mode Rossby
+  wave crosses the Atlantic at 26°N in ~5 years, so 5 years, ~14 min of GH200 time per model year. The heat flux is
+  prescribed with no SST feedback, so longer runs risk drift.
+  - Choice: ECCO4's 1993 repeated each year, not 1993–1997, so the gradient window stays at 1993-01 and only 12
+    months of fluxes are needed. `ecco_adjoint_setup(…; forcing_period = 12)` repeats the ECCO4 months (WOA salinity
+    and SeaWiFS chlorophyll are already by calendar month).
+  - `forward_health.jl`: `forcing_period` returns the clock to the start after each period and saves the prognostic
+    fields to `restart_output` (one file per year); `initial_state` starts from such a file. `test_omip_adjoint.jl`:
+    `initial_state` likewise (`window_state`).
+  - Local check (2° × 20, CPU, period 2 months): third slice equals the first; clock back to 0 after 708 steps; 12
+    steps from the restart give J 18.713908 Sv against 18.713872 Sv for the uninterrupted run (2e-6 relative, not
+    bit-identical; cause not looked for, `restore_state!` plus `refresh_diagnostics!` is the same path every
+    gradient window starts through).
+  - Submitted Vista 1198650 `spinup5y` (`gh`, 3 h, `configs/spinup_ecco4_orca_nz40_5year_upwind3.json`): 21900 steps,
+    diagnostics every 36.5 days, restarts `results/restart_ecco4_orca_nz40_upwind3_year<N>.jld2`. Files copied to the
+    shared checkout uncommitted, beside the other session's uncommitted sharding fixes (which leave the `:orca` path
+    alone).
+  - 1198650 failed ~400 steps in: `RESOURCE_EXHAUSTED` (4.68 GiB) in the compiled step. Diagnostics every 438 steps
+    leave the host loop allocating too little to trigger Julia's collector, so device buffers of earlier steps are
+    not finalized (earlier runs snapshot every 60 steps). Added `GC.gc()` every 100 steps in
+    `forward_health.jl`. Cause not established: that job also loaded the sharding session's `ecco_surface_series`
+    change from the shared checkout, which was reverted before the rerun.
+  - **1198791 completed: 21900 steps in 46.3 min (0.127 s per step, 9.3 min per model year), compile 5.9 min.**
+    Restarts for years 1–5 on Vista (640 MB each). 26.5°N AMOC has an annual cycle of 13–19.5 Sv with no trend
+    (year ends 19.69, 19.02, 18.72, 19.05, 19.46 Sv). SST rms difference from ECCO4's January 1993 at year ends 1.45,
+    1.76, 1.98, 2.15, 2.28 °C: drifting, slowing. Grid-scale SST noise and unstable-interface counts are periodic.
+    The deep equatorial cells in the row overturning are still there at year 5 (±50 Sv, ~100 Sv near the surface at
+    5°N), so they are not a spin-up transient as the 12-06 report says; a snapshot, not a time mean, and across grid
+    rows. Figures `papers/figures/forward_{health,state}_spinup_ecco4_orca_nz40_5year_upwind3.png`.
