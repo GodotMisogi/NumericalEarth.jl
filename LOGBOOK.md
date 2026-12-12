@@ -2682,6 +2682,17 @@ j 180–210; figure `papers/figures/eastern_boundary_forward_state_year5.png`).
 - **Finite-difference check of both gradients submitted** (user, 12-11): Vista 1211511 (June), 1211512 (December), gh, 3.5 h. Central
   differences along wind-speed changes of 1, 1/2, 1/4, 1/8 m s⁻¹ held over the whole window in four regions (the whole North
   Atlantic box, 26.5–45°N, 50–65°N, trade winds 10–26.5°N). Configs `jra55_orca_nz40_heat_content_{june,december}_fd.json`.
+- **June 90-day finite differences (1211511, COMPLETED): the frozen adjoint overstates the wind sensitivity.** Central/gᵀd along
+  wind-speed changes over the whole window: North Atlantic box 0.37, 26.5–45°N 0.47, 50–65°N 0.35, trade winds ~0.85–1.04 (small,
+  asymmetric response). The response is linear (ratios steady within ~2 % over h0 = 1 to 1/8 m s⁻¹) and f0 equals the saved J to
+  1.5e-7, so the gap is the frozen adjoint's, not the differences'. December (1211512, COMPLETED): 0.87 (box), 0.84 (26.5–45°N), 0.94 (50–65°N), 1.002 (trade winds, steady
+  to 0.3 % from h0 = 1/4 m s⁻¹ down).
+  Candidate: frozen CATKE and buoyancy gradients miss the mixing response to the wind, which matters more under bulk fluxes
+  (the wind now also sets the latent and sensible heat loss) than under prescribed ECCO4 fluxes (~2 %).
+- **Frozen vs unfrozen test submitted** (user, 12-11; commit `7f29633a`, from the main Vista checkout, Julia 1.13, Reactant 0.2.313):
+  June windows of 7 days (average over the last 3) and 14 days (last 7) from the year-5 state; gradients frozen 1213529 / 1213531,
+  unfrozen 1213530 / 1213532; finite differences over the same four regions 1213535 (7 days), 1213536 (14 days), scoring both
+  gradients (`fd_compare`, new in `test_omip_adjoint.jl`).
 
 **Julia 1.13 with Reactant 0.2.313 (user: upgrade the model runs).** 0.2.313 is the newest registered Reactant, and the
 1.12 environment already has it. `Manifest-v1.13.toml` re-resolved on the Mac with Julia 1.13.3 from Vista's 1.12
@@ -2747,3 +2758,32 @@ forward over MPI; it has no derivatives. It replaces our MPI type patches, untra
 **eORCA1 × 40 gradient over MPI on two A100s runs** (LS6 3664659, Oceananigans 0.117.2, two steps): J 7.97918873452804 in both
 evaluations; 4.7 s each, compile 38–43 min, peak 22.2 GiB a GPU. One 40 GB A100 cannot hold it, so there is no one-GPU result to
 compare with; that needs a GH200 on Vista.
+
+**Consolidation onto one checkout, Julia 1.13 and Reactant 0.2.313 (user: remove the copies other agents made).** Every
+copy was diffed file by file against the Mac working tree: none held source or configs the Mac lacked (they were older
+rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs and results were unique.
+- Mac: working tree committed (`fb11c91c` src, `ccb25043` OMIPSimulations forward scripts, `f3d3efc9` adjoint, `f393b197`
+  the parallelization handoff notes from `ajs/omip-adjoint-parallel`), pushed. Local branches deleted: `-r309` (archived
+  on the fork first; it was never pushed), `-checkerboard`, `-flux-smoothing`, `-parallel`, `omip-reactant-fixes`.
+  `adjoint/.gitignore` now ignores `Manifest-v*.toml`, manifest backups and the manuscript's `.bbl`/`.blg`.
+- Vista main checkout: its older uncommitted edits stashed (`stash@{0}`), 38 untracked configs identical to the pushed ones
+  removed, fast-forwarded. Removed: stray `julia_1.12.4.sif` in the checkout root, manifest backups for 0.2.303/309/311
+  (0.2.312 kept as the rollback), `$SCRATCH/omip_adjoint_update`.
+- Vista copies `omip_forward/NumericalEarth.jl`, `omip_stage2`, `shard_fix/NumericalEarth.jl`, `shard_fix/noseries`:
+  logs and results moved into the main checkout (identical files dropped; the two clashing shard_fix results kept as
+  `ecco4_adjoint_nz20_{2,8}step_checkpointed_r312.shard_fix.jld2`), then deleted. `omip_forward/climatology` stays (the
+  forward configs read it). `omip_ohc` likewise after 1211512 ended (99 files moved, 1 identical), deleted with
+  `$WORK/omip_adjoint_update`; `omip_nz70` follows once 1213425–6 leave the queue. Both sessions now submit from the
+  main checkout.
+- LS6 `/scratch`: removed `NumericalEarth-0290`, `omip_adjoint_update`, `shard_diag` and the November `*.b64` / `*.mlir.gz`
+  debug dumps.
+- Julia 1.13 everywhere (`7421494f`): `omip_cpu.slurm`, `calibrate_mpi.slurm`, `mpi_probe.slurm` default to the 1.13
+  container; `adjoint/ifrt/Manifest-v1.13.toml` is the adjoint 1.13 manifest with path entries one level deeper (resolved
+  with Julia 1.13.3: nothing added or removed; against IFRT's 1.12 manifest only stdlibs and their JLLs move);
+  `mpi_probe/Manifest-v1.13.toml` resolved likewise (MPI 0.20.29). Both installed on Vista. Only the local plots
+  environment stays on 1.12 (Makie precompile). **Julia 1.13 on LS6 A100s reproduces Vista** (configs
+  `ecco4_nz20_{2,8}step_checkpointed_jl113_ls6.json`): 3670831, 2 steps, Taylor verified (rel_err 2.19e-4, gᵀd
+  9.36723085 as 1209593; primal 8.01e-13 from the CPU twin; compile 23.9 min); 3670832, 8 steps, J 24.1308164 and gᵀd
+  27.4971756 as 1209594, with the same known 4.255e-3 Taylor mismatch (the job's FAILED is that check).
+- Left alone: the parallelization session's rigs (`~/dev/orca_mpi*`, Vista `shard_fix/{mpi_gpu*,orca_mpi*,reactant313}`),
+  ReactOcean and its `ReactOcean-r309` worktree, LS6 `julia_depot`/`mitgcm_*` (MITgcm), the 1.12 containers.
