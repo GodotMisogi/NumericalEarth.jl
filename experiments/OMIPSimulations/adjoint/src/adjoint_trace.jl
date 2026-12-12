@@ -13,7 +13,8 @@ divisible by `every` or `m` is the window's last step, each ocean shadow field (
 `step = m - 1`) is summarized by its largest finite magnitude, the indices of that entry (interior indices:
 outside `1:N` is halo; `k = 0` for a single-level field), the root sum of squares of its finite entries and
 its count of non-finite entries. With `snapshot_every`, the adjoints of the free surface and of the velocities,
-temperature and salinity at the vertical indices `snapshot_levels` are also kept, in single precision, when
+temperature and salinity at the vertical indices `snapshot_levels`, and of the sea ice thickness and concentration
+when there is sea ice, are also kept, in single precision, when
 `m - 1` is divisible by `snapshot_every`. `records` and `snapshots` are emptied at the start of every evaluation.
 """
 struct AdjointTrace
@@ -33,14 +34,20 @@ end
 interior_levels(f, levels) = Float32.(Array(parent(f))[f.grid.Hx+1:end-f.grid.Hx, f.grid.Hy+1:end-f.grid.Hy,
                                                        levels .+ f.grid.Hz])
 
+# A single-level field (Nx, Ny).
+interior_surface(f) = interior_levels(f, [size(parent(f), 3) - f.grid.Hz])[:, :, 1]
+
+# The ice thickness `h` and concentration `ℵ` (Nx, Ny) of a model with sea ice; nothing otherwise.
+sea_ice_snapshot(model) = (;)
+
 # The adjoint of the state `step` on the snapshot levels: η (Nx, Ny) and u, v, T, S (Nx, Ny, levels) on their own
-# staggered rows.
+# staggered rows, and the sea ice's h and ℵ (Nx, Ny).
 function adjoint_snapshot(dmodel, step, levels)
     om = ocean_model(dmodel)
     η = om.free_surface.displacement
     fields = map(f -> interior_levels(f, levels), (u = om.velocities.u, v = om.velocities.v, T = om.tracers.T,
                                                    S = om.tracers.S))
-    return (; step, η = interior_levels(η, [size(parent(η), 3) - η.grid.Hz])[:, :, 1], fields...)
+    return (; step, η = interior_surface(η), fields..., sea_ice_snapshot(dmodel)...)
 end
 
 # Every Field reachable through (nested) NamedTuples and Tuples, with dotted or indexed names. With `structs`,
