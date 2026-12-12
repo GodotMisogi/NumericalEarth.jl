@@ -22,6 +22,7 @@
 #             may then be {label: h0}. Optional `fd_regions` (list of {label, boxes, days, speed}) scans instead along
 #             wind-speed perturbations (`wind_speed_direction`): `boxes` as for `objective_boxes`, `days` the window
 #             days [d₁, d₂), `speed` (m s⁻¹) the change at the largest step h0
+#             Optional `fd_compare` ({name: results file}) prints each file's gᵀd along every scanned direction
 #   step_jacobian  leading growth of one step's adjoint at the states `jacobian_steps` (step indices) by
 #             `jacobian_iterations` of power iteration (`step_adjoint_growth`; honors `split_stages`)
 #   step_dot  one-step dot-product test of the reverse pass at the states `dot_steps` (`step_dot_products`), with
@@ -365,6 +366,15 @@ if :fd_scan in stages
         stamp(@sprintf("finite-difference scan in %s; f0 vs the saved gradient's J: relative difference %.2e",
                        elapsed(t0), abs(scan.f0 - J_saved) / abs(J_saved)))
         results[isempty(label) ? "fd_scan" : "fd_scan/$label"] = scan
+        # Other gradients' gᵀd along the same direction, against the central difference at the smallest h.
+        last_row = scan.rows[end]
+        central = (last_row.Δplus - last_row.Δminus) / 2last_row.h
+        magnitude = sqrt(sum(a -> sum(abs2, a), direction))
+        for (name, path) in get(P, "fd_compare", Dict())
+            gd = sum(map((a, b) -> sum(a .* b), values(read_controls(path)), values(direction))) / magnitude
+            stamp(@sprintf("  %s: gᵀd %+.8e, central/gᵀd − 1 %+.4e", name, gd, central / gd - 1))
+            results[join(filter(!isempty, ["fd_compare", name, label]), "/")] = gd
+        end
         save_results()
     end
 end

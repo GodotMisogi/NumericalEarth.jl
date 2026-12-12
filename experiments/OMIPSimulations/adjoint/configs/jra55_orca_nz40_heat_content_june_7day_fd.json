@@ -1,0 +1,119 @@
+{
+  "_comment": "Central differences of the 7-day June heat-content window along wind-speed changes in four regions, against the frozen and unfrozen adjoints.",
+  "forcing": "jra55",
+  "multi_year": true,
+  "forcing_dir": "/work/09603/ajseth/vista/.julia/scratchspaces/0376089a-ecfe-4b0e-a64f-9c555d74d754/JRA55",
+  "n_atmosphere_slices": 64,
+  "mesh": "orca",
+  "Nz": 40,
+  "dt": 7200.0,
+  "substeps": 300,
+  "advection": "upwind3",
+  "viscous_velocity": 0.28,
+  "no_slip_sides": true,
+  "bulk_fluxes": "corrected",
+  "shortwave_penetration": true,
+  "salinity_piston_velocity": 0.254,
+  "objective": "heat_content",
+  "region": "north_atlantic",
+  "heat_content_depth": 700,
+  "backend": "gpu",
+  "roll_barotropic_substeps": true,
+  "gpu_memory_fraction": 0.9,
+  "start_date": "1993-04-01",
+  "steps": 84,
+  "initial_state": "results/restart_jra55_orca_nz40_year5_quarter1.jld2",
+  "average_days": 3,
+  "checkpoints": 12,
+  "frozen_mixing": true,
+  "frozen_buoyancy_gradients": true,
+  "stages": "fd_scan",
+  "output": "results/jra55_orca_nz40_heat_content_june_7day_fd.jld2",
+  "fd_gradient": "results/jra55_orca_nz40_heat_content_june_7day_frozen.jld2",
+  "fd_compare": {
+    "unfrozen": "results/jra55_orca_nz40_heat_content_june_7day_unfrozen.jld2"
+  },
+  "fd_nh": 4,
+  "fd_regions": [
+    {
+      "label": "north_atlantic",
+      "boxes": [
+        [
+          [
+            -80,
+            0
+          ],
+          [
+            26.5,
+            65
+          ]
+        ]
+      ],
+      "days": [
+        0,
+        7
+      ],
+      "speed": 1.0
+    },
+    {
+      "label": "subtropical",
+      "boxes": [
+        [
+          [
+            -80,
+            -10
+          ],
+          [
+            26.5,
+            45
+          ]
+        ]
+      ],
+      "days": [
+        0,
+        7
+      ],
+      "speed": 1.0
+    },
+    {
+      "label": "subpolar",
+      "boxes": [
+        [
+          [
+            -60,
+            0
+          ],
+          [
+            50,
+            65
+          ]
+        ]
+      ],
+      "days": [
+        0,
+        7
+      ],
+      "speed": 1.0
+    },
+    {
+      "label": "trade_winds",
+      "boxes": [
+        [
+          [
+            -80,
+            -15
+          ],
+          [
+            10,
+            26.5
+          ]
+        ]
+      ],
+      "days": [
+        0,
+        7
+      ],
+      "speed": 1.0
+    }
+  ]
+}
