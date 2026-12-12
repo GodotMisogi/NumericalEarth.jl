@@ -2478,6 +2478,17 @@ j 180–210; figure `papers/figures/eastern_boundary_forward_state_year5.png`).
     with ice, Taylor over eleven halvings from h = 1, unsplit 1213424 and split 1213425
     (`sea_ice_thermodynamic_orca_nz40_2step_checkpointed_{unsplit,split}.json`), to tell the splitting from the mesh;
     and the 70-level small-h check again, 1213426.
+  - **Thermodynamic ice on eORCA1 × 70: 2-step gradient verified (1213426, 59 min)**. Taylor from h = 1/32: FD slope
+    3.14814533e-5 against gᵀd 3.14813544e-5, rel_err 3.1e-6; remainder ratios 4.14, 4.04, 3.97, 3.92, 3.96 down to
+    7e-13. J and gᵀd as 1211463, compile 49.6 min, gradient 82 s then 15 s, result
+    `adjoint/results/sea_ice_thermodynamic_orca_nz70_2step_checkpointed_small_h.jld2`. So 1211463's mismatch was the
+    step range: its fitted slope leans on h ≥ 1/16, where the response is not yet quadratic; the 7.5e-4 at h = 1/32 is
+    the second-order term (7.3e-10 / 9.8e-7), not an adjoint error. Stage splitting with ice is exonerated at 70 levels.
+  - **40-level ice checks inconclusive**: split 1213425 (compile 28.6 min, J 16.925, max|g| 8.4e-5, repeat 4e-22)
+    MISMATCH over h = 1 … 1e-3, but Δf/h climbs 8.4e-6 → 8.5e-5 over the eleven halvings toward gᵀd 1.228e-4 and the
+    remainder ratio rises 2.0 → 3.0, so the finite differences are not converged: needs h0 near 1e-3, not run. Unsplit
+    1213424 segfaulted after 7 min in Julia's LLVM instruction selection while Reactant traced
+    `extract_field_time_series` (compiler crash, no memory or physics error; not retried).
   - 1208089 orca_fwd_1year resubmitted (gh-dev, 2 h) with the chlorophyll fix.
 - **0.5° × 40 levels adjoint submitted** (user: half-degree ocean-only test case; one GH200, not sharded; Nz = 20 has
   its 90-day gradient, findings 40 and 49, Nz = 40 only a memory probe and forward runs). 720 × 360 × 40, ECCO4,
