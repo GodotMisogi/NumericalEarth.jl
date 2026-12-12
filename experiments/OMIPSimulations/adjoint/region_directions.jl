@@ -8,7 +8,7 @@
 # one of them zero; zero `gradient_u` and `gradient_v`; `J`) for the `fd_directions` of a test_omip_adjoint.jl
 # `fd_scan` stage.
 #
-#   julia +1.12 --project=adjoint adjoint/region_directions.jl adjoint/configs/<config>.json
+#   julia +1.13 --project=adjoint adjoint/region_directions.jl adjoint/configs/<config>.json
 #
 # Config keys (paths relative to adjoint/):
 #   gradient   results file holding the flux gradients

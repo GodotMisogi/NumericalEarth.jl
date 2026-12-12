@@ -29,7 +29,7 @@ set -uo pipefail
 
 SCRIPT=${SCRIPT:?set SCRIPT=adjoint/<script>.jl}
 CONFIG=${CONFIG:?set CONFIG=adjoint/configs/<config>.json}
-SIF=${SIF:-$WORK/containers/julia_1.12_${TACC_SYSTEM}.sif}
+SIF=${SIF:-$WORK/containers/julia_1.13_${TACC_SYSTEM}.sif}
 [ -f "$SIF" ] || { echo "Missing container $SIF" >&2; exit 1; }
 [ -f "$CONFIG" ] || { echo "Config not found: $CONFIG" >&2; exit 1; }
 echo "script: $SCRIPT  config: $CONFIG  container: $SIF"; date; hostname

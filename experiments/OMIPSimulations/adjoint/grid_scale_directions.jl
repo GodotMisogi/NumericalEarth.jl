@@ -10,7 +10,7 @@
 # statically unstable interface, averaged over the records) and to those whose four columns convect (at least one
 # on average), also orthogonal projections.
 #
-#   julia +1.12 --project=adjoint adjoint/grid_scale_directions.jl adjoint/configs/<config>.json
+#   julia +1.13 --project=adjoint adjoint/grid_scale_directions.jl adjoint/configs/<config>.json
 #
 # Config keys:
 #   gradient   results file holding the flux gradients (relative to adjoint/)

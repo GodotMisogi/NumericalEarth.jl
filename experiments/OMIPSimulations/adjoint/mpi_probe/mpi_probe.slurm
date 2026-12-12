@@ -15,7 +15,7 @@ cd "$SLURM_SUBMIT_DIR" || exit 1
 source "$HOME/.bashrc"
 module load tacc-apptainer 2>/dev/null || true
 set -uo pipefail
-SIF=${SIF:-$WORK/containers/julia_1.12_${TACC_SYSTEM}.sif}
+SIF=${SIF:-$WORK/containers/julia_1.13_${TACC_SYSTEM}.sif}
 BIND=""
 for d in /work /work2 /scratch; do [ -d "$d" ] && BIND="${BIND:+$BIND,}$d"; done
 RUN="apptainer exec --nv ${BIND:+--bind $BIND} $SIF julia --project=adjoint/mpi_probe"

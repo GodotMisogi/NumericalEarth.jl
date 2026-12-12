@@ -32,11 +32,13 @@ export MPIR_CVAR_ASYNC_PROGRESS=1
 CONFIG=${CONFIG:?set CONFIG to a calibration config}
 SCRIPT=${SCRIPT:-adjoint/calibrate.jl}
 PROJECT=${PROJECT:-adjoint}
-SIF=${SIF:-$WORK/containers/julia_1.12_${TACC_SYSTEM}.sif}
+SIF=${SIF:-$WORK/containers/julia_1.13_${TACC_SYSTEM}.sif}
 [ -f "$SIF" ] || { echo "Missing container $SIF" >&2; exit 1; }
 [ -f "$CONFIG" ] || { echo "Config not found: $CONFIG" >&2; exit 1; }
 echo "script: $SCRIPT  config: $CONFIG  project: $PROJECT  container: $SIF  nodes: $SLURM_JOB_NODELIST"; date
-cp adjoint/Manifest.toml "adjoint/logs/Manifest.$SLURM_JOB_ID.toml" 2>/dev/null || true
+MANIFEST=$PROJECT/Manifest.toml
+[[ $SIF == *julia_1.13* ]] && MANIFEST=$PROJECT/Manifest-v1.13.toml
+cp "$MANIFEST" "adjoint/logs/Manifest.$SLURM_JOB_ID.toml" 2>/dev/null || true
 
 BIND=""
 for d in /work /work2 /scratch; do [ -d "$d" ] && BIND="${BIND:+$BIND,}$d"; done

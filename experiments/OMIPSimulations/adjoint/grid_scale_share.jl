@@ -7,7 +7,7 @@
 # forward_health.jl file of the same grid first, also prints the stress-x and heat-flux shares (each slice, Atlantic
 # 0–80°N) in convecting blocks (all four columns with mean statically unstable interfaces ≥ 1) and in stable ones (none in any).
 #
-#   julia +1.12 --project=adjoint adjoint/grid_scale_share.jl [health.jld2] results.jld2 ...
+#   julia +1.13 --project=adjoint adjoint/grid_scale_share.jl [health.jld2] results.jld2 ...
 # ==============================================================================
 
 using JLD2
