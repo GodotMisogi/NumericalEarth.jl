@@ -87,8 +87,8 @@
 # Optional `adjoint_trace_every` (steps; needs `checkpoints`): record per-field summaries of the ocean adjoint every
 # this many steps of the reverse sweep (`AdjointTrace`), saved as `adjoint_trace`.
 # Optional `adjoint_snapshot_depths` (m; default [0, 1000]; checkpointed gradients only): the levels nearest these
-# depths on which the adjoints of u, v, T and S are saved once a day, with the free surface's and the levels'
-# thicknesses, in `<output>_adjoint_snapshots.jld2`.
+# depths on which the adjoints of u, v, T and S are saved once a day, with the free surface's, the sea ice thickness's
+# and concentration's (with `sea_ice`) and the levels' thicknesses, in `<output>_adjoint_snapshots.jld2`.
 # Optional `repeat_evaluation` (default true): evaluate the gradient a second time and require the same result.
 # Optional `flux_smoothing_passes` (default 0): the heat- and freshwater-flux controls are c with Q = Q₀ + S c, S that many
 # passes of `smooth_flux_controls`; the gradient stage saves ∂J/∂c = Sᵀ ∂J/∂Q, and `fd_scan` moves the fluxes along S d.
@@ -210,15 +210,16 @@ function build_adjoint_trace(cpu_grid)
                         snapshot_levels = levels)
 end
 
-# Snapshots of the adjoint, oldest state first, scaled like the gradient: `η` (Nx, Ny, Nt) and `u`, `v`, `T`, `S`
-# (Nx, Ny, levels, Nt), the sensitivity of the objective to each cell's value at `days` after the window's start.
+# Snapshots of the adjoint, oldest state first, scaled like the gradient: `η` (Nx, Ny, Nt), `u`, `v`, `T`, `S`
+# (Nx, Ny, levels, Nt) and with sea ice `h`, `ℵ` (Nx, Ny, Nt), the sensitivity of the objective to each cell's value
+# at `days` after the window's start.
 function save_adjoint_snapshots(trace, cpu_grid, path)
     snapshots = sort(trace.snapshots; by = s -> s.step)
     jldopen(path, "w") do file
         file["days"] = [s.step * Δt / 86400 for s in snapshots]
         file["depths"] = -znodes(cpu_grid, Center())[trace.snapshot_levels]
         file["thickness"] = diff(znodes(cpu_grid, Face()))[trace.snapshot_levels]
-        for name in (:η, :u, :v, :T, :S)
+        for name in filter(!=(:step), keys(first(snapshots)))
             file[String(name)] = stack([s[name] for s in snapshots]) ./ Float32(average_steps)
         end
     end

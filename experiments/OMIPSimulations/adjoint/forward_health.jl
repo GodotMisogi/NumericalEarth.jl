@@ -14,12 +14,15 @@
 #   steps          number of steps
 #   snapshot_days  interval between diagnostics
 #   field_depths   optional (m): every snapshot also keeps T, S, u and v on the levels nearest these depths
+#   sea_ice        optional (jra55), as in test_omip_adjoint.jl: every snapshot also keeps the ice thickness and
+#                  concentration
 #   output         the diagnostics file (relative to adjoint/)
 #   initial_state  optional restart file (relative to adjoint/) whose prognostic fields the run starts from
 #   forcing_period optional (ecco4): the forcing repeats with this period in months (needs n_months > forcing_period).
 #                  After each period the clock returns to the start and the prognostic fields are saved as a restart
 #                  to `restart_output`, a path (relative to adjoint/) with a %d for the number of periods run
-#   multi_year, forcing_dir, bulk_fluxes, climatology_months  optional (jra55), as in test_omip_adjoint.jl
+#   multi_year, forcing_dir, bulk_fluxes, climatology_months, initial_date, dz_top  optional (jra55), as in
+#                  test_omip_adjoint.jl
 #   start_date     optional ISO date of the run's and the forcing's start (default 1993-01-01)
 #   segments       optional (jra55, multi_year): ISO dates that split the run into segments, the last one its end. At
 #                  each segment's end the clock returns to the start, the next segment's forcing is loaded and the
@@ -39,7 +42,7 @@
 # ==============================================================================
 
 using OMIPAdjoint
-using OMIPAdjoint: ocean_model, refresh_diagnostics!, restore_state!, host_number, ecco_to_teos10!,
+using OMIPAdjoint: ocean_model, sea_ice_snapshot, refresh_diagnostics!, restore_state!, host_number, ecco_to_teos10!,
                    component_clocks, restore_clock!
 using Oceananigans
 using Oceananigans.Architectures: ReactantState
@@ -112,6 +115,8 @@ setup = forcing == "ecco4" ?
                        shortwave_penetration = get(P, "shortwave_penetration", false),
                        salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
                        climatology_months = get(P, "climatology_months", 3), start_date, dataset_kwargs...,
+                       sea_ice = get(P, "sea_ice", false), Δz_top = get(P, "dz_top", nothing),
+                       initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
                        κ_skew = κ_eddy, κ_symmetric = κ_eddy, advection, horizontal_diffusivity = κ_horizontal,
                        biharmonic_tracer_timescale = λ_tracer,
                        convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian, viscous_velocity, no_slip_sides)
@@ -264,6 +269,7 @@ function snapshot(n)
               cfl_w = Float32.(cfl_w), cfl_h = Float32.(cfl_h), noise_T = Float32.(noise["T"]),
               noise_u = Float32.(noise["u"]), κc_surface = Float32.(κ[:, :, Nz]), unstable_columns, N²min_columns,
               fields = forward_state(model, rows), section_streamfunction = overturning_profile(obj, model),
+              sea_ice = sea_ice_snapshot(model),
               level_fields = (temperature = Float32.(T[:, :, levels]), salinity = Float32.(S[:, :, levels]),
                               u = Float32.(u[:, :, levels]), v = Float32.(v[:, 1:Ny, levels])))
 end
