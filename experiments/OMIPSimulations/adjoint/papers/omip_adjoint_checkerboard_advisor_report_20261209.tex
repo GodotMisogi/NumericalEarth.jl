@@ -1,0 +1,334 @@
+% Advisor report: where the grid-scale pattern in the eORCA1 x 40 flux sensitivities comes from and what reduces it,
+% state as of 9 December 2026.
+% Build with `latexmk -pdf omip_adjoint_checkerboard_advisor_report_20261209.tex` in this directory.
+% Detail: the 12-07 to 12-09 entries of the repository-root LOGBOOK.md; previous report
+% omip_adjoint_three_configurations_advisor_report_20261207.tex. Revised the same day to add the global maps,
+% Hovmöller diagrams and animations of the two new forward models.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\graphicspath{{figures/}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\vspace{-2em}\textbf{The checkerboard in the AMOC flux sensitivities: source and remedies}\\[2pt]
+       \large Progress report, eORCA1 $\times$ 40 levels, 90-day window\vspace{-0.4em}}
+\date{9 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The report of 7 December showed that the cell-to-cell pattern in the heat and freshwater sensitivities is a
+property of the forward model and not an error of the adjoint. This report says where the pattern comes from and
+what has been tried against it.
+
+\begin{enumerate}
+  \item \textbf{The source is in the forward model, at the eastern boundary.} Along the staircase coast of northwest
+        Africa the forward velocity alternates in sign from cell to cell, from the surface to at least
+        \SI{1760}{m}. Temperature there is smooth. Half of the grid-scale energy of the heat-flux sensitivity sits
+        where the section meets that coast (Section~\ref{sec:source}).
+  \item \textbf{The model was missing two things MITgcm and ECCO have:} a Laplacian viscosity of about
+        \SI{1.4e4}{m^2.s^{-1}} and no-slip side walls. Ours had biharmonic viscosity only and free-slip walls
+        (Section~\ref{sec:mitgcm}).
+  \item \textbf{Adding both halves the checkerboard.} The grid-scale share of the heat-flux sensitivity falls from
+        0.19 to 0.09, and the eastern-boundary part by a factor of about three. It does not go to zero
+        (Section~\ref{sec:forward}). The large-scale pattern of the global maps is unchanged
+        (Section~\ref{sec:maps}).
+  \item \textbf{A wider objective does not help.} Averaging the AMOC over a \ang{4} latitude band weakens the
+        stripes beside the section but strengthens the pattern at the coast (Section~\ref{sec:band}).
+  \item \textbf{Tracer diffusion in the adjoint alone removes the pattern} but the result is then no longer the
+        gradient of the model, and it costs 8--\SI{16}{\percent} of the smooth signal
+        (Section~\ref{sec:damping}).
+\end{enumerate}
+
+All runs start from the five-year spin-up and use the configuration of the previous report unless stated: prescribed
+ECCO4 fluxes, third-order upwind advection, frozen mixing, objective the last-30-day mean of the overturning at
+\ang{26.5}N and \SI{1000}{m}.
+
+\textbf{How the pattern is measured.} The window-summed sensitivity per unit area is split into a smooth part (the
+mean over each cell's $3\times3$ wet neighbors) and the rest, called the grid-scale part here. Its \emph{share} is
+its fraction of the sensitivity's squared norm over the globe. Section~\ref{sec:damping} uses an older measure
+($2\times2$ block means), so its numbers are not comparable with the others.
+
+\section{Where the pattern comes from}
+\label{sec:source}
+
+\textbf{Location in the sensitivity maps} (undamped run, heat flux):
+\begin{itemize}
+  \item \SI{56}{\percent} of the grid-scale energy lies within four rows of the section row, which is
+        \SI{0.8}{\percent} of the wet cells; \SI{17}{\percent} lies within two cells of a coast and
+        \SI{27}{\percent} in the interior. For freshwater the split is 46, 20 and \SI{34}{\percent}.
+  \item Within the section rows, the eastern end dominates: a patch of $17\times18$ cells where the section meets
+        Africa holds \SI{52}{\percent} of the global grid-scale energy.
+\end{itemize}
+
+\textbf{The forward state at that boundary} (year 5 of the spin-up, Figure~\ref{fig:forward}). The table gives
+the grid-scale fraction of each field, rms of the grid-scale part over rms of the field, within two cells of the
+coast and offshore.
+
+\begin{center}\small
+\begin{tabular}{L{3.2cm} L{3.4cm} L{3.4cm}}
+\toprule
+Field & Near the coast & Offshore \\
+\midrule
+Meridional velocity & 0.55--0.77 & 0.11--0.18 \\
+Zonal velocity & 0.32--0.55 & 0.09--0.14 \\
+Vertical velocity & 0.6--0.8 & 0.24--0.80 \\
+Temperature & $\le 0.01$ & $\le 0.01$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item The coastal vertical velocity is 10--50 times the offshore one (\num{6.7e-5} against
+        \SI{1.2e-6}{m.s^{-1}} at \SI{436}{m}).
+  \item The temperature adjoint at \SI{1000}{m} alternates along the same coastal cells.
+  \item The vertical mixing coefficient is not alternating there, so convection is not the cause at this boundary.
+\end{itemize}
+
+So the velocity is under-resolved along the staircase coast and the sensitivities inherit it. No run isolates the
+link directly; the evidence is that changes to the forward momentum equations at the coast reduce the pattern in
+the sensitivities (Section~\ref{sec:forward}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{eastern_boundary_forward_state_year5.png}
+\caption{Year-5 forward state and adjoint off northwest Africa in grid-index space; the line is the section row.
+         Rows 1--3: temperature, meridional velocity and vertical velocity at five depths. Bottom row: number of
+         wet levels, the window-summed heat-flux sensitivity, and the temperature adjoint at day 0 (surface and
+         \SI{1000}{m}) and day 60 (surface). Color scales differ between panels.}
+\label{fig:forward}
+\end{figure}
+
+\section{What MITgcm and ECCO do}
+\label{sec:mitgcm}
+
+Read from the ECCO v4 release namelists, the MITgcm source, Forget et al.\ (2015), Pillar's thesis (2013) and Kostov
+et al.\ (2021).
+
+\begin{table}[H]
+\centering\small
+\caption{Lateral friction and noise control. Blank entries were not found in the sources read.}
+\begin{tabular}{L{3.0cm} L{4.2cm} L{4.2cm} L{4.2cm}}
+\toprule
+ & Our run until now & ECCO v4 (r3, r4) & Pillar (thesis, 2013) \\
+\midrule
+Laplacian viscosity & none & grid-scaled, about \SI{1.4e4}{m^2.s^{-1}} at \SI{100}{km} &
+  \SI{1e4}{m^2.s^{-1}} \\
+Biharmonic viscosity & $A_z^2/\SI{50}{days}$, about \SI{2.3e13}{m^4.s^{-1}} & a 3-D field, raised near topography & \\
+Side walls & free-slip & no-slip & \\
+C-D scheme & no & no; grid-scale noise in $w$ reported without it & on, ``to avoid intolerable levels of
+  grid-scale noise'' \\
+Tracer advection & third-order upwind & third-order direct space-time & \\
+In the adjoint & same as forward & viscosity doubled in some adjoint setups; Kostov et al.\ smooth the maps over
+  two cells & KPP and GM omitted \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Forget et al.\ state that targeted viscosity near topography ``remains needed to stabilize adjoint solutions''. The
+published MITgcm sensitivities are therefore smooth partly by construction: more friction in the forward model, and
+further friction or smoothing on the adjoint side.
+
+\section{Changing the forward model}
+\label{sec:forward}
+
+Two changes, each followed by a two-year spin-up from the year-5 state and a 90-day adjoint.
+\begin{itemize}
+  \item \textbf{Grid-scaled Laplacian viscosity}, $\nu = U\sqrt{A_z}/2$ with $U = \SI{0.28}{m.s^{-1}}$:
+        \SI{1.39e4}{m^2.s^{-1}} at the section, ECCO's value. The biharmonic viscosity is kept.
+  \item \textbf{No-slip side walls}, as the wall stress of that viscosity, $2\nu u/\Delta$ at half a cell.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\caption{Grid-scale share of the window-summed sensitivities, and the heat-flux sensitivity by region (norm of the
+         grid-scale part, Sv per W\,m$^{-2}$ per unit area).}
+\label{tab:forward}
+\begin{tabular}{L{6.0cm} L{3.0cm} L{3.0cm} L{3.4cm}}
+\toprule
+ & Free slip, no Laplacian viscosity & With viscosity & With viscosity and no-slip walls \\
+\midrule
+Heat flux, share & 0.19 & 0.14 & 0.088 \\
+Freshwater flux, share & 0.21 & 0.16 & 0.11 \\
+Zonal wind stress, share & 0.032 & 0.015 & 0.010 \\
+Meridional wind stress, share & 0.13 & 0.076 & 0.047 \\
+\midrule
+Heat: eastern end of the section & \num{1.2e-14} & \num{6.8e-15} & \num{4.3e-15} \\
+Heat: rows beside the section, mid-basin & \num{5.3e-15} & \num{4.1e-15} & \num{3.8e-15} \\
+Heat: all wet cells & \num{1.7e-14} & \num{1.2e-14} & \num{7.9e-15} \\
+Heat: smooth part & \num{3.1e-14} & \num{2.6e-14} & \num{2.3e-14} \\
+\midrule
+Objective (Sv) & 15.1 & 15.7 & 17.1 \\
+Gradient time on one GH200 & \SI{18}{min} & \SI{18}{min} & \SI{29}{min} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{The coastal part responds, the section stripes do not.} The eastern end falls by a factor of 2.8;
+        the mid-basin rows beside the section by a quarter. Those rows now hold \SI{44}{\percent} of what is left
+        in the heat-flux sensitivity (coast \SI{23}{\percent}, interior \SI{33}{\percent}).
+  \item \textbf{In the forward state,} viscosity halves the grid-scale fraction of the velocity offshore and hardly
+        changes it at the coast. No-slip walls then halve the coastal velocities themselves (meridional velocity
+        at about \SI{200}{m}: 0.018 to \SI{0.0094}{m.s^{-1}} rms), but the alternating fraction of what remains is
+        still 0.5--0.7.
+  \item \textbf{The circulation changes.} The objective rises by \SI{13}{\percent} over the three runs. The
+        sensitivity pattern with no-slip walls correlates 0.91--0.95 with the viscosity-only one. The first and
+        second columns also differ by two years of model state.
+  \item \textbf{These are exact gradients of a different forward model,} not filtered gradients. They have not
+        been checked against finite differences.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{checkerboard_noslip_vs_uv028_vs_none_spunup5.png}
+\caption{Window-summed sensitivity of the AMOC to heat flux in the eastern North Atlantic for the three forward
+         models of Table~\ref{tab:forward} (top) and its grid-scale part (bottom), in grid-index space. One color
+         scale per row. The dashed line is the section row.}
+\label{fig:three}
+\end{figure}
+
+\textbf{Implementation notes.}
+\begin{itemize}
+  \item A plain zero-velocity wall condition is unstable in about ten strait cells where the eORCA1 spacing is
+        narrowed to 10--\SI{20}{km} (Dardanelles, Gibraltar, Lombok, Ombai). The wall stress is therefore written
+        as a flux with a stability cap; it equals the plain condition elsewhere.
+  \item NumericalEarth's \code{ocean\_simulation} dropped the immersed bottom drag when given side-wall conditions.
+        A five-line change merges the two.
+  \item With no-slip walls the reverse step no longer fits the GH200's memory in one piece (an allocation of
+        \SI{43}{GiB} fails). Reversing each Runge--Kutta stage separately fits, at \SI{29}{min} per gradient
+        instead of 18. The cause of the extra memory has not been examined.
+\end{itemize}
+
+\subsection{Global maps and the adjoint in time}
+\label{sec:maps}
+
+Figure~\ref{fig:maps} gives the window-summed sensitivities of the three forward models over the Atlantic, with
+the same logarithmic color scale in each column.
+\begin{itemize}
+  \item \textbf{Wind stress.} The small-scale texture of the original run is mostly gone with viscosity, and further
+        reduced with no-slip walls. The large features are kept: the band of negative zonal-stress sensitivity at
+        the section, the equatorial Atlantic, and the strong meridional-stress signal along both boundaries.
+  \item \textbf{Heat and freshwater.} The cell-to-cell texture along the African coast and the horizontal stripes
+        north of the section weaken. Three features remain: the double stripe along the section row, the large
+        values along the western boundary north of the section, and the patchy pattern in the subpolar gyre and
+        Nordic Seas.
+  \item \textbf{Signs and large-scale shapes} are the same in all three runs.
+\end{itemize}
+
+The daily adjoint snapshots give Hovmöller diagrams and animations for both new runs, alongside those of the
+original (file names end in \code{uv028} and \code{uv028\_noslip}). Their structure is unchanged: the free-surface adjoint spreads over the globe within a day, and the
+surface velocity and temperature adjoints stay in the Atlantic and spread in latitude at about the first-mode
+Kelvin-wave speed. Only details differ, for example the bands in the surface-velocity adjoint at 25--\ang{28}N
+between days 30 and 60.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.93\textwidth]{summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen_spunup5.png}\\[2pt]
+\includegraphics[width=0.93\textwidth]{summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028.png}\\[2pt]
+\includegraphics[width=0.93\textwidth]{summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip.png}
+\caption{Window-summed sensitivity of the 30-day-mean AMOC at \ang{26.5}N to surface fluxes held over the 90-day
+         window, per unit area, with Pillar et al.'s signs. Top: free slip, no Laplacian viscosity
+         ($J = \SI{15.14}{Sv}$). Middle: with grid-scaled Laplacian viscosity ($J = \SI{15.70}{Sv}$). Bottom: with
+         viscosity and no-slip side walls ($J = \SI{17.13}{Sv}$). Columns: zonal stress, meridional stress, heat
+         flux (upward positive), freshwater flux (evaporation positive). Colors are logarithmic over three decades;
+         smaller values are white.}
+\label{fig:maps}
+\end{figure}
+
+\section{A latitude-band objective}
+\label{sec:band}
+
+The objective was changed from the overturning across one grid row to its average over a \ang{4} band with a
+smooth weight. The forward model is the original one.
+
+\begin{itemize}
+  \item The stripes in the rows beside the section weaken: their grid-scale norm falls \SI{27}{\percent} mid-basin.
+  \item The pattern at the eastern end doubles (\num{1.2e-14} to \num{2.5e-14}), and the global grid-scale share of
+        the heat-flux sensitivity rises from 0.19 to 0.27.
+  \item The objective is nearly the same, 15.2 against \SI{15.1}{Sv}.
+\end{itemize}
+
+So the one-row objective explains the stripes along the section, which are the smaller part, and not the coastal
+pattern. The band was not rerun on the model with viscosity and no-slip walls.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{checkerboard_band4_vs_row_spunup5.png}
+\caption{Heat-flux sensitivity (left) and its grid-scale part (right) for the one-row objective (top) and the
+         \ang{4} band (bottom), original forward model, grid-index space. Color limits are in the panel titles.}
+\label{fig:band}
+\end{figure}
+
+\section{Diffusion in the adjoint only}
+\label{sec:damping}
+
+Laplacian viscosity $\nu$ and tracer diffusivity $\kappa$ were added to the reverse pass alone, on the original
+forward model. The share here is measured against $2\times2$ block means.
+
+\begin{center}\small
+\begin{tabular}{L{4.4cm} L{2.2cm} L{2.2cm} L{2.2cm} L{2.2cm}}
+\toprule
+Grid-scale share & Undamped & $\nu = 4000$ & $\nu = \kappa = 1000$ & $\nu = \kappa = 4000$ \\
+\midrule
+Heat flux & 0.36 & 0.34 & 0.20 & 0.081 \\
+Freshwater flux & 0.37 & 0.35 & 0.21 & 0.083 \\
+Zonal wind stress & 0.12 & 0.090 & 0.13 & 0.19 \\
+Meridional wind stress & 0.29 & 0.26 & 0.27 & 0.22 \\
+\midrule
+Heat, smooth part: norm ratio & 1 & 0.99 & 0.92 & 0.84 \\
+\bottomrule
+\end{tabular}
+\end{center}
+(Coefficients in \si{m^2.s^{-1}}.)
+
+\begin{itemize}
+  \item Viscosity alone leaves the flux pattern. Tracer diffusivity removes it.
+  \item The price is 8 or \SI{16}{\percent} of the smooth part's norm, and the result is not the gradient of the
+        forward model: the grid-scale part it removes was confirmed by finite differences.
+  \item Cost is unchanged, \SI{18}{min} per gradient.
+\end{itemize}
+
+\section{Next steps}
+
+\begin{enumerate}
+  \item \textbf{Decide the forward model.} Viscosity and no-slip walls bring the configuration closer to ECCO and
+        halve the pattern, but move it further from the forward OMIP setup, which has neither.
+  \item \textbf{The remaining pattern has two parts with different remedies:} the band objective for the stripes
+        beside the section, and adjoint-side tracer diffusion (or smoothing the maps, as Kostov et al.\ do) for
+        the coastal cells. One run with the band on the new forward model would show how much is left.
+  \item \textbf{A finite-difference check} of the sensitivities on the new forward model.
+\end{enumerate}
+
+\textbf{Open.}
+\begin{itemize}
+  \item Why the coastal velocity alternates at all. Candidates not tested: the staircase coast with this Coriolis
+        scheme, and the absence of a C-D scheme.
+  \item The year-5 state has \SI{0.6}{\percent} of wet cells with temperature below \SI{-2.5}{\celsius} or above
+        \SI{33}{\celsius} (extremes $-9.3$ and \SI{41.7}{\celsius}, both at the surface, none in the Atlantic patch
+        studied). The run has prescribed fluxes and no sea ice or surface restoring.
+  \item Carried over from 7 December: the 10--\SI{15}{\percent} excess of the adjoint over finite differences for
+        the flux controls, the $z^\star$ coordinate, and windows longer than 90 days.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,6 @@
+{
+  "_comment": "Predicted 0.5° 90-day gradient time against the number of checkpoints (checkpoint_sweep_halfdegree_nz20_90day.json).",
+  "sweep": "results/checkpoint_sweep_halfdegree_nz20_90day.jld2",
+  "title": "0.5°, 90-day gradient: predicted time",
+  "output": "papers/figures/checkpoint_sweep_halfdegree_nz20_90day.png"
+}

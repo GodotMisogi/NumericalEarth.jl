@@ -1,0 +1,7 @@
+{
+  "_comment": "Animation of the adjoint of the eORCA1 × 40 90-day frozen upwind3 gradient, grid-scaled Laplacian viscosity and no-slip side walls (job 1205555).",
+  "results": "results/ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip.jld2",
+  "snapshots": "results/ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip_adjoint_snapshots.jld2",
+  "title": "Adjoint of the 30-day-mean AMOC at 26.5°N, with Laplacian viscosity and no-slip walls",
+  "output": "papers/figures/adjoint_animation_ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip.mp4"
+}

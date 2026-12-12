@@ -36,7 +36,7 @@ function omip_adjoint_grid(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500)
     cpu_grid = ImmersedBoundaryGrid(cpu_underlying, GridFittedBottom(cpu_bottom))
     arch isa CPU && return (; grid = cpu_grid, cpu_grid)
 
-    underlying = regularize_fold_metrics!(TripolarGrid(arch; size, z, halo))
+    underlying = regularize_fold_metrics!(with_topology_of(cpu_underlying, TripolarGrid(arch; size, z, halo)))
     bottom = Field{Center, Center, Nothing}(underlying)
     parent(bottom) .= Array(parent(cpu_bottom))
     return (; grid = ImmersedBoundaryGrid(underlying, GridFittedBottom(bottom)), cpu_grid)
@@ -45,12 +45,12 @@ end
 """
 $(TYPEDSIGNATURES)
 
-The NEMO eORCA1 grid with its own bathymetry, `Nz` exponentially spaced levels and a static vertical coordinate,
-returned as `(; grid, cpu_grid)`: the grid on `arch` and its `CPU()` twin. The mesh is read and assembled on the CPU
+The NEMO eORCA1 grid with its own bathymetry, `Nz` exponentially spaced levels (the top one `Δz_top` meters thick, when given)
+and a static vertical coordinate, returned as `(; grid, cpu_grid)`: the grid on `arch` and its `CPU()` twin. The mesh is read and assembled on the CPU
 and moved onto `arch`.
 """
-function orca_adjoint_grid(arch; Nz = 40, depth = 5500)
-    z = ExponentialDiscretization(Nz, -depth, 0; scale = exponential_scale(Nz, depth, nothing))
+function orca_adjoint_grid(arch; Nz = 40, depth = 5500, Δz_top = nothing)
+    z = ExponentialDiscretization(Nz, -depth, 0; scale = exponential_scale(Nz, depth, Δz_top))
     cpu_grid = ORCAGrid(CPU(); dataset = ORCAOne(), Nz, z, halo = (8, 8, 8), major_basins = 1,
                         active_cells_map = false)
     arch isa CPU && return (; grid = cpu_grid, cpu_grid)
@@ -60,6 +60,13 @@ function orca_adjoint_grid(arch; Nz = 40, depth = 5500)
     parent(bottom) .= Array(parent(cpu_grid.immersed_boundary.bottom_height))
     return (; grid = ImmersedBoundaryGrid(underlying, GridFittedBottom(bottom)), cpu_grid)
 end
+
+# TODO: on `Distributed(ReactantState())` Oceananigans' `TripolarGrid` gives the northern side a `Connected` topology
+# in place of the fold. The split-explicit free surface then widens the halos as it does between MPI ranks, and
+# `with_halo` returns the widened grid unsharded. The sharded arrays are global, so the serial topology is the right
+# one; Oceananigans should build the grid with it.
+with_topology_of(reference, grid) =
+    OrthogonalSphericalShellGrid{topology(reference)...}((getfield(grid, name) for name in fieldnames(typeof(grid)))...)
 
 # TODO: Oceananigans' `TripolarGrid` sets Δxᶠᶜᵃ, Δyᶠᶜᵃ and Azᶠᶜᵃ to zero at the fold's singular u-points (i = 1 and
 # Nx ÷ 2 + 1, j = Ny), so their inverses are Inf. The cells there are land and the forward model masks the 0/0, but
@@ -88,7 +95,9 @@ The OMIP ocean simulation on `grid`: `omip_closure` (CATKE by default, GM/Redi w
 `κ_symmetric` are given, biharmonic viscosity from `biharmonic_timescale`, Laplacian horizontal tracer diffusion of
 `horizontal_diffusivity` (m² s⁻¹) when given, biharmonic tracer diffusion Az² / `biharmonic_tracer_timescale` (s)
 when given, implicit convective adjustment of tracers with diffusivity `convective_adjustment` (m² s⁻¹) where
-N² < 0, when given, and Laplacian horizontal viscosity `laplacian_viscosity` (m² s⁻¹) when given), advection by
+N² < 0, when given, Laplacian horizontal viscosity `laplacian_viscosity` (m² s⁻¹) when given, or the grid-scaled
+`viscous_velocity` √Az / 2 for a `viscous_velocity` in m s⁻¹), the no-slip side-wall stress of that viscosity when
+`no_slip_sides` (free slip otherwise), advection by
 `advection`
 (`:weno`, split WENO, or `:upwind3`, linear third-order upwind; both explicit in the vertical), buoyancy gradients
 stored in fields when `materialize_buoyancy_gradients` (see [`freeze_buoyancy_gradients!`](@ref)), GM/Redi
@@ -103,14 +112,16 @@ converted to TEOS-10 variables on `cpu_grid` and copied onto `grid`, or ECCO4's 
 function omip_adjoint_ocean(grid, cpu_grid; Δt, substeps = 50, vertical_closure = :catke,
                             κ_skew = 800, κ_symmetric = 800, biharmonic_timescale = 50days, initial_date = nothing,
                             advection = :weno, horizontal_diffusivity = nothing, biharmonic_tracer_timescale = nothing,
-                            convective_adjustment = nothing, laplacian_viscosity = nothing,
-                            materialize_buoyancy_gradients = false, eddy_diffusivity_fields = false,
-                            radiative_forcing = nothing)
+                            convective_adjustment = nothing, laplacian_viscosity = nothing, viscous_velocity = nothing,
+                            no_slip_sides = false, materialize_buoyancy_gradients = false,
+                            eddy_diffusivity_fields = false, radiative_forcing = nothing,
+                            additional_surface_fluxes = NamedTuple())
 
     if eddy_diffusivity_fields && !isnothing(κ_skew)
         κ_skew, κ_symmetric = uniform_center_field(grid, κ_skew), uniform_center_field(grid, κ_symmetric)
     end
     closure = omip_closure(vertical_closure; grid, κ_skew, κ_symmetric, biharmonic_timescale, laplacian_viscosity,
+                           viscous_velocity,
                            background_vertical_diffusivity = :henyey)
     isnothing(horizontal_diffusivity) ||
         (closure = (closure..., HorizontalScalarDiffusivity(κ = horizontal_diffusivity)))
@@ -137,6 +148,18 @@ function omip_adjoint_ocean(grid, cpu_grid; Δt, substeps = 50, vertical_closure
         throw(ArgumentError("advection must be :weno or :upwind3, got $advection"))
     end
 
+    no_slip_sides && isnothing(viscous_velocity) &&
+        throw(ArgumentError("no_slip_sides takes its viscosity from viscous_velocity, which is not set"))
+    boundary_conditions = if no_slip_sides
+        parameters = (U = viscous_velocity, r = 1 / 4Δt)
+        u_wall = FluxBoundaryCondition(u_side_wall_flux; discrete_form = true, parameters)
+        v_wall = FluxBoundaryCondition(v_side_wall_flux; discrete_form = true, parameters)
+        (u = FieldBoundaryConditions(immersed = ImmersedBoundaryCondition(south = u_wall, north = u_wall)),
+         v = FieldBoundaryConditions(immersed = ImmersedBoundaryCondition(west = v_wall, east = v_wall)))
+    else
+        NamedTuple()
+    end
+
     ocean = ocean_simulation(grid;
                              Δt,
                              timestepper = :SplitRungeKutta3,
@@ -146,7 +169,9 @@ function omip_adjoint_ocean(grid, cpu_grid; Δt, substeps = 50, vertical_closure
                              momentum_advection,
                              tracer_advection = (T = tracer_scheme, S = tracer_scheme),
                              radiative_forcing,
+                             additional_surface_fluxes,
                              implicit_bottom_drag = true,
+                             boundary_conditions,
                              materialize_buoyancy_gradients,
                              warn = false)
 
@@ -167,6 +192,14 @@ function omip_adjoint_ocean(grid, cpu_grid; Δt, substeps = 50, vertical_closure
     return ocean
 end
 
+# No-slip stress on a side wall half a cell from the velocity point, 2ν u / Δ with ν = U √Az / 2. The exchange
+# velocity is capped at r Δ because the stress is explicit: uncapped, it exceeds the time stepper's limit in the
+# straits where the grid spacing is edited down to 10–20 km.
+@inline u_side_wall_flux(i, j, k, grid, clock, Φ, p) =
+    @inbounds - min(p.U * sqrt(Azᶠᶜᶜ(i, j, k, grid)) / Δyᶠᶜᶜ(i, j, k, grid), p.r * Δyᶠᶜᶜ(i, j, k, grid)) * Φ.u[i, j, k]
+@inline v_side_wall_flux(i, j, k, grid, clock, Φ, p) =
+    @inbounds - min(p.U * sqrt(Azᶜᶠᶜ(i, j, k, grid)) / Δxᶜᶠᶜ(i, j, k, grid), p.r * Δxᶜᶠᶜ(i, j, k, grid)) * Φ.v[i, j, k]
+
 # TODO: Oceananigans has `νᶜᶜᶜ` for array viscosities at cell centers but not `κᶜᶜᶜ`, which the Redi term ϵκR₃₃
 # reads; add this method there.
 @inline TurbulenceClosures.κᶜᶜᶜ(i, j, k, grid, ::Tuple{Center, Center, Center}, κ::AbstractArray, clock, fields) =
@@ -180,72 +213,104 @@ function fill_everywhere!(field, value)
     return field
 end
 
-# Apply `op!(dst, src)` to every forcing slice, pairing the destination atmosphere / radiation with the source set.
-function map_forcing_slices!(op!, times, dst_atmos, dst_rad, src_atmos, src_rad)
-    for n in eachindex(times)
-        op!(dst_atmos.velocities.u[n],            src_atmos.velocities.u[n])
-        op!(dst_atmos.velocities.v[n],            src_atmos.velocities.v[n])
-        op!(dst_atmos.temperature[n],             src_atmos.temperature[n])
-        op!(dst_atmos.specific_humidity[n],       src_atmos.specific_humidity[n])
-        op!(dst_atmos.pressure[n],                src_atmos.pressure[n])
-        op!(dst_atmos.precipitation_flux.rain[n], src_atmos.precipitation_flux.rain[n])
-        op!(dst_atmos.precipitation_flux.snow[n], src_atmos.precipitation_flux.snow[n])
-        op!(dst_rad.downwelling_shortwave[n],     src_rad.downwelling_shortwave[n])
-        op!(dst_rad.downwelling_longwave[n],      src_rad.downwelling_longwave[n])
+# The atmosphere's and radiation's forcing series.
+forcing_series(atmosphere, radiation) =
+    (atmosphere.velocities.u, atmosphere.velocities.v, atmosphere.temperature, atmosphere.specific_humidity,
+     atmosphere.pressure, atmosphere.precipitation_flux.rain, atmosphere.precipitation_flux.snow,
+     radiation.downwelling_shortwave, radiation.downwelling_longwave)
+
+# Host array, halos included, of `series` on `grid` at `n_slices` three-hourly times. The multi-year JRA55's means are
+# stamped at the centers of their intervals, so they have one slice more and each time falls halfway between two.
+function interpolated_slices(series, grid, n_slices)
+    staggered = length(series.times) == n_slices + 1
+    earlier, later = Field{Center, Center, Nothing}(grid), Field{Center, Center, Nothing}(grid)
+    slices = zeros(size(parent(earlier))..., n_slices)
+    for n in 1:n_slices
+        interpolate!(earlier, series[n])
+        staggered && interpolate!(later, series[n + 1])
+        slices[:, :, :, n] .= staggered ? (parent(earlier) .+ parent(later)) ./ 2 : parent(earlier)
     end
+    return slices
+end
+
+# `n_slices` three-hourly slices of JRA55 from `start_date`, read from `dir` and interpolated onto `grid` (on the CPU):
+# host arrays in the order of `forcing_series`, with their times and the atmosphere's layer heights.
+function jra55_slices(grid; dataset, dir, start_date, n_slices)
+    kw = (; dataset, dir, start_date, end_date = start_date + Hour(3 * (n_slices - 1)),
+            time_indices_in_memory = n_slices + 1)
+    atmosphere = JRA55PrescribedAtmosphere(CPU(); kw..., prefetch = false)
+    radiation  = JRA55PrescribedRadiation(CPU(); kw..., sea_ice_surface = nothing)
+    slices = map(series -> interpolated_slices(series, grid, n_slices), forcing_series(atmosphere, radiation))
+    return (; slices, times = atmosphere.velocities.u.times, atmosphere.surface_layer_height,
+              atmosphere.boundary_layer_height)
+end
+
+load_slices!(atmosphere, radiation, slices) =
+    foreach((series, host) -> copyto!(parent(series), host), forcing_series(atmosphere, radiation), slices)
+
+"""
+$(TYPEDSIGNATURES)
+
+Replace the forcing of `model` by as many three-hourly JRA55 slices from `start_date`, read from `dir`. The model's
+clocks keep counting from the first slice.
+"""
+function load_jra55_forcing!(model; dataset, dir = default_download_directory(dataset), start_date)
+    atmosphere, radiation = model.atmosphere, model.radiation
+    grid = jra55_forcing_grid(dataset)
+    (; slices) = jra55_slices(grid; dataset, dir, start_date, n_slices = length(atmosphere.times))
+    load_slices!(atmosphere, radiation, slices)
     return nothing
 end
 
-copy_slice!(dst, src) = (parent(dst) .= Array(parent(src)); nothing)
+# Regular latitude-longitude grid of JRA55's size.
+# Float64, not JRA55's Float32: with a traced clock, Oceananigans' time interpolation
+# `ifelse(n₁ == n₂, ψ₁, ψ̃)` would mix the Float32 slice with the Float64-weighted blend, and Reactant
+# cannot raise the resulting union. TODO: convert ψ₁ to eltype(ψ̃) in Oceananigans' `interpolate`.
+jra55_forcing_grid(dataset) =
+    LatitudeLongitudeGrid(CPU(), Float64; size = size(dataset, :temperature)[1:2], longitude = (0, 360),
+                          latitude = (-90, 90), topology = (Periodic, Bounded, Flat))
 
 const ocean_surface_radiation = SurfaceRadiationProperties(0.06, 1.0)
 
 """
 $(TYPEDSIGNATURES)
 
-JRA55 repeat-year atmosphere and downwelling radiation for `n_slices` three-hourly slices from
-`start_date`, loaded on the CPU, interpolated onto a regular latitude-longitude grid of the same size
-and copied slice by slice into in-memory `PrescribedAtmosphere` and `PrescribedRadiation` objects on
-`arch`, so that the coupled time step does no file I/O and no search over Gaussian latitudes. `sea_ice_surface`
-holds the radiative properties of the ice surface, when there is one.
+JRA55 atmosphere and downwelling radiation of `dataset`, read from `dir`, for `n_slices` three-hourly slices from
+`start_date`, interpolated on the CPU onto a regular latitude-longitude grid of the same size and copied into in-memory
+`PrescribedAtmosphere` and `PrescribedRadiation` objects on `arch`, so that the coupled time step does no file I/O and
+no search over Gaussian latitudes. `sea_ice_surface` holds the radiative properties of the ice surface, when there is
+one.
 """
-function omip_adjoint_forcing(arch; start_date = DateTime(1990, 1, 1), n_slices = 16, sea_ice_surface = nothing)
-    dataset  = RepeatYearJRA55()
-    end_date = start_date + Hour(3 * (n_slices - 1))
-    kw = (; dataset, start_date, end_date, time_indices_in_memory = n_slices)
-
-    jra55_atmosphere = JRA55PrescribedAtmosphere(CPU(); kw..., prefetch = false)
-    jra55_radiation  = JRA55PrescribedRadiation(CPU(); kw..., ocean_surface = ocean_surface_radiation,
-                                                sea_ice_surface = nothing)
-
-    times = jra55_atmosphere.velocities.u.times
-    jra55_grid = jra55_atmosphere.velocities.u.grid
-    Nx, Ny, _ = size(jra55_grid)
-    # Float64, not JRA55's Float32: with a traced clock, Oceananigans' time interpolation
-    # `ifelse(n₁ == n₂, ψ₁, ψ̃)` would mix the Float32 slice with the Float64-weighted blend, and Reactant
-    # cannot raise the resulting union. TODO: convert ψ₁ to eltype(ψ̃) in Oceananigans' `interpolate`.
-    cpu_grid = LatitudeLongitudeGrid(CPU(), Float64; size = (Nx, Ny), longitude = (0, 360),
-                                     latitude = (-90, 90), topology = (Periodic, Bounded, Flat))
-
-    atmosphere_kw = (; surface_layer_height = jra55_atmosphere.surface_layer_height,
-                       boundary_layer_height = jra55_atmosphere.boundary_layer_height)
-    radiation_kw  = (; ocean_surface = ocean_surface_radiation, sea_ice_surface)
-
-    cpu_atmosphere = PrescribedAtmosphere(cpu_grid, times; atmosphere_kw...)
-    cpu_radiation  = PrescribedRadiation(cpu_grid, times; radiation_kw...)
-    map_forcing_slices!(interpolate!, times, cpu_atmosphere, cpu_radiation, jra55_atmosphere, jra55_radiation)
+function omip_adjoint_forcing(arch; start_date = DateTime(1990, 1, 1), n_slices = 16, sea_ice_surface = nothing,
+                              dataset = RepeatYearJRA55(), dir = default_download_directory(dataset))
+    cpu_grid = jra55_forcing_grid(dataset)
+    (; slices, times, surface_layer_height, boundary_layer_height) =
+        jra55_slices(cpu_grid; dataset, dir, start_date, n_slices)
 
     # `Clock(grid)` keeps time on the device under ReactantState; the default host Float64 clock would be
     # read as a constant, and ticked, at trace time.
     grid = on_architecture(arch, cpu_grid)
-    atmosphere = PrescribedAtmosphere(grid, times; clock = Clock(grid), atmosphere_kw...)
-    radiation  = PrescribedRadiation(grid, times; clock = Clock(grid), radiation_kw...)
-    map_forcing_slices!(copy_slice!, times, atmosphere, radiation, cpu_atmosphere, cpu_radiation)
+    atmosphere = PrescribedAtmosphere(grid, times; clock = Clock(grid), surface_layer_height, boundary_layer_height)
+    radiation  = PrescribedRadiation(grid, times; clock = Clock(grid), ocean_surface = ocean_surface_radiation,
+                                     sea_ice_surface)
+    load_slices!(atmosphere, radiation, slices)
     update_state!(atmosphere)
     update_state!(radiation)
 
     return (; atmosphere, radiation, times, grid = cpu_grid)
 end
+
+# Upward salt flux relaxing the surface salinity toward `salinity`, as an ocean's additional surface flux.
+struct SurfaceSalinityRestoring{S, FT} <: Function
+    salinity :: S
+    piston_velocity :: FT   # m s⁻¹
+end
+
+Adapt.adapt_structure(to, r::SurfaceSalinityRestoring) =
+    SurfaceSalinityRestoring(Adapt.adapt(to, r.salinity), r.piston_velocity)
+
+@inline (r::SurfaceSalinityRestoring)(i, j, grid, clock, fields) =
+    @inbounds - r.piston_velocity * (r.salinity[i, j, 1] - fields.S[i, j, size(grid, 3)])
 
 """
 $(TYPEDSIGNATURES)
@@ -256,31 +321,74 @@ times. `arch` is `CPU()` or `ReactantState()`; keyword arguments go to [`omip_ad
 [`omip_adjoint_ocean`](@ref) and [`omip_adjoint_forcing`](@ref). With `sea_ice`, the model is an `OceanSeaIceModel`
 with the sea ice of [`omip_adjoint_sea_ice`](@ref), thermodynamic only or with `sea_ice_free_drift` also in free drift,
 and `initial_date` (ECCO4's month for the ocean and ice initial state) is required.
+
+`mesh` is `:tripolar` or `:orca` ([`orca_adjoint_grid`](@ref), whose top cell is `Δz_top` meters thick when given).
+`dataset` and `forcing_dir` are the JRA55 dataset and its directory. `bulk_fluxes` is `:ncar` (Large and Yeager) or `:corrected`, OMIPSimulations' COARE fluxes and salinity-aware
+surface humidity, both with a fixed iteration count. With `shortwave_penetration`, shortwave is absorbed over depth by
+a two-color scheme; with `salinity_piston_velocity` (m day⁻¹), the surface salinity is restored to the WOA
+climatology. The chlorophyll and salinity climatologies are averages over `climatology_months` months from `start_date`.
 """
 function omip_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt = 7200.0, substeps = 50,
                             vertical_closure = :catke, κ_skew = 800, κ_symmetric = 800,
                             biharmonic_timescale = 50days, advection = :weno, horizontal_diffusivity = nothing,
                             biharmonic_tracer_timescale = nothing, convective_adjustment = nothing,
-                            laplacian_viscosity = nothing, materialize_buoyancy_gradients = false,
+                            laplacian_viscosity = nothing, viscous_velocity = nothing, no_slip_sides = false,
+                            materialize_buoyancy_gradients = false,
                             start_date = DateTime(1990, 1, 1), n_atmosphere_slices = 16,
-                            sea_ice = false, sea_ice_free_drift = false, initial_date = nothing)
+                            sea_ice = false, sea_ice_free_drift = false, initial_date = nothing,
+                            mesh = :tripolar, Δz_top = nothing, dataset = RepeatYearJRA55(),
+                            forcing_dir = default_download_directory(dataset), bulk_fluxes = :ncar,
+                            shortwave_penetration = false, salinity_piston_velocity = nothing, climatology_months = 3)
 
-    grid, cpu_grid = omip_adjoint_grid(arch; Nx, Ny, Nz, depth)
+    bulk_fluxes in (:ncar, :corrected) || throw(ArgumentError("bulk_fluxes must be :ncar or :corrected, got $bulk_fluxes"))
+    grid, cpu_grid = mesh === :orca     ? orca_adjoint_grid(arch; Nz, depth, Δz_top) :
+                     mesh === :tripolar ? omip_adjoint_grid(arch; Nx, Ny, Nz, depth) :
+                     throw(ArgumentError("mesh must be :tripolar or :orca, got $mesh"))
+    dates = [start_date + Month(n) for n in 0:climatology_months-1]
+    radiative_forcing = shortwave_penetration ? window_mean_two_color_radiation(grid, cpu_grid, dates) : nothing
+    additional_surface_fluxes = if isnothing(salinity_piston_velocity)
+        NamedTuple()
+    else
+        monthly = parent(woa_surface_salinity_series(cpu_grid, cpu_grid, dates))
+        salinity = Field{Center, Center, Nothing}(grid)
+        copyto!(parent(salinity), dropdims(sum(monthly; dims = 4); dims = 4) ./ length(dates))
+        (; S = SurfaceSalinityRestoring(salinity, salinity_piston_velocity / days))
+    end
     ocean = omip_adjoint_ocean(grid, cpu_grid; Δt, substeps, vertical_closure, κ_skew, κ_symmetric,
                                biharmonic_timescale, advection, horizontal_diffusivity, biharmonic_tracer_timescale,
-                               convective_adjustment, laplacian_viscosity, materialize_buoyancy_gradients, initial_date)
+                               convective_adjustment, laplacian_viscosity, viscous_velocity, no_slip_sides, materialize_buoyancy_gradients, initial_date,
+                               radiative_forcing, additional_surface_fluxes)
     sea_ice && return ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date,
                                           free_drift = sea_ice_free_drift)
-    forcing  = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices)
+    forcing  = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices, dataset, dir = forcing_dir)
 
-    # OMIP-2 Large & Yeager coefficients with a fixed iteration count, so the flux solver traces.
+    # A fixed iteration count, so the flux solver traces.
+    flux_kw = bulk_fluxes === :ncar ?
+        (; atmosphere_ocean_fluxes = ncar_atmosphere_ocean_fluxes(Float64)) :
+        (; atmosphere_ocean_fluxes = corrected_atmosphere_ocean_fluxes(Float64; solver_stop_criteria = FixedIterations(10)),
+           atmosphere_ocean_interface_specific_humidity = saturation_enhanced_humidities(Float64).ocean)
     interfaces = ComponentInterfaces(forcing.atmosphere, ocean, default_sea_ice();
-                                     radiation = forcing.radiation,
-                                     atmosphere_ocean_fluxes = ncar_atmosphere_ocean_fluxes(Float64))
+                                     radiation = forcing.radiation, flux_kw...)
 
     # The coupled clock times the atmosphere and radiation interpolation; on the device for the same reason.
     model = OceanOnlyModel(ocean; atmosphere = forcing.atmosphere, radiation = forcing.radiation, interfaces,
                            clock = Clock(grid))
 
     return (; model, cpu_grid, Δt, times = forcing.times, forcing_grid = forcing.grid)
+end
+
+# The forcing's clocks tick before the ocean's first stage, and the coupled update follows its last.
+function time_step_stage!(model::EarthSystemModel, Δt, ::Val{stage}) where stage
+    ocean = model.ocean.model
+    if stage == 1
+        time_step!(model.radiation, Δt)
+        time_step!(model.atmosphere, Δt)
+    end
+    time_step_stage!(ocean, Δt, Val(stage))
+    if stage == ocean.timestepper.Nstages
+        time_step!(model.sea_ice, Δt)
+        tick!(model.clock, Δt)
+        update_state!(model)
+    end
+    return nothing
 end

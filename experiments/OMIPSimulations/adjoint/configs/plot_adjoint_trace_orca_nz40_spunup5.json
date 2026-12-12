@@ -1,0 +1,7 @@
+{
+  "_comment": "Largest prognostic adjoint in the 90-day frozen upwind3 sweeps on eORCA1 × 40 from the spun-up state and from rest (jobs 1199281, 1196266).",
+  "runs": [["results/ecco4_orca_nz40_90day_upwind3_frozen_spunup5.jld2", "from the 5-year spin-up"],
+           ["results/ecco4_orca_nz40_90day_upwind3_frozen_trace.jld2", "from ECCO4 at rest"]],
+  "legend_position": "rt",
+  "output": "papers/figures/adjoint_trace_ecco4_orca_nz40_spunup5.png"
+}

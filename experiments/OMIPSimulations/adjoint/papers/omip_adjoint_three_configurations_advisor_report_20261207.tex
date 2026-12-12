@@ -1,0 +1,300 @@
+% Advisor report: the current adjoint run against the forward OMIP setup and against Pillar et al. (2016), state as
+% of 7 December 2026.
+% Build with `latexmk -pdf omip_adjoint_three_configurations_advisor_report_20261207.tex` in this directory.
+% Detail: the 12-06 and 12-07 entries of the repository-root LOGBOOK.md; previous report
+% omip_eorca1_adjoint_advisor_report_20261206.tex; the 0.5° comparison with the forward model in
+% omip_adjoint_forward_configuration_report.tex. Pillar et al. (2016) was read from the Oxford ORA copy of the
+% published paper; its supplement and Pillar's thesis were not read.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\graphicspath{{figures/}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\title{\vspace{-2em}\textbf{The current adjoint run, the forward OMIP setup and Pillar et al.\ (2016)}\\[2pt]
+       \large Progress report and configuration comparison\vspace{-0.4em}}
+\date{7 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+Three configurations are easy to confuse. This report sets them side by side and gives the two results since the
+report of 6 December.
+\begin{itemize}
+  \item \textbf{The current run} is the one the adjoint differentiates: an ocean-only model on the eORCA1 mesh with
+        40 levels, driven by prescribed ECCO4 fluxes, with a 90-day window.
+  \item \textbf{The forward OMIP setup} is Simone's \code{omip\_simulation(:orca)}: the same mesh, but a coupled
+        ocean and sea ice under JRA55-do bulk forcing, with 70 levels. The adjoint has not been run on it.
+  \item \textbf{Pillar et al.\ (2016)} is the study whose experiment we follow: an MITgcm adjoint at \ang{1} with 33
+        levels, an equilibrated climatological state, and leads of up to 15 years.
+\end{itemize}
+
+\textbf{Where the current run stands against the other two.}
+\begin{enumerate}
+  \item \textbf{Against Pillar:} the controls and the kind of objective are theirs. The window is 90 days against
+        15 years, so only their wind results at leads up to two months can be compared. The one number they give
+        for that lead is matched to about \SI{15}{\percent} (Section~\ref{sec:pillar}).
+  \item \textbf{Against the forward OMIP setup:} the mesh, the closures and the time-stepping are shared. The
+        forcing, sea ice, vertical grid, vertical coordinate and advection scheme are not
+        (Section~\ref{sec:omip}).
+\end{enumerate}
+
+\textbf{New since 6 December.}
+\begin{enumerate}
+  \item \textbf{Spin-up.} The window now starts from a five-year spin-up under repeated 1993 fluxes instead of
+        from rest. The AMOC has no trend over the five years; the surface temperature drifts.
+  \item \textbf{The grid-scale pattern in the heat and freshwater sensitivities is real.} Finite differences follow
+        it as closely as they follow the smooth part. The adjoint is 10--\SI{15}{\percent} above finite differences
+        for both fluxes, against \SI{2}{\percent} for wind stress.
+\end{enumerate}
+
+\section{The three configurations}
+
+\begin{table}[H]
+\centering\small
+\caption{Forward model. The OMIP column gives the launcher's defaults for \code{orca}; where the code default
+         differs it is in parentheses.}
+\label{tab:forward}
+\begin{tabular}{L{2.5cm} L{4.5cm} L{4.5cm} L{4.2cm}}
+\toprule
+ & Current run & Forward OMIP setup & Pillar et al.\ (2016) \\
+\midrule
+Code & Oceananigans 0.117.2 in NumericalEarth, compiled by Reactant & Oceananigans in NumericalEarth & MITgcm \\
+Components & ocean only & ocean, sea ice, prescribed atmosphere, land and rivers & ocean only; no sea ice is
+             mentioned \\
+Horizontal grid & eORCA1, $360\times296$, global with the Arctic & the same & \ang{1} latitude--longitude,
+                  \ang{78}S to \ang{74}N, no Arctic \\
+Vertical grid & 40 levels, static $z$ & 70 levels (100), top cell \SI{1.5}{m}, $z^\star$ & 33 levels, 10 to
+                \SI{250}{m} thick \\
+Surface forcing & ECCO4 monthly wind stress, net heat flux and net freshwater flux for 1993, prescribed
+                & JRA55-do from 1958, bulk formulae with relative winds, runoff
+                & NCEP--NCAR climatological monthly fluxes of heat, freshwater and momentum, prescribed \\
+Surface restoring & salinity to WOA monthly, \SI[parse-numbers=false]{1/6}{m\,day^{-1}}; none for temperature
+                  & salinity to WOA monthly, \SI{0.254}{m\,day^{-1}} ($1/6$); temperature is damped by the bulk
+                    formulae
+                  & temperature over 2 months and salinity over 6 months; full-depth restoring at the northern
+                    margin \\
+Shortwave & penetrating & penetrating, two bands, SeaWiFS chlorophyll & not stated \\
+Vertical mixing & CATKE & CATKE & KPP \\
+Mesoscale eddies & GM/Redi, \SI{800}{m^2\,s^{-1}} & the same & GM/Redi, coefficients not stated \\
+Advection & third-order upwind & WENO, order 7 for tracers and 5 for momentum & not stated \\
+Time step & \SI{2}{h}, 300 barotropic substeps & \SI{1.5}{h}, 300 substeps & not stated \\
+Initial state & ECCO4 January 1993, then 5 years under repeated 1993 fluxes
+              & WOA climatology; 300-year runs under the 1958--2018 forcing
+              & hydrography, then 1300 years to equilibrium \\
+AMOC of the state & 13--\SI{19.5}{Sv} over the year at \ang{26.5}N, \SI{1000}{m} & --- & annual mean about
+                    \SI{21}{Sv} at \ang{25}N, seasonal range about \SI{4}{Sv} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Adjoint experiment. The forward OMIP setup has no adjoint.}
+\label{tab:adjoint}
+\begin{tabular}{L{3.0cm} L{6.3cm} L{6.4cm}}
+\toprule
+ & Current run & Pillar et al.\ (2016) \\
+\midrule
+Adjoint tool & Enzyme on the Reactant-compiled model, with Revolve checkpoints & TAF, source transformation of
+               the Fortran \\
+Objective & AMOC at \ang{26.5}N, \ang{80}W--\ang{14}W, at a fixed depth of \SI{1000}{m}, net transport through
+            the section removed, averaged over the last 30 days
+          & monthly-mean maximum of the overturning at \ang{25}N; one adjoint run per calendar month, 12 in all \\
+Controls & zonal and meridional wind stress, net heat flux, net freshwater flux, on each monthly field
+         & the same four; freshwater excludes runoff \\
+Window and leads & 90 days from January 1993; leads of 0 to 2 months & 20 years; leads of 1 month to 15 years \\
+What the adjoint leaves out & the dependence of CATKE's diffusivities and of the buoyancy gradients (isopycnal
+                              slopes, $N^2$) on the state; GM/Redi itself is kept
+                            & KPP and the GM eddy advection \\
+Check of the adjoint & central differences along the gradient: within \SI{2}{\percent} for wind stress (from
+                       rest), 10--\SI{15}{\percent} for heat and freshwater
+                     & a perturbed forward ensemble, described in Pillar's thesis; no numbers in the paper; linear
+                       response found representative up to about 15 years \\
+Use of the sensitivities & maps only so far
+                         & convolved with NCEP--NCAR anomalies for 1979--2015 to reconstruct the AMOC, compared
+                           with RAPID \\
+Cost & one GH200: \SI{25}{min} to compile, \SI{18.5}{min} per gradient & not stated \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The current run against Pillar et al.\ (2016)}
+\label{sec:pillar}
+
+\textbf{What is the same.} The four controls, the monthly resolution of the sensitivities, an objective that is a
+monthly-mean overturning near the RAPID line, and prescribed fluxes rather than bulk formulae. Both adjoints
+approximate the vertical mixing scheme and the eddy closure.
+
+\textbf{What differs and matters.}
+\begin{itemize}
+  \item \emph{Lead time.} Their main results are at leads of years: subpolar heat fluxes matter after a decade, and
+        freshwater after 11 years. A 90-day window cannot reach these. Only their short-lead wind response can be
+        compared.
+  \item \emph{State.} Theirs is a 1300-year equilibrium with a repeating seasonal cycle. Ours is five years from
+        ECCO4, with the AMOC steady but the surface temperature still drifting (Section~\ref{sec:new}).
+  \item \emph{Surface damping.} They restore both temperature and salinity. We restore salinity only, so a heat-flux
+        anomaly is not damped at the surface. Sensitivities to heat flux will therefore last longer in our model
+        at long leads.
+  \item \emph{Objective.} Theirs is the maximum over depth; ours is at \SI{1000}{m}, which sits at the maximum in
+        this model. The latitudes differ by \ang{1.5}.
+  \item \emph{Domain.} Their model ends at \ang{74}N with restoring there; ours includes the Arctic, without sea
+        ice.
+\end{itemize}
+
+\textbf{The one comparable number.} Pillar et al.\ give the local Ekman response: an eastward stress anomaly of
+\SI{0.01}{N\,m^{-2}} over \ang{3} of latitude across the basin at \ang{25}N, in the month of the objective, lowers
+the AMOC by about \SI{0.84}{Sv}; per unit area this is about \SI{-0.4e-10}{Sv\,N^{-1}}. The same anomaly applied to
+the current run's gradient, over \ang{25}--\ang{28}N and the two monthly fields that bracket the averaging month:
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & Predicted AMOC change & Per unit area \\
+\midrule
+Pillar et al.\ (2016), about \SI{2.1e12}{m^2} & \SI{-0.84}{Sv} & \SI{-0.40e-10}{Sv\,N^{-1}} \\
+Current run, spun-up state, \SI{2.6e12}{m^2} & \SI{-0.89}{Sv} & \SI{-0.34e-10}{Sv\,N^{-1}} \\
+Current run, from rest, same cells & \SI{-0.89}{Sv} & \SI{-0.34e-10}{Sv\,N^{-1}} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Per unit area the current run is \SI{15}{\percent} below theirs. The spun-up and from-rest values are equal, as
+expected of an Ekman response, which depends on the section and not on the state. Our monthly fields are
+interpolated linearly in time, so the anomaly also ramps up over the month before; the two fields before that give
+$+0.02$ and \SI{+0.03}{Sv}, the same sign change with lead that they report. Our band covers more area than theirs
+because it is made of whole grid rows.
+
+\section{The current run against the forward OMIP setup}
+\label{sec:omip}
+
+\textbf{Shared.} The eORCA1 mesh and bathymetry, CATKE and its parameters, GM/Redi at \SI{800}{m^2\,s^{-1}}, the
+biharmonic viscosity (50-day timescale), TEOS-10, the split Runge--Kutta time stepper with a split-explicit free
+surface and 300 substeps, and salinity restoring to WOA. The adjoint's ocean calls the forward model's closure
+constructor, so these stay in step.
+
+\textbf{Different, in the order we plan to close them.}
+\begin{enumerate}
+  \item \emph{Vertical coordinate:} static $z$ against $z^\star$. Next to test.
+  \item \emph{Vertical grid:} 40 levels against 70, with a \SI{1.5}{m} top cell. Scaling the 40-level memory,
+        70 levels fit one GH200 only if each Runge--Kutta stage is reversed on its own; not measured.
+  \item \emph{Time step:} \SI{2}{h} against \SI{1.5}{h}. Both ran 90 days forward and agreed.
+  \item \emph{Forcing:} prescribed ECCO4 fluxes against JRA55-do bulk formulae with runoff. This is kept on purpose:
+        it makes the controls the fluxes themselves, as in Pillar et al., and the user asked to keep ECCO4. The
+        cost is that surface temperature is not damped.
+  \item \emph{Sea ice:} none against a dynamic ice model. A simplified ice has been differentiated at \ang{2} only.
+  \item \emph{Advection:} third-order upwind against WENO. This stays: the frozen WENO adjoint is unstable on this
+        mesh (growth of 41--62 per step; report of 6 December).
+\end{enumerate}
+The launcher and the code disagree on a few defaults (levels, restoring strength, bulk-flux variant). Which one
+Simone's reference run used has to be read from its job script; we have not done that.
+
+\section{New results}
+\label{sec:new}
+
+\textbf{Spin-up} (Figure~\ref{fig:state}). Five years under ECCO4's 1993 fluxes, repeated each year so that the
+window still starts in January 1993. It ran in \SI{46}{min} on one GH200, \SI{9.3}{min} per model year.
+\begin{itemize}
+  \item The AMOC at \ang{26.5}N has an annual cycle of 13--\SI{19.5}{Sv} and no trend: its year-end values are
+        19.7, 19.0, 18.7, 19.1 and \SI{19.5}{Sv}.
+  \item The surface temperature drifts from ECCO4's January 1993: the rms difference at the five year-ends is 1.45,
+        1.76, 1.98, 2.15 and \SI{2.28}{\celsius}. It is slowing but has not stopped, as expected without surface
+        damping of temperature.
+  \item \emph{Correction to the last report.} The $\pm\SI{50}{Sv}$ equatorial cells in the global overturning panel
+        are still there at year 5, so they are not a spin-up transient as that report said. The panel is one
+        snapshot summed along grid rows; whether a time mean removes them is not checked.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{forward_state_spinup_ecco4_orca_nz40_5year_upwind3.png}
+\caption{The current run's state after the five-year spin-up, the start of the adjoint window. The global
+overturning is summed along grid rows. Dashed lines mark \ang{26.5}N and \SI{1000}{m}.}
+\label{fig:state}
+\end{figure}
+
+\textbf{The 90-day gradient from the spun-up state} (Figure~\ref{fig:maps}). The adjoint is bounded, with no
+non-finite value. The objective is \SI{15.14}{Sv}, against \SI{17.33}{Sv} from rest. Summed over the window, the
+gradients keep their pattern: the correlation with the from-rest gradients is 0.95 and 0.97 for the two stress
+components and 0.87 and 0.86 for heat and freshwater.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen_spunup5.png}
+\caption{Sensitivity of the 30-day-mean AMOC to surface fluxes held over the 90-day window, per unit area, from the
+spun-up state. Colors are logarithmic over three decades; smaller values are white.}
+\label{fig:maps}
+\end{figure}
+
+\textbf{Finite-difference check of the heat and freshwater gradients.} Each gradient was split into a grid-scale
+part (the deviation from $2\times2$ block means) and a smooth part (the block means). Central differences of the
+forward model were taken along each part at five step sizes, the largest moving the AMOC by 0.02--\SI{0.03}{Sv}.
+
+\begin{center}\small
+\begin{tabular}{@{}llcc@{}}
+\toprule
+Flux & Part & Share of the squared norm & Central difference relative to the adjoint \\
+\midrule
+Heat & grid-scale & \SI{37}{\percent} & 5--\SI{15}{\percent} lower \\
+Heat & smooth & \SI{63}{\percent} & 11--\SI{17}{\percent} lower \\
+Freshwater & grid-scale & \SI{39}{\percent} & 9--\SI{10}{\percent} lower (three largest steps) \\
+Freshwater & smooth & \SI{61}{\percent} & 15--\SI{17}{\percent} lower (three largest steps) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item The grid-scale part is sensitivity of the forward model, not an error of the adjoint. Smoothing the maps
+        would discard real signal.
+  \item The adjoint overestimates both fluxes' effect by 10--\SI{15}{\percent}, and the error does not shrink with
+        the step. For wind stress it was \SI{2}{\percent} (measured from rest; not repeated from the spun-up
+        state).
+  \item The forward response is not smooth at this amplitude: an increase moves the AMOC 10--\SI{25}{\percent}
+        more than the equal decrease in most scans, and the two smallest freshwater steps (AMOC change below
+        \SI{0.002}{Sv}) are 20--\SI{29}{\percent} off. Switches in convection would do this; that is a guess, not
+        a finding.
+\end{itemize}
+
+\section{Next steps}
+
+\begin{enumerate}
+  \item \textbf{$z^\star$ vertical coordinate} on the current run, with a 2-step Taylor check and a 90-day forward
+        run, as the first step toward the forward OMIP setup.
+  \item \textbf{A wind-stress finite-difference scan from the spun-up state}, to tell whether the
+        10--\SI{15}{\percent} error belongs to the flux controls or to the new state.
+  \item \textbf{Longer windows.} Everything in Pillar et al.\ beyond the Ekman response needs leads of a year or
+        more. At the measured cost a one-year gradient is about \SI{75}{min} on one GH200 after compilation, if the
+        adjoint stays bounded; that is untested beyond 90 days on this mesh.
+\end{enumerate}
+
+\textbf{Open.}
+\begin{itemize}
+  \item Surface temperature has no damping in the current run. Pillar et al.\ restore it over 2 months. Adding the
+        same would stop the drift and bring the heat-flux sensitivities closer to theirs.
+  \item A restart is not bit-identical: 12 steps from a restart differ from the uninterrupted run by \num{2e-6} in
+        the AMOC. Cause not found.
+  \item The Pillar column is from the published paper only. Time step, advection, eddy coefficients, the depth of
+        their maximum and their cost are not stated there.
+\end{itemize}
+
+\end{document}

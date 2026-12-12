@@ -1,7 +1,8 @@
 module OMIPAdjoint
 
 export omip_adjoint_setup, ecco_adjoint_setup, PrescribedFluxOcean,
-       OverturningStrength, BandOverturningStrength, SeaIceVolume, SeaIceArea, objective_host,
+       OverturningStrength, BandOverturningStrength, SeaIceVolume, SeaIceArea, OceanHeatContent, ocean_regions,
+       objective_host, load_jra55_forcing!,
        overturning_profile, row_overturning_geometry, forward_state,
        initial_state_adjoint, wind_speed_direction,
        roll_barotropic_substeps!, freeze_mixing!, freeze_buoyancy_gradients!, freeze_convective_flux!,
@@ -20,13 +21,15 @@ using Oceananigans.Units: days
 using Oceananigans.Architectures: CPU, ReactantState, architecture, on_architecture,
                                   convert_to_device, AbstractArchitecture
 using Oceananigans.Grids: AbstractGrid, ExponentialDiscretization, LatitudeLongitudeGrid, inactive_node, peripheral_node,
-                          λnode, φnode, znode, Center, Face, Periodic, Bounded, Flat, volume_kernel_parameters
-using Oceananigans.Operators: Δxᶜᶠᶜ, Δzᶜᶠᶜ, Δyᶠᶜᶜ, Δzᶠᶜᶜ, Azᶜᶜᶜ, ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, intrinsic_vector,
+                          λnode, φnode, znode, Center, Face, Periodic, Bounded, Flat, volume_kernel_parameters,
+                          OrthogonalSphericalShellGrid, topology
+using Oceananigans.Operators: Δxᶜᶠᶜ, Δzᶜᶠᶜ, Δyᶠᶜᶜ, Δzᶠᶜᶜ, Azᶜᶜᶜ, Azᶠᶜᶜ, Azᶜᶠᶜ, ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, intrinsic_vector,
                               Δxᶜᶜᶜ, Δyᶜᶜᶜ, Δxᶠᶜᶜ, Δyᶜᶠᶜ, ℑxyᶠᶜᵃ, ℑxyᶜᶠᵃ
-using Oceananigans.BoundaryConditions: fill_halo_regions!, cache_boundary_conditions!
+using Oceananigans.BoundaryConditions: fill_halo_regions!, cache_boundary_conditions!,
+                                       FieldBoundaryConditions, FluxBoundaryCondition
 using Oceananigans.Fields: Field, CenterField, interior, interpolate!, instantiated_location
 using Oceananigans.OutputReaders: FieldTimeSeries, cpu_interpolating_time_indices
-using Oceananigans.ImmersedBoundaries: ImmersedBoundaryGrid, GridFittedBottom
+using Oceananigans.ImmersedBoundaries: ImmersedBoundaryGrid, GridFittedBottom, ImmersedBoundaryCondition
 using Oceananigans.OrthogonalSphericalShellGrids: TripolarGrid
 using Oceananigans.BuoyancyFormulations: BuoyancyFormulations, BuoyancyForce
 using Oceananigans.Coriolis: HydrostaticSphericalCoriolis, EnstrophyConserving
@@ -44,7 +47,7 @@ using Oceananigans.Models.HydrostaticFreeSurfaceModels.SplitExplicitFreeSurfaces
 
 using NumericalEarth: OceanOnlyModel, OceanSeaIceModel, EarthSystemModel, PrescribedAtmosphere, PrescribedRadiation,
                       SurfaceRadiationProperties, regrid_bathymetry
-using NumericalEarth.Oceans: ocean_simulation, TwoColorRadiation, absorption_coefficient, equivalent_chlorophyll
+using NumericalEarth.Oceans: Oceans, ocean_simulation, TwoColorRadiation, absorption_coefficient, equivalent_chlorophyll
 using NumericalEarth.Bathymetry: ORCAGrid
 using NumericalEarth.SeaIces: sea_ice_simulation
 using NumericalEarth.Radiations: SeaIceAlbedo
@@ -53,13 +56,14 @@ using NumericalEarth.DataWrangling.WOA: WOAAnnual, WOAMonthly
 using NumericalEarth.DataWrangling.ORCA: ORCAOne
 using NumericalEarth.DataWrangling.SeaWiFS: SeaWiFSMonthly
 using NumericalEarth.DataWrangling.ECCO: ECCO4Monthly
+using NumericalEarth.DataWrangling: default_download_directory
 using NumericalEarth.DataWrangling.JRA55: RepeatYearJRA55, JRA55PrescribedAtmosphere, JRA55PrescribedRadiation
 using NumericalEarth.EarthSystemModels: default_sea_ice, reference_density, heat_capacity, ocean_surface_velocities
 using NumericalEarth.EarthSystemModels.InterfaceComputations: ComponentInterfaces, net_fluxes, FixedIterations,
                                                               InterfaceTemperatureMeltwater
 
 using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_advection, exponential_scale, νhb,
-                       ncar_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar,
+                       ncar_atmosphere_ocean_fluxes, corrected_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar,
                        ncar_atmosphere_sea_ice_fluxes, corrected_ice_ocean_heat_flux, saturation_enhanced_humidities
 
 using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, compute_tendencies!,
@@ -81,6 +85,7 @@ using DocStringExtensions: TYPEDSIGNATURES
 include("ocean_only_model.jl")
 include("prescribed_flux_ocean.jl")
 include("overturning.jl")
+include("heat_content.jl")
 include("forward_state.jl")
 include("rolled_substeps.jl")
 include("frozen_mixing.jl")

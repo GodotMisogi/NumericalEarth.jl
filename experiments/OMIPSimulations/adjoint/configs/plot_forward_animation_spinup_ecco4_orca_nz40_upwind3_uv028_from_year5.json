@@ -1,0 +1,7 @@
+{
+  "_comment": "Movie of the two years after year 5 with the grid-scaled Laplacian viscosity, a snapshot every 36.5 days.",
+  "results": "results/spinup_ecco4_orca_nz40_upwind3_uv028_from_year5.jld2",
+  "output": "papers/figures/forward_animation_spinup_ecco4_orca_nz40_upwind3_uv028_from_year5.mp4",
+  "title": "Years 5–7 of the spin-up with Laplacian viscosity (eORCA1 × 40)",
+  "framerate": 4
+}

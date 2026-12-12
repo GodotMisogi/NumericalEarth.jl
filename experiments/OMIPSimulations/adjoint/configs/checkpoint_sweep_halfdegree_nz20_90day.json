@@ -1,0 +1,6 @@
+{
+  "_comment": "Predicted 0.5° 90-day gradient time on 4 to 30 checkpoints, from the piece times of Vista 1181145 (checkpoint_sweep.jl).",
+  "benchmark": "results/benchmark_halfdegree_nz20_90day_c24_split.jld2",
+  "checkpoints": [4, 6, 8, 12, 17, 24, 30],
+  "output": "results/checkpoint_sweep_halfdegree_nz20_90day.jld2"
+}

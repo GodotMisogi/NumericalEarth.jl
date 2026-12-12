@@ -1,0 +1,237 @@
+% Advisor report: what the sharding ("parallel") test set on Reactant 0.2.311 is and what it found; first issued
+% 4 December 2026 with the three probes queued, revised 6 December with their results and the setup error. Build with `latexmk -pdf omip_adjoint_sharding_advisor_report_20261204.tex` in this directory.
+% Detail: findings 26, 27, 51 and the 12-04 to 12-06 entries of the repository-root LOGBOOK.md; the measurements behind Section 2 are
+% in omip_amoc_adjoint_performance_report_20261204.tex.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{tikz}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-2em}\textbf{One adjoint window on several GPUs: the sharding test set}\\[2pt]
+       \large What ran on 4--6 December, and what it found\vspace{-0.4em}}
+\date{6 December 2026 (first issued 4 December)\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+\begin{enumerate}
+  \item \textbf{The test set asks one question:} can the ocean model and its adjoint run with the grid divided over
+        two GPUs, and give the same objective and gradients as on one GPU? Dividing one grid over devices is called
+        \emph{sharding}.
+  \item \textbf{It is three small jobs}, the \ang{2} 8-step gradient in three layouts (Table~\ref{tab:jobs}). They
+        are the same three that failed on 25--26 November, rerun on Reactant 0.2.311.
+  \item \textbf{Result: the sharded model now builds on two GPUs, under both runtimes.} All three jobs ran on
+        5 December and none built. The two upstream fixes work; what stopped the jobs after that were four errors
+        on our side of the interface (Section~\ref{sec:cause}), fixed on 6 December.
+  \item \textbf{It does not run yet.} Compiling the sharded time step aborts inside XLA, the compiler under
+        Reactant, on both runtimes. This is the first failure of the test set that is in the compiler and not in
+        the setup, and the next thing to reduce and report.
+  \item \textbf{It is a correctness test, not a speed test.} Eight steps at \ang{2} say whether sharding works. They
+        say nothing about how fast a sharded \ang{0.5} gradient would be.
+  \item \textbf{Why it matters:} one GH200 holds the adjoint up to \ang{0.5} with 40 levels. At \ang{0.25} one
+        reverse stage needs about \SI{106}{GiB}, more than the device has. Sharding is the only route past that.
+\end{enumerate}
+
+\section{Two kinds of parallel, and which one this is}
+
+The adjoint work uses GPUs in parallel in two separate ways (Figure~\ref{fig:levels}).
+
+\textbf{Across windows (works, not part of this test).} A calibration sums misfits over several time windows. Each
+window runs whole on its own GPU, as one MPI rank, and the ranks add their misfits and gradients. Four 90-day windows
+on four GH200s take the time of one (\SI{1.6}{min} per iteration at \ang{2}). This buys throughput. It does nothing
+for a window that is too large for one GPU.
+
+\textbf{Within a window (this test).} One window's grid is cut into pieces, one per GPU. Oceananigans does this with
+\texttt{Distributed(ReactantState(); partition)}, and Reactant compiles the time step and its reverse pass for the
+divided arrays. The test uses \texttt{Partition(2, 1)}: the $180\times60$ grid cut once in longitude into two
+$90\times60$ halves. This buys memory, and possibly wall time for one long window.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\small, x=1cm, y=1cm]
+  % across windows
+  \node[anchor=west] at (0, 2.35) {\textbf{Across windows} (MPI, works)};
+  \foreach \i/\m in {0/Jan, 1/Apr, 2/Jul, 3/Oct} {
+    \draw[fill=blue!12] (1.55*\i, 0.9) rectangle ++(1.35, 1.1);
+    \node at (1.55*\i + 0.675, 1.6) {\m};
+    \node at (1.55*\i + 0.675, 1.2) {\footnotesize GPU \the\numexpr\i+1\relax};
+  }
+  \node[anchor=west] at (0, 0.55) {\footnotesize four whole grids; misfits and gradients summed};
+  % within a window
+  \node[anchor=west] at (8.2, 2.35) {\textbf{Within a window} (sharding, this test)};
+  \draw[fill=orange!18] (8.2, 0.9) rectangle ++(2.3, 1.1);
+  \draw[fill=orange!35] (10.5, 0.9) rectangle ++(2.3, 1.1);
+  \node at (9.35, 1.6) {west half};
+  \node at (9.35, 1.2) {\footnotesize GPU 1};
+  \node at (11.65, 1.6) {east half};
+  \node at (11.65, 1.2) {\footnotesize GPU 2};
+  \node[anchor=west] at (8.2, 0.55) {\footnotesize one grid, one window, cut in longitude};
+\end{tikzpicture}
+\caption{The two levels of parallel computation. The test set concerns only the right-hand one.}
+\label{fig:levels}
+\end{figure}
+
+It is also not the split of a time step into its three Runge--Kutta stages (\texttt{split\_stages}), which halves
+the memory of a reverse step on a single GPU. The three probes run the unsplit step, so that their results compare
+directly with November's.
+
+\section{The three jobs}
+
+Each job runs \texttt{sharding\_probe.jl} on the \ang{2}, 20-level ECCO4 prescribed-flux ocean: 8 steps of
+\SI{2}{h}, gradient of the overturning strength on 3 checkpoints. It does the sharded case first and then the same
+on one device, each in six stages attempted separately: build the model, save its state, compile the forward
+window, run it, compile the checkpointed gradient, run it. A failed stage is reported with its stack trace and the
+job continues, so one job shows how far sharding gets.
+
+\textbf{Pass:} the sharded objective and every forcing gradient equal the single-device ones to rounding. The
+single-device objective on 0.2.309 was \SI{24.1308164238}{Sv}.
+
+The jobs differ in Reactant's \emph{runtime}, the layer that owns the device arrays. PJRT is the default, used by
+every result so far, and lives in one process. IFRT is the distributed runtime, and the only one that can span
+processes and therefore nodes. That matters for the hardware: a Lonestar6 A100 node has three GPUs, so one process
+can reach two of them, while a Vista node has one GH200, so two GPUs there means two processes on two nodes.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}>{\raggedright\arraybackslash}p{0.3\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}@{}}
+\toprule
+Job & Layout & On 0.2.309 (25--26 November) & On 0.2.311 (5 December) \\
+\midrule
+LS6 3643988 \texttt{ShardP311} & PJRT, one process, two A100s
+  & Build failed. Copying a host array into a sharded array wrote all of it into the first piece (Reactant.jl
+    \#3844).
+  & Copies pass. Grid and model build, but on a grid that is no longer sharded. Stops when the simulation is
+    made, on an infinite stop time. \\
+\addlinespace
+Vista 1193699 \texttt{ShardV311} & IFRT, two processes on two GH200 nodes
+  & Build failed. The copy targeted the first device, which the second process cannot address (Reactant.jl
+    \#3847).
+  & Copies pass. Stops at the first kernel after the grid is rebuilt: sharded and unsharded arrays meet
+    (the error message cites Reactant.jl \#2234). \\
+\addlinespace
+LS6 3643989 \texttt{ShardI311} & IFRT, one process, two A100s
+  & Build passed the copies and failed at the first kernel with the same \#2234 message.
+  & The same. \\
+\bottomrule
+\end{tabular}
+\caption{The test set. On neither version did a job get as far as compiling a time step. The single-device half
+of every job reproduces the 0.2.309 objective, \SI{24.1308164238}{Sv}.}
+\label{tab:jobs}
+\end{table}
+
+The first job is the one to watch. PJRT is the runtime of all existing results, and it does not carry IFRT's cost:
+the same single-device gradient call takes about ten times longer under IFRT (\SI{79}{s} against \SI{7.7}{s}
+on an A100 with 0.2.311; \SI{84}{s} to \SI{85}{s} on a GH200). If sharding works under PJRT, a multi-GPU
+Lonestar6 node can hold a larger window with no such penalty.
+
+\textbf{State of 0.2.311 itself.} On one device it reproduces 0.2.309. The 2-step check passes: the forward
+window agrees with the CPU twin to \num{8e-13}, and the gradient agrees with finite differences to \num{2.2e-4}.
+The 8-step check gives the same numbers as on 0.2.309, digit for digit, including that run's
+\num{4.3e-3} disagreement with finite differences.
+
+\section{What stopped the jobs}
+\label{sec:cause}
+
+\textbf{The grid lost its sharding during the model build.} Our own grid builds correctly on both clusters, with
+every array divided or replicated. The model constructor then rebuilds it:
+\begin{enumerate}
+  \item Oceananigans builds the sharded tripolar grid with the wrong kind of northern boundary. The single-device
+        grid is folded at the north. The sharded one is marked as connected to a neighbouring piece, as a
+        northern boundary between two MPI ranks would be.
+  \item The free-surface solver takes 50 short steps per time step. Between MPI ranks it avoids exchanging data
+        on each of them by widening the grid's edge rows (halos), here from 8 to 38. It does this for any
+        connected boundary, so it does it here, where nothing needs it: the sharded arrays are whole.
+  \item The routine that widens the tripolar grid builds the new grid on the host and returns it with no array
+        sharded, beside a bottom-height field that still is.
+\end{enumerate}
+IFRT refuses the mixture, with a message that points at an unimplemented feature (\#2234), which is why this looked
+like an upstream gap. PJRT accepts it and carries on with an unsharded grid, so the first job's progress on
+5 December was not a sharded result. The full stack trace of the failure is recorded with the job logs.
+
+\textbf{The stop time.} NumericalEarth gives a Reactant simulation no stop time, because Reactant cannot compile
+one. The rule did not recognise the sharded architecture, which received an infinite stop time instead.
+
+\textbf{Two smaller errors behind those.} Our forcing reader wrote each month into a slice of a sharded
+four-dimensional array, which Reactant's copy does not support; it now assembles the series on the host and copies
+it once. And one line of our surface-flux kernel mixed an integer zero with a floating-point one, which compiles on
+one device and not on a sharded grid; the reason for the difference is not understood.
+
+\textbf{Fixes (6 December, working copy, not committed).} The sharded grid is given the single-device grid's
+folded boundary when it is built, in our package, with a note that the correction belongs in Oceananigans. The
+stop-time rule now looks through the distributed wrapper. With these and the two smaller ones, the sharded model
+builds on two A100s in 5.4 minutes under PJRT and under IFRT (LS6 3648957 and 3648958), and its state reads back
+to the host.
+
+\textbf{What stops it now.} Compiling the forward window of that model aborts inside XLA's partitioner, the pass
+that divides each operation over the devices, on an update of part of a sharded array (a consistency check on
+array layouts fails). Both runtimes fail identically, and a laptop run on two virtual CPU devices fails in the
+same routine. It is a crash of the process, not an error message, so the jobs end there without their
+single-device half.
+
+\textbf{A separate problem, found on the way.} The single-device 2-step check now crashes on the Lonestar6 A100s
+with an illegal memory access, from the unmodified shared code as well. It is not caused by the sharding fixes and
+has not been investigated. One other job that had loaded the fixes ran out of GPU memory; whether the fixes
+caused that is not established, so they are kept out of the shared copy of the code for now.
+
+\section{What a pass would and would not settle}
+
+\begin{itemize}
+  \item \textbf{Settled by a pass:} the sharded model builds, steps and differentiates, and the checkpointed
+        gradient (which restores sharded arrays from host copies at every checkpoint) is correct on two devices.
+  \item \textbf{Not settled:} speed, memory per GPU, more than two pieces, the split-stage step that \ang{0.5}
+        needs, and any resolution above \ang{2}. A pass under IFRT only would leave the tenfold slowdown to
+        explain before relying on it.
+  \item \textbf{A failure is still useful} if it is a new one further along: every failure so far was in the
+        build, before any compiled step.
+\end{itemize}
+
+\section{Why sharding is needed, and when}
+
+A reverse stage needs about \SI{5.5}{kB} of device memory per cell. A GH200 has \SI{96}{GB}.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrl@{}}
+\toprule
+Grid & Cells & One reverse stage & Fits one GH200 \\
+\midrule
+\ang{0.5}, 20 levels & \num{5.18e6} & \SI{26.4}{GiB} & yes \\
+\ang{0.5}, 40 levels & \num{10.4e6} & \SI{42.8}{GiB} & yes, with split stages only \\
+\ang{0.25}, 20 levels (extrapolated) & \num{20.7e6} & $\approx\SI{106}{GiB}$ & no \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+So nothing running today needs sharding. It becomes necessary at \ang{0.25}, and possibly earlier if the next target
+(\ang{1} on the eORCA grid with 40 levels and WENO advection, closer to the forward OMIP configuration) needs more
+memory per cell than the present upwind scheme. That has not been measured.
+
+\section{Next steps}
+
+\begin{itemize}
+  \item \textbf{Reduce the XLA abort} to a small reproducer and report it to Reactant. Sharding cannot go further
+        until it is fixed or avoided.
+  \item \textbf{Read the two-node rerun} (Vista 1198929), expected to abort in the same place.
+  \item \textbf{Find the single-device crash on Lonestar6}, and settle whether the forcing change costs memory,
+        before the fixes go into the shared code.
+  \item \textbf{Report the topology error to Oceananigans}, so that the correction can leave our package. Not
+        yet done.
+  \item \textbf{Once a sharded step compiles:} compare objective and gradients with the single device, then split
+        stages, three pieces, and a \ang{1} 90-day gradient with time and memory per GPU.
+\end{itemize}
+
+\end{document}

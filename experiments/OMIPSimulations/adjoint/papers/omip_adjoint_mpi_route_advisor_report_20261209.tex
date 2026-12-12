@@ -1,0 +1,219 @@
+% Advisor report: the sharding blocker reported upstream, a second route to several GPUs per window (Oceananigans'
+% MPI decomposition with Reactant inside each rank), and the move to Reactant 0.2.312; 9 December 2026.
+% Follows omip_adjoint_sharding_advisor_report_20261204.tex. Build with
+% `latexmk -pdf omip_adjoint_mpi_route_advisor_report_20261209.tex` in this directory.
+% Detail: the 12-07 to 12-09 entries of the repository-root LOGBOOK.md.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{tikz}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-2em}\textbf{One adjoint window on several GPUs: a second route}\\[2pt]
+       \large The sharding blocker reported, MPI ranks under Reactant, and Reactant 0.2.312\vspace{-0.4em}}
+\date{9 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+\begin{enumerate}
+  \item \textbf{Sharding is blocked in the compiler, and the cause is now reported.} The abort that stopped the
+        sharded forward window on 6 December was cut down to three operations and reported as Reactant.jl
+        \href{https://github.com/EnzymeAD/Reactant.jl/issues/3921}{\#3921} (8 December). Nobody had reported it
+        before. It still aborts on the newest Reactant, 0.2.312.
+  \item \textbf{A second route works for a small forward model.} Instead of letting XLA divide the arrays, each GPU
+        runs its own MPI process, as NumericalEarth's ordinary multi-GPU simulations do, and Reactant compiles each
+        process's piece, with the edge exchanges between pieces inside the compiled step. On two CPU processes the
+        result equals the single-process model bit for bit. On two A100s it equals the CPU model to the rounding of
+        a single-GPU Reactant run. Both hold with each step compiled separately and with the steps compiled as one
+        loop.
+  \item \textbf{It is far from the OMIP adjoint.} The test model is a $16\times8\times4$ box with an explicit free
+        surface. Not yet tried: the tripolar grid and its northern fold, the split-explicit free surface, the OMIP
+        model, and, above all, \emph{the gradient}. Whether Reactant can differentiate through its MPI calls
+        decides whether this route serves the adjoint at all, and is the next test.
+  \item \textbf{It took five small changes to Oceananigans}, which today treats every Reactant ``distributed''
+        architecture as sharded, and two workarounds for Reactant limitations, one of which 0.2.312 fixes.
+  \item \textbf{The shared environments moved to Reactant 0.2.312 today.} It needed a one-line fix in our
+        surface-flux kernel, which also explains the ``not understood'' compile failure of the 6 December report.
+        With the fix, 0.2.312 reproduces 0.2.311 digit for digit on the \ang{2} reference checks.
+\end{enumerate}
+
+\section{The sharding blocker}
+
+The sharded \ang{2} model builds on two GPUs since 6 December, and compiling its forward window aborts in XLA's
+partitioner (\texttt{spmd\_partitioner.cc:6104}). The window that aborts is a module of 108,846 lines. Successive
+cuts, each compiled on two A100s, left three operations that abort the same way:
+\begin{enumerate}
+  \item the transpose of a sharded $16\times8$ array;
+  \item a slice of a second sharded array, 20 wide along the sharded dimension;
+  \item a write of the slice into part of the transposed array (\texttt{dynamic\_update\_slice}).
+\end{enumerate}
+XLA checks that the piece to be written and the place it goes have the same memory layout, finds them transposed
+relative to each other, and stops the process. Without the transpose, or with a second array 16 wide, it compiles.
+In the model these are a three-dimensional field updated from an array padded to 200 points along $x$. The three
+operations abort on two A100s and on two host CPU devices, under both of Reactant's runtimes.
+
+A search of Reactant.jl, Enzyme-JAX, XLA and JAX found no earlier report. The nearest is an open XLA pull request
+(\#54800) that changes the same routine. It aligns the \emph{division} of the two arrays over devices; in \#3921 the
+divisions already agree and only the layouts differ, so it is probably not a fix (untested). A second abort, at
+line 5571 of the same file, occurs only on CPU devices; it is reduced and held, since it does not affect GPUs.
+
+No workaround on our side has been found, so sharding waits on XLA.
+
+\section{The second route: MPI ranks, each compiled by Reactant}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\small, x=1cm, y=1cm]
+  \node[anchor=west] at (0, 2.45) {\textbf{Sharding} (blocked, \#3921)};
+  \draw[fill=orange!18] (0, 0.9) rectangle ++(2.3, 1.1);
+  \draw[fill=orange!35] (2.3, 0.9) rectangle ++(2.3, 1.1);
+  \node at (1.15, 1.6) {GPU 1}; \node at (3.45, 1.6) {GPU 2};
+  \draw[dashed] (-0.15, 0.75) rectangle (4.75, 2.15);
+  \node[anchor=west] at (0, 0.45) {\footnotesize one program; XLA divides the arrays and the exchanges};
+  \node[anchor=west] at (8.2, 2.45) {\textbf{MPI ranks} (this report)};
+  \draw[fill=blue!12] (8.2, 0.9) rectangle ++(2.3, 1.1);
+  \draw[fill=blue!25] (11.0, 0.9) rectangle ++(2.3, 1.1);
+  \node at (9.35, 1.6) {GPU 1}; \node at (12.15, 1.6) {GPU 2};
+  \draw[dashed] (8.05, 0.75) rectangle (10.65, 2.15);
+  \draw[dashed] (10.85, 0.75) rectangle (13.45, 2.15);
+  \draw[<->, thick] (10.5, 1.2) -- (11.0, 1.2);
+  \node[anchor=west] at (8.2, 0.45) {\footnotesize a program per process; edge columns sent by MPI};
+\end{tikzpicture}
+\caption{The two ways to divide one window's grid over GPUs. Dashed boxes are processes. In both, Reactant compiles
+the time step; they differ in who divides the grid and moves the edges.}
+\label{fig:routes}
+\end{figure}
+
+NumericalEarth's multi-GPU simulations already divide the grid this way: \texttt{Distributed(GPU())} gives each
+MPI process one piece, and Oceananigans exchanges the edge rows (halos) between neighbours with MPI messages. With
+Reactant, the same constructor takes a Reactant child architecture,
+\texttt{Distributed(ReactantState())}, but Oceananigans then hands the grid to XLA as one sharded array and turns
+its own exchanges off. That is the sharding of Section~2. The test here keeps the MPI processes and
+Oceananigans' exchanges, and lets Reactant compile each process's piece. Reactant records the MPI calls as
+operations inside the compiled step, so the messages travel without leaving it; on GPUs it turns them into NCCL
+transfers between devices.
+
+\textbf{The test.} A hydrostatic model on a $16\times8\times4$ periodic channel with one tracer and an explicit free
+surface, divided in $x$ over two processes, five steps. Each process compares its piece with the same model run
+serially on the CPU without Reactant. The steps are compiled two ways: one at a time, and steps 2--5 as one compiled
+loop.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.2\textwidth}>{\raggedright\arraybackslash}p{0.44\textwidth}@{}}
+\toprule
+Run & Reactant & Against the serial CPU model \\
+\midrule
+Two CPU processes (laptop) & 0.2.311, 0.2.312 & equal bit for bit in $u$, $v$, $\eta$ and the tracer \\
+\addlinespace
+Two A100s, one node (LS6 3659284) & 0.2.311 & $|\Delta u| \le \num{4e-19}$, $|\Delta\eta| \le \num{1.1e-16}$,
+  $|\Delta c| \le \num{7e-24}$: the same as a single-GPU Reactant run \\
+\addlinespace
+Two A100s, one node (LS6 3659283) & 0.2.312 & the same \\
+\bottomrule
+\end{tabular}
+\caption{The MPI route on the small model. Each row holds for steps compiled singly and as one loop.}
+\label{tab:mpi}
+\end{table}
+
+\textbf{What it took.}
+\begin{itemize}
+  \item \textbf{Five changes to Oceananigans} (a patched copy, not our code): its Reactant extension assumes every
+        distributed Reactant architecture is sharded. Narrowing that assumption to the sharded case, in four
+        places, and admitting the MPI case to Oceananigans' distributed-grid type is enough for the model to build.
+        These belong upstream and would be a pull request to Oceananigans.
+  \item \textbf{A Reactant bug, fixed in 0.2.312.} On 0.2.311 a received edge array of more than one dimension
+        could be read before the message arrived, so the received halos were zeros. Reduced to plain Reactant and
+        drafted as an issue; not posted, since 0.2.312 fixes it.
+  \item \textbf{A Reactant limitation on GPUs.} Reactant's translation of MPI to NCCL accepts one send and one
+        receive per wait, and NCCL matches messages by order rather than by label. The exchange therefore posts each
+        send with its matching receive and waits for the pair, in the same order on every process. This is exact on
+        CPUs too.
+  \item \textbf{Cluster setup.} On Lonestar6, MPI would not start in our container: the host selects a network
+        provider the container's MPI library lacks. The job script now chooses one it has.
+\end{itemize}
+
+\textbf{How the routes compare.} Sharding, if XLA is fixed, needs no changes to Oceananigans' numerics and
+differentiates like the single-device model. The MPI route reuses the exchanges that already run NumericalEarth's
+multi-GPU simulations, should extend across nodes as they do (not yet tried under Reactant), and avoids the
+partitioner entirely; but every exchange is
+an MPI call that the reverse pass has to run backwards, and that has not been tried.
+
+\section{Reactant 0.2.312}
+
+0.2.312 is the newest release. Moving the adjoint environments to it changes only Reactant and its binary package.
+On the shared code the \ang{2} model then failed to compile, in the surface-flux kernel:
+
+\begin{center}
+\texttt{ifelse(inactive, zero(grid), restoring\_salinity\_flux(\ldots))}
+\end{center}
+
+With salinity restoring off, the second branch returned the integer \texttt{0}. \texttt{ifelse} does not convert
+its arguments, so the result is ``a floating-point number or an integer''. Julia on a CPU or a GPU stores either
+without complaint. Reactant must translate the kernel into XLA operations, and a value that may be either type
+has no translation. 0.2.311 let it through on one device and not on a sharded grid; 0.2.312 rejects it everywhere.
+This is the failure the 6 December report listed as not understood. The fix returns a floating-point zero of the
+salinity's type; with 0.2.311 it stores the same value, so earlier results are unchanged.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Check (\ang{2}, 20 levels) & 0.2.311 & 0.2.312 with the fix \\
+\midrule
+2 steps: forward window against the CPU twin & \num{8.12e-13} & \num{8.12e-13} (Vista 1206322) \\
+2 steps: gradient against finite differences & \num{2.19e-4} & \num{2.19e-4}, the same digits \\
+8 steps: objective & \SI{24.1308164}{Sv} & \SI{24.1308164}{Sv} (Vista 1206323) \\
+8 steps: gradient against finite differences & \num{4.26e-3} & \num{4.26e-3}, the same digits \\
+\bottomrule
+\end{tabular}
+\caption{0.2.312 against 0.2.311 on the reference checks. The 8-step disagreement with finite differences is the
+one 0.2.309 and 0.2.311 also give; it is a property of the check, not of the version.}
+\label{tab:r312}
+\end{table}
+
+The fix and 0.2.312 are in the shared code and environments since 12:18 today, and the 0.2.311 environments are
+kept for a rollback. The same two checks from the shared code on Lonestar6 A100s agree: the 2-step forward
+window is within \num{8.02e-13} of the CPU twin and its gradient within \num{2.19e-4} of finite differences
+(3659531); the 8-step check gives the objective, gradient and finite difference of the A100 reference run of 13 November
+digit for digit (3659532). The 2-step check also ran to the end on an A100, where on 6 December it had crashed
+with an illegal memory access. The eORCA1 runs queued on Vista will be the first on 0.2.312 at that resolution.
+
+\section{What this settles and what it does not}
+
+\begin{itemize}
+  \item \textbf{Settled:} Reactant can compile an Oceananigans model whose halos are exchanged by MPI, on CPUs and on
+        GPUs through NCCL, and it gives the serial answer.
+  \item \textbf{Not settled:} the gradient through those exchanges; the tripolar grid, whose northern fold is an
+        exchange of its own; the split-explicit free surface, which on MPI widens the halos and exchanges less
+        often; more than two processes; speed and memory per GPU; anything at OMIP size.
+\end{itemize}
+
+\section{Next steps}
+
+\begin{itemize}
+  \item \textbf{Differentiate the small MPI model} on two processes and compare the gradient with the serial one.
+        This decides whether the MPI route serves the adjoint. If Reactant cannot run the MPI calls backwards, the
+        route is useful for the forward model only, and the adjoint waits on \#3921.
+  \item \textbf{If it can:} the tripolar grid with its fold and the split-explicit free surface on the small model,
+        then the \ang{2} OMIP model, then a gradient against the single device.
+  \item \textbf{Offer the Oceananigans changes upstream}, with the topology fix of 6 December; neither is reported yet.
+  \item \textbf{Follow \#3921}, and test XLA \#54800 if it merges.
+\end{itemize}
+
+\end{document}

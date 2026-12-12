@@ -3,11 +3,16 @@
 % The structure follows the AGU template (Key Points, Abstract, Plain Language Summary, Open Research); the class
 % is `article` until `agujournal2019.cls` is added. Text in \pending{...} waits on a result or a decision.
 % Numbers come from the repository-root LOGBOOK.md (finding and job numbers in the comments).
+% Revised 9 December 2026: the eORCA1 x 40 configuration (verification, cost, stability, sensitivities from a
+% spun-up state, the grid-scale structure of the flux sensitivities); sources are the advisor reports of 4, 6, 7
+% and 9 December in this directory.
 \documentclass[11pt]{article}
 
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath, amssymb}
 \usepackage{booktabs}
+\usepackage{makecell}
+\usepackage{array}
 \usepackage{graphicx}
 \usepackage{siunitx}
 \usepackage{xcolor}
@@ -24,39 +29,37 @@
 
 \title{A differentiable global ocean model on GPUs: exact adjoints, and why the linearized mesoscale closure is unstable}
 \author{\pending{Authors and affiliations}}
-\date{Draft of 21 November 2026}
+\date{Draft of 9 December 2026}
 
 \begin{document}
 \maketitle
 
 \section*{Key Points}
 \begin{itemize}
-  \item A GPU global ocean model with CATKE and GM/Redi closures is differentiated in reverse mode by Reactant
-        and Enzyme, and verified.
-  \item Compile time does not depend on the window: one step and its reverse pass are compiled once and driven by
-        binomial checkpointing.
+  \item A GPU global ocean model on the eORCA1 mesh with CATKE and GM/Redi is differentiated in reverse mode by
+        Reactant and Enzyme, and verified.
+  \item One step is compiled once and driven by binomial checkpointing; a 90-day gradient costs six forward
+        windows on one GPU.
   \item The adjoint explodes through the derivative of the isopycnal slopes and, at 1 degree, of the WENO
         weights; fixing the buoyancy gradients in derivatives, and linear advection at 1 degree, bound it.
 \end{itemize}
 
 \begin{abstract}
-We describe a differentiable configuration of a global ocean general circulation model that runs on graphics
-processing units. The model is Oceananigans on a tripolar grid, with a split-explicit free surface, WENO advection,
-the CATKE vertical mixing scheme and the Gent--McWilliams and Redi mesoscale closures. Reactant compiles one time
-step of the model and Enzyme differentiates it in reverse mode. The host program drives the compiled step and its
-reverse pass on a binomial checkpointing schedule, so the compile time (about 20 minutes) does not grow with the
-length of the window. A gradient of the Atlantic overturning with respect to monthly surface fluxes then costs
-3 minutes for 90 days and 10 minutes for a year at \ang{2} resolution on one GPU. Finite differences agree with the
-adjoint to \numrange{e-9}{e-8} where the objective is smooth. Over windows of months the adjoint grows by one
-e-fold per 17 hours and reaches \num{e23}, while twin forward experiments separate with an e-folding time of 12 to
-15 days. We trace the growth to single near-surface cells in which one step of the linearized model amplifies a
-perturbation 16 times. The amplification comes from the derivative of the isopycnal slopes in the mesoscale
-closure, which scales with the inverse of the stratification. Holding the buoyancy gradients constant in
-derivatives, with the forward model unchanged, reduces the one-step growth to 1.00 and bounds the 90-day adjoint
-at \ang{2}. At \ang{1} a second instability appears, in the derivative of the WENO advection weights; with
-linear upwind advection the \ang{1} 90-day adjoint is bounded as well. We show the resulting sensitivities of the
-overturning at \ang{26.5}N to wind stress, heat flux and freshwater flux by lead time, and report what still
-fails: the one-year window at \ang{2} has a further instability that these remedies do not remove.
+We describe a differentiable global ocean model that runs on graphics processing units: Oceananigans with a
+split-explicit free surface, the CATKE vertical mixing scheme and the Gent--McWilliams and Redi mesoscale closures,
+on tripolar grids and on the eORCA1 mesh with 40 levels. Reactant compiles one time step and Enzyme differentiates
+it in reverse mode. The host drives the compiled step and its reverse pass on a binomial checkpointing schedule,
+so the compile time does not grow with the window. On eORCA1 a 90-day gradient of the Atlantic overturning with
+respect to monthly surface fluxes costs 18 minutes on one GPU, six forward windows. Over months the adjoint grows
+by one e-fold per 17 hours although the forward model does not. We trace the
+growth to single cells in which one linearized step amplifies a perturbation 16 times, through the derivative of
+the isopycnal slopes. Holding the buoyancy gradients constant in derivatives bounds the 90-day adjoint at
+\ang{2}. At \ang{1} and on eORCA1 a second instability lies in the derivative of the WENO advection weights, and
+linear upwind advection removes it. The resulting 90-day adjoint on eORCA1 is within \SI{2}{\percent} of finite
+differences for wind stress and \SIrange{10}{15}{\percent} for heat and freshwater flux. From a spun-up state its
+local Ekman response is \SI{15}{\percent} below that of an MITgcm adjoint. The flux sensitivities have
+grid-scale structure that finite differences confirm; it comes from the forward velocity along staircase coasts,
+and Laplacian viscosity with no-slip walls halves it. A one-year window at \ang{2} remains unstable.
 \end{abstract}
 
 \section*{Plain Language Summary}
@@ -68,7 +71,9 @@ also find that over a few months the adjoint blows up even though the ocean mode
 is one formula, the slope of density surfaces, which is very sensitive where the ocean is weakly layered in winter.
 Treating that slope as fixed when taking derivatives removes the blow-up for three-month calculations on a coarse
 grid. On a finer grid a second formula, the weights of the advection scheme, has the same effect, and a simpler
-advection scheme removes it. A one-year calculation still fails for reasons we have not yet found.
+advection scheme removes it. On the grid of a standard one-degree ocean model, a three-month calculation then takes
+18 minutes on one graphics card and agrees with brute-force checks to a few percent for the winds. A one-year
+calculation still fails for reasons we have not yet found.
 
 \section{Introduction}
 
@@ -93,18 +98,22 @@ work extends that demonstration to a global configuration: a tripolar grid with 
 prognostic turbulence closure and mesoscale closures, forcing from reanalysis and state estimates, and windows of
 months, where the stability of the adjoint becomes the limiting factor.
 
-This paper makes three contributions.
+This paper makes four contributions.
 \begin{enumerate}
   \item We differentiate a global configuration of Oceananigans \citep{ramadhan2020, wagner2025oceananigans} with
-        realistic bathymetry, a tripolar grid, a turbulence closure with a prognostic equation \citep{wagner2025catke}
-        and mesoscale closures \citep{gent1990, redi1982}, in reverse mode on a GPU, and verify the gradient against
-        finite differences (Sections~\ref{sec:method} and~\ref{sec:verification}).
+        realistic bathymetry, tripolar grids and the eORCA1 mesh, a turbulence closure with a prognostic equation
+        \citep{wagner2025catke} and mesoscale closures \citep{gent1990, redi1982}, in reverse mode on a GPU, and
+        verify the gradient against finite differences (Sections~\ref{sec:method} and~\ref{sec:verification}).
   \item We show that compiling one step and driving it from the host with binomial checkpointing
-        \citep{griewank2000} makes the compile time independent of the window, and we give the costs
-        (Section~\ref{sec:cost}).
+        \citep{griewank2000} makes the compile time independent of the window, and we give the costs and the
+        memory from \ang{2} to \ang{0.5} (Section~\ref{sec:cost}).
   \item We find that the adjoint is unstable over months although the forward model is not, locate the instability
         in the derivative of the isopycnal slopes of the mesoscale closure, and show that holding the buoyancy
-        gradients fixed in derivatives, as the MITgcm adjoint does, removes it for 90-day windows (Section~\ref{sec:stability}).
+        gradients fixed in derivatives, as the MITgcm adjoint does, removes it for 90-day windows. At \ang{1} and
+        on eORCA1 the derivative of the WENO weights is a second source (Section~\ref{sec:stability}).
+  \item On eORCA1, from a spun-up state, we compute the sensitivity of the overturning at \ang{26.5}N to monthly
+        surface fluxes, compare it with \citet{pillar2016}, and trace the grid-scale structure of the heat and
+        freshwater flux sensitivities to the forward model's lateral boundary (Section~\ref{sec:results}).
 \end{enumerate}
 Unstable adjoints are known from eddy-permitting models, where the linearization about a chaotic trajectory grows
 without bound \citep{lea2000, kohl2002, hoteit2005}. The instability reported here is of a different kind. It occurs at
@@ -127,39 +136,59 @@ Section~\ref{sec:results} the AMOC sensitivities. Section~\ref{sec:limits} lists
 
 \subsection{Ocean model}
 
-The model solves the hydrostatic Boussinesq equations with Oceananigans' \texttt{HydrostaticFreeSurfaceModel}
-\citep{silvestri2025}, in the ocean-only configuration that NumericalEarth provides for the Ocean Model
-Intercomparison Project \citep[OMIP;][]{griffies2016}. Table~\ref{tab:model} lists the settings.
+The model solves the hydrostatic Boussinesq equations with Oceananigans' hydrostatic free-surface model
+(\texttt{HydrostaticFreeSurfaceModel}; \citealp{silvestri2025}), in the ocean-only configuration that NumericalEarth provides for the Ocean Model
+Intercomparison Project \citep[OMIP;][]{griffies2016}. Table~\ref{tab:model} lists the settings of the two
+configurations. The tripolar grids at \ang{2} and \ang{1} serve the diagnosis of the adjoint's instability
+(Section~\ref{sec:stability}). The eORCA1 configuration uses the mesh, bathymetry and closures of NumericalEarth's
+forward OMIP model and carries the verification, cost and sensitivity results.
 
 \begin{table}[ht]
 \centering\small
-\begin{tabular}{@{}lp{0.74\textwidth}@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.18\textwidth}>{\raggedright\arraybackslash}p{0.38\textwidth}%
+                >{\raggedright\arraybackslash}p{0.38\textwidth}@{}}
 \toprule
-Grid & tripolar, $180\times60\times20$ (about \ang{2}) and $360\times180\times20$ (about \ang{1}); exponential
-       vertical spacing to \SI{5500}{m}; fixed levels \\
-Bathymetry & ETOPO, regridded and smoothed, minimum depth \SI{20}{m}; grid-fitted immersed boundary; Central
-             American isthmus closed \\
-Equation of state & TEOS-10 polynomial \citep{roquet2015} \\
-Time stepping & split Runge--Kutta, third order, $\Delta t = \SI{2}{h}$ \\
-Free surface & split-explicit \citep{shchepetkin2005}; 50 barotropic substeps at \ang{2}, 100 at \ang{1} \\
-Advection & WENO, order 5 for momentum and 7 for tracers, explicit in the vertical \\
-Vertical mixing & CATKE \citep{wagner2025catke}, with a latitude-dependent background diffusivity \\
-Mesoscale closure & Gent--McWilliams skew flux and Redi diffusion \citep{gent1990, redi1982, griffies1998},
-                    $\kappa = \SI{800}{m^2/s}$, slopes tapered above \num{e-2} \citep{danabasoglu1995} \\
-Momentum closure & biharmonic viscosity with a 50-day damping time at the grid scale; implicit bottom drag \\
-Precision & 64-bit floating point \\
+ & Tripolar, \ang{2} and \ang{1} & eORCA1 \\
+\midrule
+Grid & $180\times60\times20$ and $360\times180\times20$; exponential vertical spacing to \SI{5500}{m}
+     & $360\times296\times40$, the eORCA1 mesh of the forward OMIP model, global with the Arctic \\
+Bathymetry & ETOPO, regridded and smoothed, minimum depth \SI{20}{m}; Central American isthmus closed
+           & that of the forward OMIP model; straits narrowed to 10--\SI{20}{km} \\
+Vertical coordinate & \multicolumn{2}{l}{fixed levels; grid-fitted immersed boundary} \\
+Equation of state & \multicolumn{2}{l}{TEOS-10 polynomial \citep{roquet2015}} \\
+Time stepping & \multicolumn{2}{l}{split Runge--Kutta, third order, $\Delta t = \SI{2}{h}$} \\
+Free surface & split-explicit \citep{shchepetkin2005}; 50 barotropic substeps at \ang{2}, 100 at \ang{1}
+             & split-explicit, 300 substeps \\
+Advection & WENO, order 5 for momentum and 7 for tracers; linear third-order upwind at \ang{1}
+            (Section~\ref{sec:stability})
+          & linear third-order upwind for momentum and tracers \\
+Vertical mixing & \multicolumn{2}{l}{CATKE \citep{wagner2025catke}, with a latitude-dependent background diffusivity} \\
+Mesoscale closure & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.78\textwidth}}{Gent--McWilliams skew flux and Redi diffusion
+                    \citep{gent1990, redi1982, griffies1998}, $\kappa = \SI{800}{m^2/s}$, slopes tapered above
+                    \num{e-2} \citep{danabasoglu1995}} \\
+Momentum closure & biharmonic viscosity with a 50-day damping time at the grid scale; implicit bottom drag
+                 & the same; in Section~\ref{sec:checkerboard} also a grid-scaled Laplacian viscosity and no-slip
+                   side walls \\
+Shortwave & absorbed at the surface & penetrating \\
+Salinity restoring & none & to the WOA monthly climatology, piston velocity \SI[parse-numbers=false]{1/6}{m/day} \\
+Precision & \multicolumn{2}{l}{64-bit floating point} \\
 \bottomrule
 \end{tabular}
-\caption{The forward model.}
+\caption{The forward model in its two configurations.}
 \label{tab:model}
 \end{table}
 
-The configuration departs from the OMIP base configuration where differentiation or cost required it. The levels
-are fixed instead of following the free surface. Vertical advection is explicit, because the adaptive implicit
-scheme keeps state on the host. Shortwave radiation is absorbed at the surface. There is no sea ice, no river
-runoff and no surface salinity restoring. Section~\ref{sec:limits} returns to these.
+Both configurations depart from the forward OMIP model where differentiation or cost required it. The levels are
+fixed instead of following the free surface ($z^\star$). Vertical advection is explicit, because the adaptive
+implicit scheme keeps state on the host. There is no sea ice and no river runoff, and the surface fluxes are
+prescribed (Section~\ref{sec:forcing}). On eORCA1 the forward OMIP model has 70 levels, WENO advection and a
+\SI{1.5}{h} step. We use 40 levels; upwind advection, because the WENO adjoint is unstable on this mesh
+(Section~\ref{sec:orca-stability}); and a \SI{2}{h} step, with which 90-day forward runs agree with those at
+\SI{1.5}{h}.
+Section~\ref{sec:limits} returns to these.
 
 \subsection{Forcing and controls}
+\label{sec:forcing}
 
 We use two forcings.
 \begin{itemize}
@@ -172,6 +201,14 @@ We use two forcings.
         linearly in time. The controls are those four fields on every month, the controls of \citet{pillar2016}.
         This forcing is used for the sensitivity results.
 \end{itemize}
+On eORCA1 the prescribed fluxes are joined by penetrating shortwave radiation and salinity restoring
+(Table~\ref{tab:model}); temperature is not restored. The windows on this mesh start either from the ECCO state of
+January 1993 or from a spin-up: five years under the 1993 fluxes, repeated each year so that the window still
+starts in January 1993. The spin-up took \SI{46}{min} on one GPU. Over the five years the overturning at
+\ang{26.5}N has an annual cycle of 13 to \SI{19.5}{Sv} and no trend, with year-end values of 19.7, 19.0, 18.7, 19.1
+and \SI{19.5}{Sv}. The surface temperature drifts away from ECCO's: its root-mean-square difference from the
+January 1993 state is 1.45, 1.76, 1.98, 2.15 and \SI{2.28}{\celsius} at the five year-ends, slowing but not
+stopped, as expected without temperature restoring.
 
 \subsection{Objective}
 
@@ -218,9 +255,17 @@ the forcing.
 
 The reverse sweep needs the states $\xx_{N-1}, \dots, \xx_0$ in reverse order. The host stores a fixed number $c$ of
 them and recomputes the others on the binomial schedule of \citet{griewank2000}, taken from Checkpointing.jl
-\citep{schanen2023}. The 90-day window of 1080 steps uses $c = 40$. \pending{Number of forward steps recomputed.}
+\citep{schanen2023}. The 90-day window of 1080 steps uses $c = 40$ at \ang{2} and $c = 24$ on eORCA1. On 24
+checkpoints Revolve recomputes 2.7 forward steps per reversed step over 90 days, against 1.0 over one day: the
+recomputation grows like $\log N/\log c$, and it is the only part of the cost that grows with the window.
 When $J$ is a time average, the adjoint receives the derivative of $J$ as an extra seed after each of the last
 reverse steps. Because $J$ is linear, that seed does not depend on the state.
+
+A reverse pass holds the intermediate values of a whole step, which at \ang{0.5} and on eORCA1 with some closures
+exceeds the memory of one GPU (Section~\ref{sec:cost}). We therefore also compile each of the three Runge--Kutta
+stages and its reverse pass separately, and let Revolve schedule $3N$ pieces. The result equals the whole-step
+gradient to rounding: six stages reproduce two steps bit for bit on a processor. It halves the memory of a reverse
+pass or more (Table~\ref{tab:memory}).
 
 \subsection{Stop-gradients in the closures}
 \label{sec:frozen}
@@ -293,6 +338,54 @@ $h = 0.1$, 0.05 and \SI{0.025}{N.m^{-2}} are 18.93, 18.94 and \SI{18.87}{Sv} per
 $\gvec^{\mathsf T}d$ is 18.82. The secants do not converge monotonically, as expected of a piecewise-smooth $J$,
 so the agreement cannot be tightened by reducing $h$.
 
+\subsection{eORCA1}
+\label{sec:orca-verification}
+
+On eORCA1 the compiled step equals the model run without Reactant on a processor to \num{4.1e-12} in $J$ after two
+steps. With nothing frozen, the 2-step gradient with respect to the wind stress passes the Taylor test: the ratio of
+the first-order remainder is \num{5.3e-6} with upwind advection and \num{2.9e-5} with WENO (stages reversed
+separately), and no adjoint field holds a non-finite value, including the southern rows where the extended mesh has
+zero metrics. Over 8 steps the frozen gradient is \num{2e-3} from first order, the size of the freezing error.
+
+Over 90 days we compare the frozen adjoint with central differences along $d = \gvec/\lVert\gvec\rVert$ for the
+wind stress, from the ECCO state (Figure~\ref{fig:fd-orca}, $\gvec^{\mathsf T}d = 8.98$):
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$h$ (\si{N.m^{-2}}) & 0.4 & 0.2 & 0.1 & 0.05 & 0.025 & 0.0125 & 0.00625 \\
+\midrule
+Central difference $/\,\gvec^{\mathsf T}d - 1$ & $-0.111$ & $-0.065$ & $-0.025$ & $+0.006$ & $+0.021$ & $+0.019$ &
+$+0.020$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The three smallest steps agree: the response of the forward model is \SI{2}{\percent} larger than the frozen adjoint
+predicts. Above $h \approx 0.05$ the response is nonlinear; at $h = 0.4$ the overturning moves by about
+\SI{3}{Sv}. The same scan at \ang{0.5} gave the same \SI{2}{\percent}.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.6\textwidth]{figures/fd_scan_ecco4_orca_nz40_90day_upwind3.png}
+\caption{Central differences along the wind-stress gradient of the 90-day frozen adjoint on eORCA1. Top: relative
+difference between the finite-difference slope and $\gvec^{\mathsf T}d$. Bottom: one-sided residuals of the linear
+prediction against the signal.}
+\label{fig:fd-orca}
+\end{figure}
+
+The heat and freshwater flux gradients from the spun-up state have grid-scale structure
+(Section~\ref{sec:checkerboard}). To test whether it belongs to the forward model, we split each gradient into a
+grid-scale part (the deviation from $2\times2$ block means), \SI{37}{\percent} and \SI{39}{\percent} of the squared
+norm for heat and freshwater, and a smooth part, and took central differences along each part at five steps, the
+largest moving $J$ by 0.02 to \SI{0.03}{Sv}. Along the grid-scale parts the central differences are \SIrange{5}{15}{\percent}
+(heat) and \SIrange{9}{10}{\percent} (freshwater) below the adjoint; along the smooth parts \SIrange{11}{17}{\percent}
+and \SIrange{15}{17}{\percent}. The grid-scale structure is therefore sensitivity of the forward model, matched as
+well as the smooth part, and the frozen adjoint overestimates both flux responses by 10 to \SI{15}{\percent}. The
+error does not shrink with the step. At this amplitude the forward response is not smooth either: an increase
+moves $J$ 10 to \SI{25}{\percent} more than the equal decrease in most scans. \pending{Wind-stress scan from the
+spun-up state, to tell whether the larger error belongs to the flux controls or to the state.}
+
 \subsection{Cost}
 \label{sec:cost}
 
@@ -323,6 +416,62 @@ cost. A 90-day gradient at \ang{2} then takes \SI{3}{min} and a one-year gradien
 reverse step makes a single allocation of \SI{31.8}{GiB}, so those runs need a GPU with \SI{80}{GB} or more.
 At \ang{1} the compile takes \SI{16.6}{min} and a 90-day reverse sweep \SI{9.7}{min}, against \SI{3.1}{min} for
 the forward model alone.
+
+Table~\ref{tab:ratio} measures the gradient against the forward model run with the same compiled step, for windows
+of 1 to 90 days, with upwind advection and both stop-gradients. A gradient costs 8 to 10 forward windows at
+\ang{2} and 16 to 19 at \ang{0.5}, nearly independent of the window. A cost model, the number of each compiled piece
+that Revolve calls times that piece's time, predicts every measured gradient to within \SI{10}{\percent}. At
+\ang{0.5} over 90 days it splits the \SI{1969}{s} into reverse passes (\SI{28}{\percent}), checkpoint restores
+(\SI{27}{\percent}), checkpoint stores (\SI{23}{\percent}), recomputed forward stages (\SI{17}{\percent}) and the
+rest (\SI{5}{\percent}). Half the gradient is therefore copying checkpoints between the GPU and the host, at
+\SIrange{13}{14}{GB/s}, far below the link's nominal rate. From 12 checkpoints up their number does not change the
+time, because each saved recomputation adds a store; 12 instead of 24 gave \SI{1940}{s} on half the host memory.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Window & 1 day & 7 days & 30 days & 90 days \\
+\midrule
+\ang{2}, $180\times60\times20$: forward / gradient (s) & 0.12 / 0.93 & 0.75 / 6.1 & 3.0 / 25.7 & 9.9 / 82.3 \\
+\ang{0.5}, $720\times360\times20$: forward / gradient (s) & 1.16 / 19.0 & 8.5 / 144 & 34.8 / 635 & 105 / 1969 \\
+eORCA1, $360\times296\times40$: forward / gradient (s) & & & & 184 / 1087 \\
+\bottomrule
+\end{tabular}
+\caption{Gradient against forward window on one GH200, 24 checkpoints, upwind advection, frozen mixing and buoyancy
+gradients (Reactant 0.2.309 at \ang{2} and \ang{0.5}, 0.2.311 on eORCA1). At \ang{0.5} the stages are reversed
+separately. The eORCA1 forward time is \SI{0.17}{s} per step from a separate forward run; its gradient compiles in
+\SI{25}{min}.}
+\label{tab:ratio}
+\end{table}
+
+On eORCA1 a 90-day gradient takes \SI{18}{min}, \SI{1.0}{s} per step of the window and six forward windows.
+\pending{Why the eORCA1 ratio is below that at \ang{2}: the piece times and checkpoint size on this mesh were not
+measured.} The device memory does not grow with the window: every window runs the same
+compiled pieces. It grows with the grid at about \SI{11}{kB} per cell for a whole reverse step and half that for a
+stage (Table~\ref{tab:memory}). One GH200 is enough up to \ang{0.5} with 40 levels; at \ang{0.25} neither a reverse
+stage nor 24 checkpoints on the host would fit one node, and the grid would have to be split across GPUs. Across
+windows, one MPI rank per window scales: an iteration of a calibration over four 90-day windows on four GPUs costs
+one window's time.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Grid & Cells & Reverse step & Reverse stage & Checkpoint \\
+\midrule
+\ang{2}, 20 levels & \num{0.22e6} & \SI{2.1}{GiB} & & \SI{0.12}{GiB} \\
+\ang{1}, 20 levels & \num{1.30e6} & \SI{13.2}{GiB} & & \SI{0.62}{GiB} \\
+\ang{0.5}, 20 levels & \num{5.18e6} & \SI{61}{GiB} & \SI{26.4}{GiB} & \SI{2.33}{GiB} \\
+\ang{0.5}, 40 levels & \num{10.4e6} & \SI{103}{GiB} & \SI{42.8}{GiB} & \SI{3.61}{GiB} \\
+eORCA1, 40 levels, upwind & \num{4.26e6} & \SI{45.0}{GiB} & \SI{17.4}{GiB} & \pending{} \\
+eORCA1, 40 levels, WENO & \num{4.26e6} & $>\SI{84}{GiB}$ & \SI{34.4}{GiB} & \\
+\bottomrule
+\end{tabular}
+\caption{Peak device memory of one reverse pass with frozen mixing, and the size of one checkpoint on the host. The
+GH200's default memory pool is \SI{71.3}{GiB}.}
+\label{tab:memory}
+\end{table}
 
 \section{Stability of the adjoint}
 \label{sec:stability}
@@ -465,6 +614,31 @@ The forward model changes with the scheme: $J$ is \SI{14.51}{Sv} with upwind adv
 bounded; and whether the weights can be held constant in derivatives, as the buoyancy gradients are, so that the
 forward model keeps WENO.}
 
+\subsection{eORCA1}
+\label{sec:orca-stability}
+
+The eORCA1 mesh repeats the \ang{1} result. With frozen mixing and frozen buoyancy gradients, power iteration of
+the reverse step at the states of days 45 and 87 of the 90-day window gives a growth of 0.988 per step with upwind
+advection and of 62 and 41 per step with WENO. The WENO modes are local, at \ang{119.5}E \ang{2.7}N and
+\ang{51.5}E \ang{12.2}S. Over 14 days the WENO adjoint stays finite but its largest stress sensitivity reaches
+\num{1.4e6}~Sv per \si{N.m^{-2}}, in bursts at \ang{79.5}W, \ang{23}--\ang{26}N, while the upwind adjoint stays near
+$10^2$ with a largest stress sensitivity of 1.1 (Figure~\ref{fig:trace-orca}). We therefore use upwind advection
+in both the forward and the reverse model on this mesh.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.62\textwidth]{figures/adjoint_trace_ecco4_orca_nz40.png}
+\caption{Largest prognostic adjoint during the reverse sweep of the frozen adjoint on eORCA1 over 14 days, with
+upwind and WENO advection. The sweep runs from right to left.}
+\label{fig:trace-orca}
+\end{figure}
+
+The 90-day upwind adjoint is bounded. From the ECCO state ($J = \SI{17.33}{Sv}$) the largest stress sensitivity is
+1.01~Sv per \si{N.m^{-2}}; going back through the window the root sum of squares of the velocity adjoint rises from
+73 to 641 and falls to 93, and that of salinity rises from 249 to about 4200 and ends at 2770, largest in the Gulf
+Stream off Cape Hatteras in the top five levels. From the spun-up state ($J = \SI{15.14}{Sv}$) the largest stress
+sensitivity is 1.07 and the trace is as flat.
+
 \subsection{One year}
 
 With frozen buoyancy gradients the one-year gradient is finite, where every earlier one-year run was not finite or
@@ -513,8 +687,8 @@ qualitative or concern leads of a year and longer, beyond our windows.
 
 The stress sensitivities are robust to the change of model version: against Oceananigans 0.113.5 with frozen mixing
 only, the cosine per monthly field is 0.98 to 0.999 and the maxima agree to \SI{1}{\percent}. The heat and
-freshwater flux sensitivities are less robust (cosine 0.76 to 0.90) and show a checkerboard at the grid scale. We
-do not interpret them.
+freshwater flux sensitivities are less robust (cosine 0.76 to 0.90) and show a checkerboard at the grid scale.
+Section~\ref{sec:checkerboard} examines that structure on eORCA1.
 
 Figure~\ref{fig:lead1} shows the same sensitivities at \ang{1}, from the bounded adjoint with linear upwind
 advection (Section~\ref{sec:stability}). The comparison with Figure~\ref{fig:lead} changes both the resolution and
@@ -562,22 +736,137 @@ At one month the zonal-stress response is negative, and three quarters or more o
 (\ang{10}S to \ang{10}N), at both resolutions. For heat and freshwater flux the largest contribution comes from
 \ang{26.5}N to \ang{45}N: more heat or freshwater into the ocean there weakens the overturning at the section.
 
+\subsection{eORCA1 from a spun-up state}
+\label{sec:orca-results}
+
+Figure~\ref{fig:maps-orca} shows the sensitivity of $J$ on eORCA1 to each flux held over the whole 90-day window,
+from the five-year spin-up. The pattern does not depend much on the initial state: against the window from the
+ECCO state the correlation of the summed sensitivities is 0.95 and 0.97 for the two stress components and 0.87 and
+0.86 for heat and freshwater flux, although $J$ is \SI{15.14}{Sv} against \SI{17.33}{Sv}. The zonal-stress
+sensitivity has a band along the section, the local Ekman response, signals along both boundaries, and an
+equatorial pathway that strengthens with lead.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen_spunup5.png}
+\caption{Sensitivity of the 30-day-mean AMOC at \ang{26.5}N on eORCA1 ($J = \SI{15.14}{Sv}$) to surface fluxes held
+over the 90-day window from the spun-up state, per unit area. Columns: zonal stress, meridional stress, heat flux
+(upward positive), freshwater flux (evaporation positive). Colors are logarithmic over three decades; smaller values
+are white.}
+\label{fig:maps-orca}
+\end{figure}
+
+The local Ekman response of \citet{pillar2016} (Section~\ref{sec:results}) on eORCA1: the eastward stress anomaly
+of \SI{0.01}{N.m^{-2}} over \ang{25}N to \ang{28}N across the basin, on the two monthly fields that bracket the
+averaging month, covers \SI{2.6e12}{m^2} of whole grid rows and lowers $J$ by \SI{0.89}{Sv}, from the spun-up state
+and from the ECCO state alike. Per unit area this is \SI{-0.34e-10}{Sv.N^{-1}}, \SI{15}{\percent} below their
+\SI{-0.40e-10}{Sv.N^{-1}}. The two monthly fields before give $+0.02$ and \SI{+0.03}{Sv}, the change of sign with
+lead that they report. The response does not depend on the state, as expected of an Ekman response, which is set by
+the section.
+
+\subsection{Grid-scale structure of the flux sensitivities}
+\label{sec:checkerboard}
+
+The heat and freshwater flux sensitivities on eORCA1 alternate from cell to cell in places, as at \ang{2} and
+\ang{1}. Finite differences follow that structure as closely as the smooth part
+(Section~\ref{sec:orca-verification}), so it is a property of the forward model, not an error of the adjoint. We
+measure it by its share of the squared norm: the sensitivity minus its mean over each cell's $3\times3$ wet
+neighbors, over the globe. For the heat flux it is 0.19.
+
+Most of it is in two places. \SI{56}{\percent} of the grid-scale energy of the heat-flux sensitivity lies within four
+rows of the section row, \SI{0.8}{\percent} of the wet cells, and \SI{52}{\percent} in one patch of $17\times18$ cells
+where the section meets the coast of northwest Africa; \SI{17}{\percent} lies within two cells of a coast elsewhere
+and \SI{27}{\percent} in the interior. Along that staircase coast the forward velocity alternates in sign from cell
+to cell from the surface to at least \SI{1760}{m}: the grid-scale part is 0.55 to 0.77 of the meridional velocity
+within two cells of the coast and 0.11 to 0.18 offshore, while the temperature is smooth everywhere. The vertical
+velocity at the coast is 10 to 50 times that offshore. CATKE's diffusivity does not alternate there, so convection is
+not the cause at this boundary.
+
+The MITgcm configurations whose sensitivities are usually shown have two things our forward model lacked. ECCO
+version~4 uses a grid-scaled Laplacian viscosity of about \SI{1.4e4}{m^2/s} at \SI{100}{km} and no-slip side walls
+\citep{forget2015}, and \citet{pillar2016} a Laplacian viscosity of \SI{e4}{m^2/s}; \citet{kostov2021} also smooth
+their sensitivity maps over two cells. We added both to the forward model: a Laplacian viscosity
+$\nu = U\sqrt{A_z}/2$ with $U = \SI{0.28}{m/s}$, \SI{1.39e4}{m^2/s} at the section, beside the biharmonic one, and
+no-slip side walls as the stress $2\nu u/\Delta$ of that viscosity on a wall half a cell $\Delta$ away. The wall
+stress is explicit and, in the about ten strait cells where eORCA1's spacing is narrowed to 10 to \SI{20}{km}, it
+exceeds the time stepper's stability limit; we cap the exchange velocity $2\nu/\Delta$ at $\Delta/(4\Delta t)$, which
+changes it nowhere else. Each change was followed by a two-year spin-up from the year-5 state and a 90-day adjoint.
+
+\begin{table}[ht]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Neither & Viscosity & \makecell[r]{Viscosity and\\no-slip walls} \\
+\midrule
+Grid-scale share: heat flux & 0.19 & 0.14 & 0.088 \\
+\phantom{Grid-scale share: }freshwater flux & 0.21 & 0.16 & 0.11 \\
+\phantom{Grid-scale share: }zonal stress & 0.032 & 0.015 & 0.010 \\
+\phantom{Grid-scale share: }meridional stress & 0.13 & 0.076 & 0.047 \\
+\midrule
+Heat flux, grid-scale norm: eastern end of the section & \num{1.2e-14} & \num{6.8e-15} & \num{4.3e-15} \\
+\phantom{Heat flux, grid-scale norm: }rows beside the section & \num{5.3e-15} & \num{4.1e-15} & \num{3.8e-15} \\
+\phantom{Heat flux, grid-scale norm: }all wet cells & \num{1.7e-14} & \num{1.2e-14} & \num{7.9e-15} \\
+Heat flux, smooth norm & \num{3.1e-14} & \num{2.6e-14} & \num{2.3e-14} \\
+\midrule
+$J$ (Sv) & 15.1 & 15.7 & 17.1 \\
+\bottomrule
+\end{tabular}
+\caption{Grid-scale structure of the 90-day sensitivities on eORCA1 for three forward models, each spun up.
+Norms in Sv per \si{W.m^{-2}} per unit area.}
+\label{tab:checkerboard}
+\end{table}
+
+Table~\ref{tab:checkerboard} gives the result. Together the two changes halve the grid-scale share of the heat and
+freshwater sensitivities and reduce the patch at the eastern end of the section by a factor of 2.8. The rows beside
+the section respond little and now hold \SI{44}{\percent} of what remains (the coast \SI{23}{\percent}, the
+interior \SI{33}{\percent}). In the forward state the walls halve the coastal velocities, but the fraction of what
+remains that alternates is still 0.5 to 0.7. The large-scale pattern, its signs and the evolution of the adjoint
+through the window are unchanged; the sensitivities with and without the walls correlate 0.91 to 0.95. These are
+exact gradients of a different forward model, not filtered gradients, and the circulation changes with it: $J$
+rises by \SI{13}{\percent}. With the walls the whole reverse step no longer fits the GPU, and reversing the stages
+separately takes \SI{29}{min} per gradient. \pending{Finite-difference check of the gradient with viscosity and
+no-slip walls.}
+
+Two other remedies were tried on the original forward model. Averaging the overturning over a \ang{4} latitude band
+instead of one grid row weakens the stripes beside the section (their grid-scale norm falls by \SI{27}{\percent})
+but doubles the patch at the eastern end, so the share rises to 0.27: the one-row objective explains the stripes,
+the smaller part, and not the coastal pattern. Horizontal viscosity and diffusion applied only to the adjoint, one
+explicit step on the velocity and tracer adjoints after each reverse step \citep{hoteit2005}, remove the pattern
+when they include the tracers. Measured against $2\times2$ block means, the grid-scale share of the heat-flux
+sensitivity is 0.36 undamped, 0.34 with an adjoint viscosity of \SI{4000}{m^2/s} alone, and 0.20 and 0.081 with
+viscosity and diffusivity of \SI{1000}{m^2/s} and \SI{4000}{m^2/s}. The cost is 8 and \SI{16}{\percent} of the
+smooth part's norm, and none in time. The result is then not the gradient of the model, and the part it removes is
+the part that finite differences confirmed. On the model with viscosity and no-slip walls, diffusion of the tracer
+adjoints alone lowers the share of Table~\ref{tab:checkerboard} from 0.088 to 0.047 at \SI{1000}{m^2/s} and to
+0.026 at \SI{4000}{m^2/s} for heat, and from 0.11 to 0.052 and 0.027 for freshwater. It removes 7 to
+\SI{8}{\percent} of the smooth part's norm at \SI{1000}{m^2/s} and 15 to \SI{19}{\percent} at \SI{4000}{m^2/s},
+where the sensitivities correlate 0.86 to 0.88 with the undamped ones. The stress sensitivities change little at
+\SI{1000}{m^2/s} (correlation above 0.99).
+
 \section{Limitations and outlook}
 \label{sec:limits}
 
 \begin{itemize}
   \item \emph{The frozen adjoint is an approximation.} It omits the sensitivity that acts through changes in
         vertical mixing and in isopycnal slopes. For frozen mixing we measured the cost in accuracy
-        (Section~\ref{sec:verification}); with frozen buoyancy gradients the 90-day gradient matches secants
-        along its own direction to under \SI{1}{\percent}, which does not test other directions.
+        (Section~\ref{sec:verification}). Over 90 days on eORCA1 the frozen adjoint is \SI{2}{\percent} below
+        finite differences along the wind-stress gradient and 10 to \SI{15}{\percent} above them for heat and
+        freshwater flux, each measured along a few directions only.
   \item \emph{One year is out of reach, and \ang{1} needs a different advection scheme.} A further instability
-        remains in the one-year window (Section~\ref{sec:stability}). At \ang{1} the adjoint is bounded only with
-        linear upwind advection, which changes the forward model. Each bounded result may not survive a change of
-        resolution, season or model version.
-  \item \emph{The initial states are not in equilibrium.} The windows start from rest or from the ECCO state
-        interpolated to a different grid, and the model adjusts during the window.
-  \item \emph{The configuration is simplified}: no sea ice, no surface restoring, fixed levels, explicit vertical
-        advection, 20 levels.
+        remains in the one-year window at \ang{2} (Section~\ref{sec:stability}); on eORCA1 no window beyond 90 days
+        has been tried. At \ang{1} and on eORCA1 the adjoint is bounded only with linear upwind advection, which
+        changes the forward model. Each bounded result may not survive a change of resolution, season or model
+        version.
+  \item \emph{The states are not in equilibrium.} The \ang{2} and \ang{1} windows start from rest or from the ECCO
+        state. On eORCA1 a five-year spin-up removes the adjustment of the overturning but not the drift of the
+        surface temperature, which has no restoring; \citet{pillar2016} restore temperature and salinity and
+        start from a 1300-year equilibrium. A 90-day window reaches only their shortest leads.
+  \item \emph{The configuration is simplified}: no sea ice, prescribed fluxes, fixed levels, explicit vertical
+        advection, 20 or 40 levels against the forward OMIP model's 70. A restart is not bit-identical: 12 steps
+        from a restart differ from the uninterrupted run by \num{2e-6} in $J$, for a reason not found.
+  \item \emph{The grid-scale structure of the flux sensitivities is real but unwanted.} It comes from the forward
+        model's velocity along staircase coasts and from the one-row objective. Viscosity and no-slip walls halve
+        it; what remains is mostly in the rows beside the section (Section~\ref{sec:checkerboard}).
   \item \emph{Why the newer model version is less stable is not known.} The same 90-day window was bounded with
         frozen mixing alone on Oceananigans 0.113.5.
 \end{itemize}
@@ -589,7 +878,7 @@ depends on the application.
 \section*{Open Research}
 The model, the adjoint package, the configuration files of every run and the plotting scripts are in the
 NumericalEarth.jl repository \pending{URL, branch, and an archived release with a DOI}. The software versions are
-Oceananigans 0.117.2, Reactant 0.2.309, Enzyme 0.13.216 and Julia 1.12.7. \pending{Data: ECCO version 4 and
+Oceananigans 0.117.2, Reactant 0.2.309 (0.2.311 for the eORCA1 runs), Enzyme 0.13.216 and Julia 1.12.7. \pending{Data: ECCO version 4 and
 JRA55-do access statements.}
 
 \section*{Acknowledgments}

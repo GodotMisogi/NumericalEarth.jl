@@ -1933,6 +1933,44 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
   slices).
 - Advisor report `adjoint/papers/omip_eorca1_adjoint_advisor_report_20261206.tex` (5 pages): stages 1–5 on eORCA1
   × 40, forward state, scheme choice, 90-day adjoint and its finite-difference scan, next steps.
+- **#2234 in our runs is a setup error, as the user suspected (finding 51).** `ShardWalk` on LS6 (3648225, 3648231,
+  3648258; two A100s, IFRT, 0.2.311) and on two Vista nodes (1198224): `omip_adjoint_grid(arch)` builds, every array
+  among the kernel's arguments sharded (39 arrays). The failure is a second grid build, full backtrace now recorded
+  (`adjoint/logs/backtraces/20261206_170046_process0_alias_walk_ecco_adjoint_setup_as_the_probe_calls_it.txt`):
+  `ecco_adjoint_setup` → `omip_adjoint_ocean` (`ocean_only_model.jl:140`) → `hydrostatic_ocean_simulation`
+  (`ocean_simulation.jl:516`) → `maybe_extend_halos` (`split_explicit_free_surface.jl:455`) → `with_halo` →
+  `ImmersedBoundaryGrid` → `compute_numerical_heights!`. For a distributed architecture the split-explicit free
+  surface widens the halos for its 50 substeps (Hy 8 → 38), and Oceananigans' `with_halo` for the tripolar grid
+  returns every grid array with `NoSharding` (checked locally, two virtual CPU devices: all 38 arrays, z included),
+  next to the still-sharded bottom height. IFRT then needs the unimplemented reshard; PJRT goes on with an unsharded
+  grid, so `ShardP311`'s progress past the build was not on a sharded grid. Fix belongs in Oceananigans' Reactant
+  extension (a sharded `with_halo` for the tripolar grid, or no halo extension on a sharded architecture); not made.
+- Backtraces: `sharding_probe.jl`'s `attempt` now writes each failure's whole backtrace to
+  `adjoint/logs/backtraces/<time>_process<n>_<stage>.txt` (user); copied to the cluster checkout uncommitted. The
+  earlier `ShardWalk` 3648213 failed on a name clash in the diagnostic script itself (`CPU`).
+- **Finding 51 corrected: the cause is one step earlier, in the sharded grid's topology** (user: do the revisions,
+  start the fix). Oceananigans' `TripolarGrid(::Distributed{<:ReactantState})` (OceananigansReactantExt
+  `Grids/sharded_grids.jl`) builds the grid as `(Periodic, TwoSided{Closed, Connected}, Bounded)`; the serial grid is
+  `TwoSided{Closed, CenterFolded}`. `maybe_extend_halos` widens halos for any `Connected` side, hence the `with_halo`
+  and the unsharded grid. Array sizes and the fields' north boundary condition (`UPivotZipper`) are the same for
+  both topologies.
+  - Fix 1 (`adjoint/src/ocean_only_model.jl`): `with_topology_of(cpu_underlying, TripolarGrid(arch; …))` rebuilds the
+    grid type with the serial topology around the same arrays; TODO note for Oceananigans. `orca_adjoint_grid` goes
+    through `on_architecture` and is untouched (not checked on a sharded architecture).
+  - Fix 2 (`src/EarthSystemModels/EarthSystemModels.jl`): `default_stop_time(grid, clock)` dispatches on
+    `child_architecture(architecture(grid))`, so `Distributed{ReactantState}` gets `nothing` (the PJRT probe's
+    `Int64(Inf)`).
+  - Local check (scratch environment, IFRT, two virtual CPU devices, Oceananigans alone, 180 × 60 × 6, 50 substeps):
+    as built, `HydrostaticFreeSurfaceModel` fails with `TODO(#2234)`; with the fold topology it builds, η halo
+    (8, 8, 8), field data sharded. **New failure further along:** `@jit first_time_step!` aborts the process in
+    XLA, `spmd_partitioner.cc:5571 Check failed: final_operand.first != nullptr`, under
+    `HandleDynamicUpdateSlice` → `SliceUpdatePieceSource`. Not reduced, not reported upstream.
+  - Both fixes copied to the shared cluster checkout uncommitted; probes resubmitted: LS6 3648691 `ShardPFold`
+    (PJRT), 3648692 `ShardIFold` (IFRT), Vista 1198619 `ShardVFold` (IFRT, two nodes).
+  - Vista 1198276 `ShardWalkV` completed: same `TODO(#2234)` on both processes, traces in `logs/backtraces/`.
+- Reports revised: `omip_adjoint_sharding_advisor_report_20261204` (results of the 0.2.311 probes, the setup error,
+  fixes, the XLA abort, next steps) and `omip_amoc_adjoint_performance_report_20261204` (6 December revision note in
+  the sharding subsection; the reproducers were posted 11-26, not "not posted").
 - **eORCA1 × 40 spin-up (user: go ahead).** Estimate: the 26.5°N AMOC settles from the initial shock in ~35 days but
   still drifts (18.1 Sv day 60, 16.0 Sv day 90) and the equatorial cells are ±50 Sv at day 90; a first-mode Rossby
   wave crosses the Atlantic at 26°N in ~5 years, so 5 years, ~14 min of GH200 time per model year. The heat flux is
@@ -1963,3 +2001,749 @@ not attributed yet. Container: `$WORK/containers/julia_1.12_ls6.sif` links to a 
     The deep equatorial cells in the row overturning are still there at year 5 (±50 Sv, ~100 Sv near the surface at
     5°N), so they are not a spin-up transient as the 12-06 report says; a snapshot, not a time mean, and across grid
     rows. Figures `papers/figures/forward_{health,state}_spinup_ecco4_orca_nz40_5year_upwind3.png`.
+  - **90-day gradient from the year-5 restart (user: do both, year 5): Vista 1199281 completed.** Stage 5 settings
+    plus `initial_state` (`configs/ecco4_orca_nz40_90day_upwind3_frozen_spunup5.json`). Initial AMOC 19.4620 Sv (the
+    spin-up's year-5 value, so the restart read works); J (last 30 days' mean) 15.135 Sv against 17.332 Sv from rest;
+    max|g| 1.069 Sv per N m⁻², no NaN shadows, trace flat as from rest; compile 25.5 min, gradient 18.5 min.
+    `final_state` saved (first checkpointed gradient with `at_window_end`). Window-summed gradients against the
+    from-rest ones: pattern correlation 0.95 (τ east), 0.97 (τ north), 0.87 (heat), 0.86 (freshwater); norm ratio
+    0.92, 1.00, 0.90, 0.85. The grid-scale noise in the heat and freshwater gradients north of 26.5°N and the stripes
+    at the section are still there, so they do not come from the unadjusted initial state. No finite-difference
+    check from this state. Figure `papers/figures/summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen_spunup5.png`.
+    Spin-up changes committed as `7d4eec1d` (this session's hunks only).
+  - **Finite-difference check of the flux gradients from the year-5 state (user's go-ahead): Vista 1199995 (heat)
+    and 1199996 (freshwater), both completed (69 and 68 min; thunks compile 25 min, 10 perturbed runs 1030 s).**
+    Each gradient of 1199281 split by `grid_scale_directions.jl` into its alternating part (deviation from 2×2
+    block means; 37 % of |g|² for heat, 39 % for freshwater) and its smooth part; central differences along each,
+    h0 200 W m⁻² (heat) and 4e-4 kg m⁻² s⁻¹ (freshwater) in the control norm, 5 halvings. Central difference over
+    gᵀd − 1, largest h first: heat alternating −0.146, −0.055, −0.097, −0.083, −0.137; heat smooth −0.127, −0.132,
+    −0.106, −0.107, −0.166; freshwater alternating −0.099, −0.090, −0.098, −0.239, −0.289; freshwater smooth
+    −0.168, −0.156, −0.145, −0.201, −0.235. f0 equals the gradient run's J to 2.4e-16. **The grid-scale part is
+    real sensitivity**: the forward model follows it as closely as the smooth part. The adjoint is ~10–15 % above
+    central differences for both fluxes (stress from rest: ~2 %), with no convergence in h; +h gives a larger
+    change than −h by 10–25 % at every h (not shrinking as h²), and the scans degrade below ΔJ ≈ 2e-3 Sv, so the
+    forward response is not smooth at this amplitude (cause not checked; convective switches are a guess). Stress
+    not rescanned from this state. Configs `ecco4_orca_nz40_90day_upwind3_spunup5_fd_{heat,freshwater}_flux.json`,
+    `grid_scale_directions_orca_nz40_90day_upwind3_spunup5.json`.
+  - Advisor report `adjoint/papers/omip_adjoint_three_configurations_advisor_report_20261207.tex` (6 pages, user's
+    request): the current run against the forward OMIP setup (`omip_simulation(:orca)`, launcher defaults) and
+    against Pillar et al. (2016, read from the Oxford ORA copy; supplement and thesis not read), plus the spin-up,
+    the year-5 gradient and the flux scans. Pillar's Ekman number (0.01 N m⁻² eastward over 3° at 25°N lowers the
+    AMOC by 0.84 Sv, −0.40e-10 Sv N⁻¹): the current gradient gives −0.89 Sv over 25–28°N, 80.5–13.5°W (2.6e12 m²,
+    slices 3 and 4), −0.34e-10 Sv N⁻¹, the same from rest and from the year-5 state.
+  - **Daily adjoint snapshots, adjoint-only damping, Hovmöller diagrams (user's three requests).**
+    `AdjointTrace` takes `snapshot_every` and `snapshot_levels`; every checkpointed gradient of
+    `test_omip_adjoint.jl` now saves, once a model day, the adjoints of η and of u, v, T, S at the levels nearest
+    `adjoint_snapshot_depths` (default 0 and 1000 m), single precision, scaled like the gradient, in
+    `<output>_adjoint_snapshots.jld2` (345 MB for 90 days). `adjoint_trace_every` is now optional for the summaries.
+    Explicit limit of `AdjointDamping` on eORCA1 at Δt = 2 h: 4380 m² s⁻¹.
+    - 1201291 T13 COMPLETED (13 steps, ν = κ = 4000): damping compiles and runs on eORCA1 × 40 (first time on this
+      mesh), gradient finite, max|g| 0.988; snapshots at days 0 and 1 written, no non-finite value. Compile 26.1 min.
+    - 1201292 S5snap COMPLETED (undamped 90 days with snapshots): J 15.1354 Sv, max|g| 1.069, as 1199281.
+    - 1201293 (ν 4000), 1201295 (ν = κ = 1000), 1201294 (ν = κ = 4000) COMPLETED (53 min each; compile 25–26 min,
+      gradient 1095 s, the same as undamped). All finite, J 15.1354 Sv (forward unchanged), max|g| 1.037, 1.021,
+      0.894. Window-summed gradients against the undamped 1201292, as grid-scale share |g − 2×2 block mean|²/|g|²
+      (τ east, τ north, heat, freshwater), then norm ratio and cosine of the block-mean part for heat:
+      undamped 0.115, 0.292, 0.355, 0.371; ν 4000: 0.090, 0.257, 0.341, 0.354 (0.99, 0.99); ν = κ = 1000: 0.132,
+      0.267, 0.200, 0.206 (0.92, 0.98); ν = κ = 4000: 0.193, 0.222, 0.081, 0.083 (0.84, 0.92). **Viscosity alone
+      leaves the flux checkerboard; tracer diffusivity removes it**, at the cost of 8 % (κ 1000) or 16 % (κ 4000)
+      of the smooth part's norm. With ν 4000 alone the zonal-stress gradient loses 16 % of its norm (cosine 0.95).
+      The damped adjoint is not the gradient (the grid-scale part is real, 1199995/6); no finite-difference check
+      of the damped gradients. Maps `summed_sensitivity_..._spunup5_{nu4000,nu1000_kappa1000,nu4000_kappa4000}.png`.
+    - `plot_adjoint_hovmoller.jl` (equator, 25–28°N, Atlantic sector; η, surface u, surface T; four decades):
+      the η adjoint is global and basin-uniform within a day (barotropic), 1e-2 to 1e-4 of the Atlantic values per
+      area; the surface u and T adjoints stay in the Atlantic and spread in latitude at about the first-mode Kelvin
+      speed (2.8 m s⁻¹ guides; read off the figure, not fitted). A monthly version from the five flux slices of
+      1199281 was made from a scratch script first. `plot_adjoint_animation.jl`: maps per day, mp4.
+- Sharded reruns with the two fixes (evening 12-06). On two A100s the sharded grid, ocean model and simulation now
+  build under both runtimes.
+  - PJRT 3648691: next failure `AssertionError: length(partitions) == length(shape)` in Reactant's `copyto!` when
+    `ecco_surface_series` writes `parent(series[n]) .= …` (a 3-D view of the sharded 4-D series). Workaround tried:
+    assemble the series on the host and copy once (`parent(series) .= host`).
+  - With that, PJRT 3648776, IFRT 3648692 and the two-node Vista 1198619 all stop at the same place: compiling
+    `_prescribe_surface_fluxes!` in the model's first `update_state!`, `cannot raise op to stablehlo: llvm.inttoptr`.
+    Cause not known; `flux_kernel.jl` (one-off, `/scratch/09603/ajseth/shard_diag/`) compiles the kernel in parts.
+  - **Single device broke with my changes in place:** the single-device half of 3648776 and a single-device 2-step
+    check (LS6 3648833 `Fold2step`, PJRT) both die with `CUDA_ERROR_ILLEGAL_ADDRESS` at the first read-back after the
+    build (`snapshot_state`). Which of the three changes does it is not known yet. **All three reverted in the shared
+    cluster checkout** (it is back to the other session's state, `prescribed_flux_ocean.jl` md5 `1fb56bc2…`); they
+    stay in the Mac working copy and in a private source copy `/work/09603/ajseth/vista/shard_fix/NumericalEarth.jl`
+    (`shard_fix/noseries/` without the series hunk). Bisecting on LS6: 3648878 `F2noseries`, 3648879 `F2base`
+    (reverted shared checkout).
+  - Another session's Vista job 1198650 `spinup5y` loaded the shared checkout at 20:49, while my changes were still
+    in it.
+- Bisect: the LS6 single-device `CUDA_ERROR_ILLEGAL_ADDRESS` is **not** from my changes. `F2base` (3648879, the
+  reverted shared checkout) and `F2noseries` (3648878) fail the same way as `Fold2step`. So the single-device 2-step
+  check is broken on the LS6 A100s as the shared checkout stands (it passed there as the probe's single-device half
+  on 12-05; Vista IFRT single device still snapshots today, 1198619). Not investigated.
+- `spinup5y` 1198650 (other session, loaded my changes) FAILED after day 0, `RESOURCE_EXHAUSTED` 4.68 GiB in
+  `reactant_time_step_`; its resubmission 1198791 on the reverted checkout is past day 949. Whether my
+  `ecco_surface_series` change caused the first is not established; the change stays out of the shared checkout.
+- Kernel diagnostic (LS6 3648881, 3648945, IFRT, sharded model): of `_prescribe_surface_fluxes!`'s outputs only the
+  salt flux fails to compile (`llvm.inttoptr`): `ifelse(inactive, zero(grid), restoring_salinity_flux(nothing, …))`
+  with the method returning the integer `0`. Fix 4 (`prescribed_flux_ocean.jl`): it returns `zero(eltype(S))`. Why
+  the mixed types compile on one device and not sharded is not understood.
+- **The sharded model builds on GPUs under both runtimes** (private tree, four fixes): LS6 3648957 `ShardP3` (PJRT)
+  build 325 s, snapshot 1.3 s; 3648958 `ShardI3` (IFRT) build 324 s, snapshot 4.5 s. **Both then abort the process
+  compiling the forward window**, in XLA: `spmd_partitioner.cc:6104 Check failed: newOperand->shape() ==
+  current_input->shape() (f64[36,76,98]{2,1,0} vs. f64[36,76,98]{0,1,2})`, under `HandleDynamicUpdateSlice` →
+  `ProcessUpdatePieceExtractOperand` (locally, CPU devices, the same function fails an earlier check, line 5571).
+  An abort, so no Julia backtrace and no single-device half. Not reduced, not reported. Vista 1198929 `ShardV3`
+  (two nodes) pending.
+
+### 2026-12-07
+
+- Vista 1198929 `ShardV3` (two nodes, IFRT, private tree): build 220 s, snapshot 2.7 s, then the same XLA abort
+  (`spmd_partitioner.cc:6104`) on both processes.
+- **XLA abort reduced** (local, two host CPU devices, Reactant 0.2.311 / Reactant_jll 0.0.450, IFRT and PJRT alike).
+  Bisect in Oceananigans alone (flat sharded tripolar grid with the fold topology, no tracers, 5 substeps): every
+  stage of the time step compiles alone, and so do halo fills, repeated halo fills and `step_free_surface!`; a
+  halo fill of η followed by `step_free_surface!` in one compiled function aborts (so do two time steps, or
+  `initialize!` then `time_step!`). An explicit free surface compiles. From the module Reactant hands to XLA
+  (`DUMP_MLIR_ALWAYS`, 789 lines, 34 `dynamic_update_slice`), compiled directly with `XLA.compile`, the first
+  failing operation's cone is 20 lines (the fold's pivot-row fill), and by hand it comes down to five operations
+  on an 8 × 16 array sharded along the second dimension: a column, `broadcast_in_dim`, sliced to 4 × 1, written by
+  `dynamic_update_slice` at offset 0 into a row slice of the same array → `spmd_partitioner.cc:5571 Check failed:
+  final_operand.first != nullptr` (`SliceUpdatePieceSource`). It compiles when the update is sliced from the array
+  directly, or when the operand is the parameter itself. Pure-Julia versions do not reproduce: Reactant's
+  optimizer removes the pattern, and plain `setindex!` halo fills on a sharded array compile and give host results.
+- The GPU check (6104, a 3-D field's layout) is a different check in the same routine; whether the reduced module
+  trips it on two A100s is being tested (LS6 3649249 IFRT, 3649250 PJRT: reduced module, the 20-line cone, the
+  full module).
+- Reproducer and issue draft: scratch only (`ifrt311/issue/`), not posted.
+- LS6 3649249 (IFRT) and 3649250 (PJRT), two A100s: the reduced module, the 20-line cone and the full halo-fill +
+  substep module **all compile**. So the 5571 abort is specific to the CPU compile, and the GPU blocker (6104) is a
+  different failure that the local reduction does not reach. Issue draft held. `ShardDump` 3649331 (LS6, PJRT,
+  private tree) reruns the probe with `DUMP_MLIR_ALWAYS` to capture the module XLA aborts on, to reduce on the GPUs.
+- **GPU abort (6104) reduced.** `ShardDump` 3649331 captured the window module XLA aborts on (108,846 lines, a
+  `stablehlo.while` over time steps). The loop body extracted as a function, then a binary search over its 298
+  updates of 36 × 76 × 196 fields (3649365), gave a 1,968-operation cone that aborts on two A100s; cutting by
+  distance from the update (3649368) gave 8 operations; one-change variants (3649380, 3649398) and local runs gave
+  3: `transpose` of a sharded 16 × 8 input, a slice of a second sharded input 20 wide, `dynamic_update_slice` of
+  the slice into the transposed array → `spmd_partitioner.cc:6104 ... (f64[8,8]{1,0} vs. f64[8,8]{0,1})`. Aborts on
+  two A100s and on two host CPU devices, PJRT and IFRT. Compiles without the transpose, or with the second input
+  16 wide. In the model: a 3-D loop variable in untransposed order, updated from an array padded to 200 along x.
+- Issue draft and self-contained reproducer rewritten around this (scratch `ifrt311/issue/`; the earlier CPU-only
+  5571 one is in `issue/cpu_only/`). Not posted. Tooling on LS6 `/scratch/09603/ajseth/shard_diag/xla_dus/`
+  (`reduce_dus.jl`, `body.py`, `depth.py`, `compile_modules.jl`).
+
+### 2026-12-08
+
+**Where the grid-scale part of the eORCA1 × 40 flux gradients sits** (undamped 90-day run 1201292, local analysis of
+saved results; figure `papers/figures/checkerboard_diagnosis_spunup5.png`).
+- Grid-scale part = deviation from a wet-weighted 3×3 smooth of the window-summed gradient per unit area. Its energy:
+  heat flux 56 % within 4 rows of the section row (j = 195, 0.8 % of wet cells), 17 % within 2 cells of a coast,
+  27 % interior; freshwater 46 / 20 / 34 %. With ν = κ = 4000 the heat split is 53 / 30 / 17 % of a total 5× smaller.
+- Forward end state (only the final surface state is saved): SST and η are smooth in the subtropical gyre box
+  (i 215–285, j 185–225); surface u has a row-alternating part of 0.019 m s⁻¹ rms against 0.061 m s⁻¹ (v: 0.012
+  against 0.037), strongest along coasts (58 % and 70 % of its energy globally).
+- Reading (not yet tested): section stripes from the one-row objective under linear upwind3; coastal part from
+  boundary waves the 1° C-grid does not resolve; interior part where the forward velocity is noisy. No run made.
+
+**Latitude-band objective** (1203706, `ecco4_orca_nz40_90day_upwind3_frozen_spunup5_band4`, `section_width` 4; 57 min 50 s,
+compile 25.5 min, gradient 1086 s; J 15.2128 Sv against 15.1354 for one row; max|g| 1.027; finite).
+Figure `papers/figures/checkerboard_band4_vs_row_spunup5.png`.
+- Does not remove the grid-scale part: its share of the window-summed heat-flux gradient energy rises 0.188 → 0.265
+  (freshwater 0.208 → 0.277), gradient norm up 37 %.
+- Norm of the grid-scale part, heat flux, one row → band: mid-basin rows beside the section 5.3e-15 → 3.9e-15 (−27 %);
+  eastern end of the section (i 262–278, j 187–204) 1.2e-14 → 2.5e-14; all wet cells 1.67e-14 → 2.72e-14.
+- So the 12-08 reading above is wrong in emphasis: the eastern end of the section holds 52 % of the grid-scale energy
+  in the one-row run and 84 % with the band; the row stripes along the section are the minor part.
+
+**Forward state at the eastern end of the section** (year-5 restart copied to local `results/`; patch i 252–282,
+j 180–210; figure `papers/figures/eastern_boundary_forward_state_year5.png`).
+- Grid-scale fraction = rms(field − 3×3 wet smooth) / rms(field), cells within 2 of the coast at that level against
+  cells offshore. v: 0.55–0.77 against 0.11–0.18 at the surface, 193, 436 and 895 m. u: 0.32–0.55 against 0.09–0.14.
+  w: 0.6–0.8 at the coast, and coastal w is 10–50× the offshore w (6.7e-5 against 1.2e-6 m s⁻¹ at 436 m).
+  T: ≤ 0.01 everywhere. κc is nonzero only in the surface cells here and is not alternating.
+- The alternation follows the staircase coast, sign changing cell to cell, from the surface to at least 1760 m. The
+  T adjoint at 1000 m on day 0 alternates along the same cells. So the forward velocity is grid-scale at this
+  boundary and the tracer field is not; no run has yet shown the gradient pattern follows from it.
+- Aside: the year-5 state has 13308 wet cells (0.6 %) with T < −2.5 or > 33 °C (min −9.3 at 144°E 46°N, max 41.7 at
+  146°E 8.5°S, both surface); none in this patch. Prescribed fluxes, no ice or SST feedback.
+
+**What MITgcm / ECCO do about grid-scale noise** (web check of namelists, source and papers; quotes in the session).
+- ECCO v4 r3/r4 `data`: `no_slip_sides=.TRUE.`, `viscAhGrid=2.E-2` at `deltaTmom=3600` → A_h = 0.25·0.02·L²/Δt ≈
+  1.4e4 m² s⁻¹ at 100 km (Forget et al. 2015: 1e3 to 1.6e4), plus a 3-D biharmonic field raised near topography,
+  DST-3 tracers, quadratic bottom drag 1e-3. Forget et al. report grid-scale noise in w without the C-D scheme and
+  say targeted viscosity near topography "remains needed to stabilize adjoint solutions"; `viscFacInAd = 2` in the
+  gaelforget/ECCOv4 and verification adjoint setups (not in the ECCO-GROUP release namelists).
+- Pillar 2013 thesis (the 2016 paper gives no values and defers to it): ν_h 1e4 m² s⁻¹, κ_h 1e2, Δt 3600 s, C-D
+  scheme on "to avoid intolerable levels of grid-scale noise", KPP and GM omitted in the adjoint. Side condition and
+  advection scheme not stated.
+- Kostov et al. 2021 (ECCO v4r3 adjoint, AMOC) smooth the SST and SSS sensitivity maps over two grid cells "to
+  remove numerical noise".
+- Ours: no Laplacian viscosity; biharmonic Az²/50 days ≈ 2.3e13 m⁴ s⁻¹ at 1° (Munk width (ν₄/β)^(1/5) ≈ 65 km,
+  under one cell); no C-D scheme; side condition of the immersed boundary not yet checked.
+
+**Grid-scaled Laplacian viscosity in the forward model** (user: go ahead).
+- Side walls here are free-slip: `ocean_simulation` sets only a `bottom` immersed drag on u and v.
+- `viscous_velocity` (existing in `omip_closure`: ν = U √Az / 2) threaded through `omip_adjoint_ocean`,
+  `omip_adjoint_setup`, `ecco_adjoint_setup`, `test_omip_adjoint.jl` and `forward_health.jl` as a config key. Applied on
+  Vista by the same perl script, not by copying files (the sharding session's hunks stay local).
+- U = 0.28 m s⁻¹: ν 1.39e4 m² s⁻¹ at the section, max 1.48e4; explicit stability number ν Δt (1/Δx² + 1/Δy²) ≤ 0.09 over
+  wet cells at Δt 7200 s (limit 0.5).
+- Vista 1204555 `spinup_ecco4_orca_nz40_upwind3_uv028_from_year5`: two years from the year-5 restart, restarts
+  `restart_ecco4_orca_nz40_upwind3_uv028_year5plus{1,2}.jld2`. Adjoint config ready:
+  `ecco4_orca_nz40_90day_upwind3_frozen_uv028` (not submitted until the spin-up is checked).
+- 1204555 COMPLETED in 35 min 5 s; stable (CFL h ≤ 0.27, w ≤ 0.21). AMOC at day 730: 20.0 Sv (day 365: 19.8).
+  Grid-scale fraction in the patch off Africa, year 5 → two years later with the viscosity (year 1 the same to 0.03):
+  v near the coast 0.55/0.77/0.63/0.64 → 0.43/0.72/0.42/0.56 (surface, 193, 436, 895 m), offshore 0.11–0.18 → 0.05–0.11;
+  w near the coast 0.60–0.83 → 0.61–0.81, offshore 0.24–0.80 → 0.14–0.59. Offshore roughly halved, the coast hardly
+  moved: with free-slip walls the viscosity does not act on the staircase.
+- Adjoint from the year-5+2 state with the viscosity submitted: Vista 1204828.
+- Posted the 6104 reproducer as Reactant.jl #3921 (opening line tightened: the model aborts on A100s and GH200s;
+  the three-operation reproducer was run on A100s and host CPU devices only). The CPU-only 5571 draft is held
+  (`ifrt311/issue/cpu_only/`). No workaround work started.
+- Duplicate check (Reactant.jl, Enzyme-JAX, openxla/xla, jax-ml/jax): no earlier report of the 6104 check. Nearest:
+  openxla/xla PR #54800 (open, 12-05) reshards the DUS input to the DUS sharding in the same handler; in #3921 the
+  shardings already agree and only the layout differs (`{1,0}` vs `{0,1}`), so probably not a fix (untested).
+- 1204828 COMPLETED (50 min 34 s; compile 25.8 min, gradient 1103 s): J 15.7028 Sv (15.1354 without), max|g| 0.8545,
+  finite. Figure `papers/figures/checkerboard_uv028_vs_none_spunup5.png`. Window-summed gradients, none → viscosity:
+  grid-scale share of energy heat 0.188 → 0.136, freshwater 0.208 → 0.156, τ east 0.032 → 0.015, τ north 0.129 → 0.076.
+  Heat grid-scale norm: eastern end of the section 1.2e-14 → 6.75e-15, mid-basin section rows 5.3e-15 → 4.1e-15, all
+  1.67e-14 → 1.16e-14; smooth part 3.1e-14 → 2.59e-14, pattern cosine with the old smooth part 0.87 (τ east 0.78).
+  The two runs also differ by two years of state, so the change is not the viscosity's alone.
+  Reduced, not removed: the coast and the rows beside the section still alternate.
+- No-slip side walls (user: "DO 1."). Oceananigans applies a `ValueBoundaryCondition` on immersed side facets through
+  scalar Laplacian closures only (zero for biharmonic), as a half-cell stress 2ν u / Δ; needs `GridFittedBottom`
+  (ours). `ocean_simulation` replaced the default immersed condition (bottom drag) by a user one wholesale: added a
+  facet-wise `keep_user_boundary_condition` method for two `ImmersedBoundaryCondition`s in
+  `src/Oceans/ocean_simulation.jl` (5 lines; unset facets inherit the default).
+- Local check (Kaimon, CPU grid, uniform 0.1 m s⁻¹): the value condition's wall term is Δt × rate 0.04–0.09 in typical
+  coastal cells but 0.9–3.1 in ~10 strait cells where eORCA1's spacing is edited (Dardanelles Δy 10 km, Gibraltar
+  20 km, Lombok/Ombai Δx 13 km): explicit, above the RK3 limit. Replaced by the same stress as a discrete flux with
+  the exchange velocity capped at Δ / 4Δt (`u_side_wall_flux`, `v_side_wall_flux` in `adjoint/src/ocean_only_model.jl`):
+  max Δt × rate 0.5 (two walls), equal to the value condition elsewhere (median difference 0.5 % for u, 44 of 2309
+  surface wall cells differ by > 2 %). Config key `no_slip_sides` (requires `viscous_velocity`), threaded through
+  `omip_adjoint_ocean`, both setups and both drivers; applied identically on Vista by
+  `thread_noslip.sh`, `thread_noslip2.sh`, `thread_noslip3.py` (scratchpad).
+- 1205271 submitted: two years from the year-5 state with `viscous_velocity` 0.28 and `no_slip_sides`
+  (`configs/spinup_ecco4_orca_nz40_upwind3_uv028_noslip_from_year5.json`), so the state differs from 1204555's by the
+  wall condition only. Adjoint config ready: `configs/ecco4_orca_nz40_90day_upwind3_frozen_uv028_noslip.json`.
+
+### 2026-12-09
+
+- 1205271 COMPLETED (33 min 35 s): two years with viscosity and no-slip walls, stable; AMOC day 730 21.6 Sv
+  instantaneous (20.0 with viscosity alone). Forward state off NW Africa, viscosity → + no-slip (year 5+2): coastal v
+  rms 0.043/0.018/0.010/0.010 → 0.038/0.0094/0.0076/0.0061 m s⁻¹ at k = 40/30/25/20, coastal w rms at k = 30/25/20
+  1.4e-5/6.0e-5/5.3e-5 → 6.0e-6/3.3e-5/2.5e-5; grid-scale fraction near the coast v 0.43/0.61/0.55/0.49 →
+  0.36/0.53/0.60/0.58, w 0.62/0.53/0.67/0.69 → 0.60/0.65/0.69/0.70; offshore unchanged. The walls about halve the
+  coastal flow and leave its cell-to-cell structure.
+- 1205445 FAILED (41 min 29 s): adjoint from that state, `RESOURCE_EXHAUSTED` allocating 42.79 GiB at the first
+  reverse step (compiled in 25.9 min; the same config without `no_slip_sides`, 1204828, fit). Cause of the larger
+  reverse working set not examined. Resubmitted with `split_stages` as 1205555.
+- 1205555 COMPLETED (1 h 0 min 40 s; compile 24.9 min, gradient 1765 s with `split_stages`, 1103 s unsplit in
+  1204828): J 17.1289 Sv (15.7028 viscosity only, 15.1354 neither), max|g| 0.5715, finite. Figure
+  `papers/figures/checkerboard_noslip_vs_uv028_vs_none_spunup5.png`. Window-summed gradients, none → viscosity →
+  + no-slip: grid-scale share of energy heat 0.188 → 0.136 → 0.088, freshwater 0.208 → 0.156 → 0.106, τ east
+  0.032 → 0.015 → 0.010, τ north 0.129 → 0.076 → 0.047. Heat grid-scale norm: eastern end 1.2e-14 → 6.75e-15 →
+  4.3e-15, mid-basin section rows 5.3e-15 → 4.1e-15 → 3.8e-15, all 1.67e-14 → 1.16e-14 → 7.9e-15; smooth part
+  3.1e-14 → 2.59e-14 → 2.30e-14. Cosine of the no-slip gradient with the viscosity-only one: heat 0.91, freshwater
+  0.92, τ east 0.95, τ north 0.93. Location of the remaining heat grid-scale energy: section rows 44 %, coast 23 %,
+  interior 33 %. Coastal alternation off NW Africa is much weaker; the stripes in the rows beside the section are
+  nearly unchanged (they come from the one-row objective, not the walls). Uncommitted.
+- Advisor report `adjoint/papers/omip_adjoint_checkerboard_advisor_report_20261209.tex` (6 pages): source of the
+  checkerboard (eastern-boundary velocity), MITgcm/ECCO practice, viscosity and no-slip results, band objective,
+  adjoint-only diffusion, next steps.
+- **MPI decomposition under Reactant, forward model (CPU, two ranks).** Instead of XLA sharding (#3921 blocks it),
+  Oceananigans' own MPI `Distributed` with a `ReactantState` child, halos exchanged by Reactant's traced MPI calls.
+  Scratch only (`mpi311/`: Reactant 0.2.311 env, a patched copy of Oceananigans 0.117.2, `model_mpi.jl`,
+  `model_loop.jl`, `halo_check2.jl`). Needed in Oceananigans: the Reactant extension's `ShardedDistributed` (and
+  clock sharding, `cpu_architecture`, LLG `on_architecture`) narrowed to mesh connectivity; `DistributedGrid` to
+  include `Distributed{<:ReactantState}` with `NeighboringRanks`. In the probe script: traced `isend!`/`irecv!` keep
+  Reactant's returned requests (it refuses preallocated ones); untraced halo fills (during construction) staged
+  through host arrays; `sync_device!(::ReactantState) = nothing`; the first step compiled as `first_time_step!`.
+- Result: 16 × 8 × 4 hydrostatic model (ExplicitFreeSurface, one tracer), 5 steps, two ranks: MPI Reactant equals
+  serial Reactant equals serial CPU bit for bit (u, v, c, η), also with steps 2–5 compiled as one traced loop.
+- Found on the way: a traced `Irecv!` into a multi-dimensional buffer can be read before `Waitall` completes (lowered
+  Waitall drops the buffers; XLA schedules the transpose of the received data ahead of it) → received halos are
+  zeros. Reduced to plain Reactant (two receives, two sends, one Waitall, 3-D buffers); 1-D buffers work. Workaround:
+  blocking `Recv!` after the `Isend`s. Issue drafted (`mpi311/issue_waitall/`), not posted. Not tried: GPU (Reactant
+  0.2.311's MPI tests run on CUDA through NCCL), tripolar grid / fold, split-explicit free surface, the OMIP model.
+- Plots for the two adjusted 90-day runs (user: "Create the plots."): adjoint snapshots of 1204828 and 1205555 copied
+  to local `results/` (345 MB each); configs `plot_summed_…_spunup5_{uv028,uv028_noslip}.json` and
+  `plot_hovmoller_…_spunup5_{uv028,uv028_noslip}.json`; figures `papers/figures/summed_sensitivity_…` and
+  `hovmoller_…` with the same suffixes, made in Kaimon with the existing scripts unchanged. Color decades of the
+  summed maps match the undamped run's, so the three can be compared directly.
+- Report revised (user: "Update the report. Create the daily animations"): new subsection 4.1 with the three
+  summed-sensitivity maps stacked (none, viscosity, + no-slip) and a paragraph on the Hovmöller diagrams and
+  animations; summary item 3 notes the large-scale pattern is unchanged. 7 pages, no overfull boxes.
+- Animation configs `plot_animation_…_spunup5_{uv028,uv028_noslip}.json`; rendering in Kaimon (`plot_adjoint_animation.jl`).
+- **MPI decomposition under Reactant on GPU: works.** Same small model, two ranks on one LS6 A100 node, one GPU each
+  through Reactant's NCCL setup (`Reactant.initialize_nccl_comm!` before any GPU client): MPI Reactant equals serial
+  CPU to the round-off of a single-GPU Reactant run (u ≤ 4e-19, η 1.1e-16, c ≤ 7e-24), steps compiled singly and as
+  one traced loop; on Reactant 0.2.311 (3659284) and 0.2.312 (3659283). Private dirs `shard_fix/mpi_gpu{,312}`.
+  On the way: (1) MPI would not start in the container on LS6 because the host sets `FI_PROVIDER=mlx`, which the
+  container's libfabric lacks; the job sets `FI_PROVIDER="tcp;ofi_rxm"` (3659118–3659227). (2) Reactant's
+  MPI-to-NCCL lowering takes only one `Isend` with one `Irecv!` per `Waitall` ("mpi.waitall is not in a form
+  supported", 3659228/9); NCCL matches by order, not tag, so each send is posted with the receive of the same tag
+  (west send ↔ east receive) and waited as a pair, in the same order on every rank ("paired" mode in
+  `model_mpi_gpu.jl`; exact on CPU too).
+- **Reactant 0.2.312** (latest; Reactant_jll 0.0.451): the CPU `Irecv!`/`Waitall` bug of 0.2.311 is fixed (its
+  reproducer and the MPI probe with non-blocking receives are exact); #3921 still aborts. 0.2.312 refuses a `Waitall`
+  on untraced requests inside a compile (probe guards with `within_compile`).
+- Upgrade of the shared adjoint environments (`adjoint`, `adjoint/ifrt`) to 0.2.312 by the manifest scheme: only
+  Reactant and Reactant_jll move. Reference checks on Vista from the shared checkout failed (1206246, 1206247): the
+  primal window does not compile, "cannot raise op to stablehlo llvm.inttoptr" in `_prescribe_surface_fluxes!`. Cause:
+  the committed `restoring_salinity_flux(::Nothing, …) = 0` beside `zero(grid)` in an `ifelse` boxes a Float64/Int
+  union, which 0.2.311 tolerated. **Shared environments rolled back to 0.2.311** (manifests and pins, cluster and Mac);
+  the 0.2.312 manifests kept as `*.reactant-0.2.312`. With the type-stable `zero(eltype(S))` (in the Mac working copy
+  and the private tree), 0.2.312 from the private tree: 2-step reference identical to 0.2.311 in every printed digit
+  (Vista 1206322: primal vs CPU twin 8.12e-13, gᵀd 9.36723085, FD 9.36928490, verified); 8-step identical too
+  (1206323: J 24.1308164, gᵀd 27.4971756, FD 27.3801633, the known 4.255e-3 "MISMATCH" of 0.2.309 and 0.2.311).
+- **Adjoint-only tracer diffusivity on the viscosity + no-slip model.** Configs
+  `ecco4_orca_nz40_90day_upwind3_frozen_uv028_noslip_kappa{1000,4000}.json`: the 1205555 run (from
+  `restart_…_uv028_noslip_year5plus2`, `split_stages`) with `adjoint_diffusivity` 1000 and 4000 m² s⁻¹ on the T and S
+  adjoints, no extra adjoint viscosity (alone it left the pattern, report §6). Vista 1206546 (κ 1000) and
+  1206547 (κ 4000), `-t 02:00:00`.
+- **Forward movies of the 90-day window.** `forward_health.jl` with daily snapshots from each adjoint's initial state
+  (frozen mixing changes only derivatives, so this is the trajectory each adjoint is taken about): configs
+  `health_ecco4_orca_nz40_90day_upwind3_spunup5{,_uv028,_uv028_noslip}_daily.json`, Vista 1206552–1206554 (gh-dev
+  allows three queued jobs per user; the last two went to gh only). New `plot_forward_animation.jl`: the four surface
+  maps of `plot_forward_state.jl`, ψ(26.5°N, 1000 m) in time with the averaging period shaded, and the section
+  profile; configs `plot_forward_animation_…_spunup5{,_uv028,_uv028_noslip}.json`. Tested on the five-year spin-up
+  file (50 frames, 32 s). Makie's bundled `FFMPEG_jll` extracts frames for checking; a frame of the no-slip adjoint
+  animation checked.
+- **Shared environments moved to Reactant 0.2.312** (user's go-ahead, 12:18). The type-stable salt flux
+  `restoring_salinity_flux(::Nothing, …) = zero(eltype(S))` put into the shared checkout (the only edit there; with
+  0.2.311 it stores the same 0.0); the prepared `*.reactant-0.2.312` manifests installed in `adjoint` and
+  `adjoint/ifrt`, pins `=0.2.312` on the cluster and the Mac (`*.reactant-0.2.311` kept for rollback). gh-dev was
+  full (three queued jobs), so the reference checks run on LS6 gpu-a100-dev from the shared checkout: 3659531
+  (2-step), 3659532 (8-step; A100 baseline 3577970). The queued Vista jobs 1206546, 1206547, 1206552–1206554 will
+  start on 0.2.312.
+- **Advisor report** `adjoint/papers/omip_adjoint_mpi_route_advisor_report_20261209.tex` (3 pages; follows the 12-04
+  sharding report): #3921 and its reduction, the MPI route on CPU and two A100s, what it took, Reactant 0.2.312 and
+  the salt-flux cause, next step the gradient through the MPI exchanges. The LS6 shared-checkout checks
+  (3659531/3659532) are described as running.
+- **Forward movies from existing data** (`plot_forward_animation.jl`, 1 min 10 s for all four):
+  `forward_animation_spinup_ecco4_orca_nz40_5year_upwind3.mp4` (51 frames, 36.5 days apart),
+  `…_spinup_ecco4_orca_nz40_upwind3_{uv028,uv028_noslip}_from_year5.mp4` (21 frames each; spin-up files copied from
+  Vista) and `forward_animation_ecco4_orca_nz40_90day_upwind3.mp4` (19 frames, 5 days apart, from the ECCO4 1993-01
+  state, not the spun-up state). Last frame of the no-slip spin-up checked.
+- **JAMES manuscript revised for eORCA1** (`adjoint/papers/differentiable_ocean_manuscript.tex`, draft of 12-09, 23
+  pages, no warnings). eORCA1 × 40 is the production configuration; the 2°/1° stability diagnosis is kept. New or
+  changed: key points, abstract (≈250 words), plain-language summary, a fourth contribution; Table 1 in two columns
+  (tripolar 2°/1°, eORCA1); spin-up paragraph in §2.2; Revolve recomputation and split stages in §3.2; §4.3 eORCA1
+  verification (Taylor, 90-day stress FD table 1196267, flux FD from the spun-up state); §4.4 cost against forward
+  windows (Table 4, cost model, checkpoint copies, 12 checkpoints) and memory per grid (Table 5); §5.7 eORCA1
+  stability (WENO 62/41 per step, upwind 0.988; Figure 4) and the bounded 90-day adjoints; §6.3 spun-up maps and the
+  Pillar Ekman number (−0.89 Sv, 15 % below); §6.4 grid-scale structure (source at the NW African coast, ECCO/MITgcm
+  practice, viscosity + no-slip Table 7, band objective, adjoint-only damping); limitations rewritten. `\pending`:
+  eORCA1 checkpoint size and piece times, wind-stress FD from the spun-up state, FD of the no-slip gradient, the
+  adjoint-only κ runs on the no-slip model (1206546/7).
+- LS6 checks of 0.2.312 from the shared checkout: 3659531 COMPLETED (primal vs CPU twin 8.02e-13; gradient vs primal
+  4.07e-16; gᵀd 9.36723085, FD 9.36928488, 2.193e-4, verified; the 12-06 `CUDA_ERROR_ILLEGAL_ADDRESS` of 3648879
+  does not recur); 3659532 ends FAILED only on the known Taylor "MISMATCH" (J 24.1308164, gᵀd 27.4971756, FD
+  27.3801633, 4.255e-3: equal to the A100 run 3577970). Upgrade complete; report updated.
+- 1206552 fwd_none COMPLETED (daily forward of the original model's 90-day window from year 5): 91 snapshots,
+  455 MB; ψ day 0 19.4620 Sv (the restart's), daily mean over days 61–90 15.12 Sv against the adjoint's 15.1354
+  (step mean). ψ falls 19.5 → 14.4 Sv by day 33, recovers to 15.6 by day 62, ends 14.4. Movie
+  `forward_animation_ecco4_orca_nz40_90day_upwind3_spunup5.mp4` (53 s to render).
+- **Adjoint movie at 100 m (user: viscosity + no-slip only).** Snapshots were saved at 0 and 1000 m only. Rerun
+  of 1205555 with `adjoint_snapshot_depths` [0, 100, 1000]: config
+  `ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip_depth100.json`, Vista 1206987 (gh, 2 h). The original
+  and viscosity-only reruns (1206985, 1206986) were cancelled before starting and their configs deleted.
+  `plot_adjoint_animation.jl` gains an optional `depth` key (nearest saved level; default the surface, as before);
+  tested at 1000 m on 1205555's snapshots (level at 1004 m). Plot config
+  `plot_animation_…_spunup5_uv028_noslip_100m.json`.
+- **Six snapshot levels instead (user).** 1206987 cancelled before starting; config renamed
+  `ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip_levels.json` with `adjoint_snapshot_depths`
+  [0, 50, 100, 200, 500, 1000] → levels 40, 36, 33, 29, 22, 16 (4.5, 49.7, 98.5, 193.1, 493.9, 1003.6 m); snapshot
+  file ≈ 0.95 GB. Vista 1206992 (gh, 2 h). The 100 m plot config points at its output.
+- 1206546 nsk1000 COMPLETED (adjoint-only κ 1000 m² s⁻¹ on T and S adjoints, viscosity + no-slip model): J 17.1289
+  Sv (= 1205555, forward unchanged), max|g| 0.549 (0.5715), census clean, 1746 s. Against 1205555 (3×3-smooth
+  share, `budget2`): heat 0.088 → 0.047 (section 0.044 → 0.026, coast 0.018 → 0.012, interior 0.025 → 0.0086),
+  freshwater 0.106 → 0.052; stress unchanged (u 0.0096 → 0.0101, v 0.047 → 0.047). Smooth-part norm ×0.934 (heat),
+  ×0.917 (freshwater); cosine with the undamped gradient 0.976 / 0.970 (stress ≥ 0.997). The watcher's one
+  "error/nan" line was the census line.
+- 1206553 fwd_uv028 COMPLETED: daily forward of the viscosity model's window from year 5 + 2; ψ day 0 20.01 Sv,
+  daily mean over days 61–90 15.69 (adjoint J 15.7028); 20.0 → 15.0 (day 30) → 16.1 (day 60) → 15.1. Movie
+  `forward_animation_ecco4_orca_nz40_90day_upwind3_spunup5_uv028.mp4`.
+- 1206554 fwd_uv028_noslip COMPLETED: daily forward of the viscosity + no-slip window from year 5 + 2; ψ day 0
+  21.58 Sv, daily mean over days 61–90 17.12 (adjoint J 17.1289); 21.6 → 16.4 (day 30) → 17.3 (day 60) → 16.7.
+  Movie `forward_animation_ecco4_orca_nz40_90day_upwind3_spunup5_uv028_noslip.mp4`. All three window movies done.
+- 1206547 nsk4000 COMPLETED (κ 4000): J 17.1289, max|g| 0.494, census clean, 1758 s. Against undamped 1205555:
+  heat share 0.088 → 0.026 (section 0.017, coast 0.0058, interior 0.0028), freshwater 0.106 → 0.027; smooth norm
+  ×0.849 / ×0.815, cosine 0.878 / 0.857. Stress: u share 0.0096 → 0.0142 (section), norm ×0.979, cosine 0.973; v
+  0.047 → 0.045, ×0.936, 0.990. Maps `summed_sensitivity_…_uv028_noslip_kappa{1000,4000}.png`: the subpolar
+  cell-to-cell texture is gone at 4000 and the section's stripes merge into a two-lobed band. Manuscript §6.4
+  pending filled.
+- **Simone's forward model on eORCA1 with daily depth snapshots (user).** `omip_simulation(:orca)` itself (coupled
+  ocean, sea ice with dynamics and snow, JRA55-do), not the adjoint's ocean. New: `snapshot_depths` and
+  `snapshot_interval` (default 1 day) in `add_omip_diagnostics!` / `omip_simulation` write instantaneous T, S, u, v
+  at the level nearest each depth, and η, to `<prefix>_snapshots` (single precision, named `to_50m` …).
+  Driver `scripts/run_forward.jl` (JSON config; keywords are `launch.sh orca` with no options: Nz 70, Δz_top 1.5 m,
+  Cᵇ 0.01, corrected fluxes, snow, 4 ice categories, piston velocity 0.254, background ν 3e-5, freshwater
+  normalization per step; Δt 5400 s), Slurm script `scripts/omip_forward.slurm` (Vista, ADCIRC, julia 1.12
+  container, **adjoint environment**, which holds OMIPSimulations and is already instantiated; the experiment's own
+  Manifest is for Julia 1.13 and was not instantiated on Vista). Departure from the launcher: start 1993-01-01
+  instead of 1958, because JRA55-do 1993–94 is the multi-year forcing cached on Vista
+  (`scratchspaces/0376089a…/JRA55`) and the sea-ice initial state is ECCO4 January 1993. Runs from a private source
+  copy `/work/09603/ajseth/vista/omip_forward/NumericalEarth.jl` (rsync of the shared checkout at `3c130628` with
+  its working changes, plus these files), because 1206992 is queued on the shared checkout. `restoring_dir` is
+  `/work/09603/ajseth/vista/omip_forward/climatology`, links to the depot's WOA annual and monthly, SeaWiFS and
+  ECCO4 `SI*` files; output in `/scratch/09603/ajseth/omip_forward/<run_name>_run` (scratch purges after 10 days
+  unread). Configs `scripts/configs/orca_daily_snapshots_{10day,1year}.json`, depths [0, 50, 100, 200, 500, 1000].
+  - 1207245 orca_fwd_10day FAILED after the model was built (setup 668 s, of which land 210 s with the JRA55-do
+    runoff and calving downloads): `omip_simulation` makes the run directory with `mkdir` and its parent on scratch
+    did not exist. The driver now `mkpath`s `output_dir`.
+  - 1207498 orca_fwd_10day COMPLETED (29 min; 10 days, 160 steps, in 11.0 min including the first-step compiles;
+    0.15 s per step at the end, GPU pool 6.6 GiB). Day 10: T −2.46 to 30.5 °C, S 5.1 to 41.5, max|u|, |v| 2.1, 2.8
+    m s⁻¹, max ice thickness 5.08 m. Snapshot levels 70, 54, 47, 40, 29, 21, centered at 0.7, 50.5, 103.4, 197.4,
+    513.3, 1006.8 m. `…_snapshots.jld2`: 11 records (days 0–10), 25 fields, Float32, 376 × 312 with halos, no
+    NaN, 70 MB (read on the Mac). Not compared with a run of Simone's.
+  - 1207746 orca_fwd_1year FAILED at day 45.44 (33 min): `update_field_time_series!` "span time indices 1 to 3, more
+    than the 2 held in memory". The free surface's substeps run past tⁿ⁺¹, so a step that crosses a mid-month
+    sample needs three; the SeaWiFS chlorophyll series kept the default 2. Fixed in `omip_radiative_forcing`
+    (whole climatology in memory, as the salinity restoring already does). No NaN in its 46 daily records.
+  - **Open: bottom-cell salinity runaway.** Max S grows ~1.5 a day from day 10 to 78.1 at day 45.4. It is one bottom
+    cell at the Dardanelles–Marmara passage, (323, 222, 59) with halos: S 72.0, T 25.9 °C (15-day mean to day 45)
+    under a surface of 17.0 and 8.1 °C, above every neighbor in both. 9 cells exceed S = 42, two 45. Cause not
+    tested; physics left as launcher default. Mesh position 27.9°E 40.9°N (Marmara), next to the 10 km-wide
+    Dardanelles face; the other cells above 42 are the southern Red Sea (42.5°E 14.0°N) and the Persian Gulf (54.5°E
+    25.1°N). Candidates: the tracer WENO bottoms out at third order next to topography, which `launch.sh` itself
+    documents as non-monotone (`BUFFER_ORDER`, default 3; 1 is first-order upwind there), or GM/Redi fluxes.
+  - Compared with Simone's current branch (`greg/ss/omip-prototype`, our base `c5ad24b9` plus `43bb03346`, chlorophyll
+    period 365 instead of 366 days): `launch.sh orca` run with a stubbed `sbatch` passes the same physics as
+    `run_forward.jl`. Differences: start 1993 not 1958, ClimaSeaIce 0.7.3 not 0.7.2, CUDA 6.2.2 not 6.4.2,
+    ConservativeRegridding 0.2.21 not 0.2.20, `43bb03346` absent, our chlorophyll fix. That branch still
+    holds 2 chlorophyll months, on the same Oceananigans tree. `STRAIT_TAU` (NEMO's strait friction) is off by default.
+  - Re-check of that comparison (user), by parsing both calls and diffing whole trees and manifests. Keywords: every
+    physics keyword of the launcher's call equals ours or the default it resolves to; the differences are
+    `start_date` (1958 → 1993), `end_date` (2018 → 1994), directories, `staging_dir` (theirs only) and the
+    snapshots. Source loaded by the run, against `greg/ss/omip-prototype`: `43bb03346` absent; our chlorophyll and
+    snapshot edits; from the adjoint commits `henyey_diffusivity` as `sin(deg2rad(y))` (round-off), the friction
+    velocity and fractional-index clamp rewritten to the same values, `solver_stop_criteria` (unused); Vista's
+    working change to `keep_user_boundary_condition` (inert, the forward model passes no immersed conditions). The
+    private copy's `src` equals the shared checkout's. Manifests: **64 of 426 shared packages differ**, not the
+    three listed above; besides those, Julia 1.12.7 against a 1.13.3 manifest (their launcher's default binary is
+    1.12.5), GPUCompiler 1.23.0 / LLVM 9.13.2 against 2.22.0 / 10.4.3, KernelAbstractions 0.9.46 against 0.9.45;
+    Oceananigans, SeawaterPolynomials and Thermodynamics equal. `pbs_launch.sh` is twelfth-degree only. No other
+    upstream branch of Simone's carries the forward model (Jago's `jsw/*` BGC branches do, on an older base).
+  - **Julia 1.13 and Simone's own environment; his Dec 8 commit (user).** `43bb03346` (chlorophyll cycled every 365
+    days, `Cyclical(chlorophyll_period)`) applied by hand to the working tree and merged with the
+    `time_indices_in_memory` fix; `OMIPSimulations.jl` and the chlorophyll block now equal his branch but for that
+    keyword. `omip_forward.slurm` now defaults to the 1.13 container and `--project=.` (the experiment's Manifest,
+    resolved for 1.13.3, identical to his), instantiated and precompiled by the job (`logs/env.<jobid>.log`); this
+    removes the 64 package differences. JSON is only an indirect dependency there, so `run_forward.jl` loads it by
+    UUID instead of adding it to `Project.toml`. 1208089 cancelled while pending (never ran).
+  - 1208340 orca_fwd_1year submitted (gh-dev, 2 h): 1993, Julia 1.13, his Manifest, with `43bb03346`.
+  - **1208340 COMPLETED (12-10, 45 min 50 s)**: the full year on Julia 1.13 with his Manifest. Environment step 4 min
+    (278 packages precompiled in 184 s), run 41 min: 5840 steps, 0.134 s per step, 26.4 min of stepping, GPU pool
+    6.9 GiB, no NaN. Snapshot files hold 366 daily records (days 0–365, parts of 360 and 6), 25 fields, no NaN;
+    2.0 GB in all. Output directory 14 GB (fields 5.7 GB, two 3.6 GB checkpoints).
+    The bottom-cell salinity runaway persists and saturates: max S 65.7 (day 30), 88.5 (60), 99.9 (90), 102.8 (120),
+    then 103–105 to the end (104.0 at day 365); max T 35.4 °C at day 300. The requested snapshot levels are not
+    affected: last-record S maxima 41.1 (0 m), 43.5 (50 m), 42.9 (100 m), 43.5 (200 m), 40.8 (500 m), 40.9 (1000 m).
+    Max ice thickness 10.7 m at day 120, 7.3 m at day 365. Cause still untested (`BUFFER_ORDER=1`, `STRAIT_TAU`).
+  - **Plots and movies of 1208340 (12-10)**: snapshot files copied to `scripts/results/orca_daily_snapshots_1year/`
+    (2.0 GB, git-ignored). `scripts/snapshot_geometry.jl` (experiment env) reads the serialized grid and saves corners,
+    areas, per-level land masks and a 0.5° nearest-cell raster map; `scripts/plot_snapshots.jl` (`adjoint/plots` env,
+    reuses `cell_mesh.jl`) writes per depth a 366-frame movie (T, S, speed; free surface at 0 m; raster) and a figure
+    of the last day beside the annual mean (Robinson, cell by cell). Config `scripts/configs/plot_snapshots_orca_1year.json`,
+    output `scripts/plots/orca_daily_snapshots_1year/snapshots_{0,50,100,200,500,1000}m.{mp4,png}`; 4.5 min to render.
+  - **First adjoint on the forward run's grid (12-10; user: run an adjoint on it)**. The differentiable model is not
+    Simone's coupled run: it is the ocean-only JRA55 bulk-flux model of the heat-content work (upwind3, static z, no
+    sea ice, rivers or calving), now on his 70 levels: `orca_adjoint_grid` and `omip_adjoint_setup` gain `Δz_top`
+    (config key `dz_top`; 1.5 m reproduces his exponential spacing). Config
+    `jra55_orca_nz70_2step_heat_content_taylor.json` (the verified Nz = 40 one with Nz = 70, `dz_top` 1.5, Δt 5400 s).
+    Private copy `/work/09603/ajseth/vista/omip_nz70/` (from `omip_ohc` plus the Mac's sources, Julia 1.13,
+    `Manifest-v1.13.toml` identical to the shared checkout's). Vista 1210469 (`orca70_adj_2step`, gh-dev, 2 h) submitted:
+    memory of the reverse step at 70 levels and the 2-step Taylor check.
+  - **1210469 COMPLETED (1 h 1 min): 2-step gradient at 70 levels runs and passes the Taylor check.** Model build
+    249 s, compile 50.6 min, first gradient 67 s, repeat 16 s (|ΔJ| 0, max|Δg| 4e-22); 0 of 14 shadows non-finite;
+    J 634.896 ZJ, max|g| 5.1e-6 ZJ per m/s. FD slope 6.11638e-5 against gᵀd 6.11641e-5, rel_err 4.8e-6 (Nz = 40:
+    2.6e-7); the remainder falls to a floor of 6e-10 from h = 1.25e-2, so second order shows only over the first halving.
+  - **Free surface and AMOC in every depth movie (12-10, user)**. The run's 15-day mean fields and averages (5.7 GB)
+    copied to `scripts/results/orca_daily_snapshots_1year/`. `scripts/snapshot_overturning.jl` (experiment env) sums
+    `vvol + vvolgm` over `atlantic_ocean_basin` along rows and from the bottom up, per window; the movies gain the free
+    surface at every depth and a bottom row: the strength at 26.5°N (maximum below 500 m) through the year and the
+    latitude-depth streamfunction of the frame's window. Strength 14.4–23.2 Sv over the 24 windows, 16–20 Sv for most.
+  - **Thermodynamic sea ice on eORCA1 × 70 (12-11, user: go ahead)**: `sea_ice_thermodynamic_orca_nz70_2step_checkpointed.json`,
+    the verified 2° config (1178719) with `mesh` orca, 70 levels, `dz_top` 1.5, Δt 5400 s, 300 substeps,
+    `viscous_velocity` 0.28, no-slip sides, `split_stages` and the pool at 0.9; ECCO4 January 1993 initial ocean and
+    ice, repeat-year JRA55, objective northern ice volume. Untested before: ice on this mesh, ice with `split_stages`.
+    Vista 1211463 (`orca70_ice_2step`, gh-dev, 2 h) from `omip_nz70`.
+  - **1211463 FAILED on the Taylor check only (1 h 2 min)**: the ice model compiles with `split_stages` (49.9 min) and
+    runs: J 16.925 × 10³ km³, max|g| 4.1e-6, 0 of 18 shadows non-finite, repeat max|Δg| 1e-20, gradient 84 s then 16 s.
+    Taylor from h = 1: FD slope 3.2216e-5 against gᵀd 3.1481e-5, rel_err 2.3e-2 (MISMATCH); the remainder's ratios per
+    halving are 2.8, 4.3, 2.2, 27.7, 2.0, and at h = 1/16 and 1/32 Δf/h is 3.1505e-5, 7.5e-4 above gᵀd, with the
+    remainder first order there. The 2° run had 3.3e-7 (1178719). Not known: whether the 7.5e-4 is a kink in the ice
+    thermodynamics within the step, the stage splitting, or the mesh. Follow-ups, Taylor from h = 1/32: 1211542
+    (`_small_h`, split, gh-dev) and 1211543 (`_small_h_unsplit`, gh, 3 h; may not fit the GPU).
+  - **Follow-ups gave nothing on the mismatch**: 1211543 (unsplit) OUT OF MEMORY at the first gradient, the reverse step
+    asks for 118.75 GiB, so ice at 70 levels needs `split_stages`; 1211542 (split, small h) TIMEOUT at 2 h, still
+    compiling 1 h 53 min after the model build (49.9 min in 1211463; cause unknown). Next, all gh-dev 2 h: eORCA1 × 40
+    with ice, Taylor over eleven halvings from h = 1, unsplit 1213424 and split 1213425
+    (`sea_ice_thermodynamic_orca_nz40_2step_checkpointed_{unsplit,split}.json`), to tell the splitting from the mesh;
+    and the 70-level small-h check again, 1213426.
+  - 1208089 orca_fwd_1year resubmitted (gh-dev, 2 h) with the chlorophyll fix.
+- **0.5° × 40 levels adjoint submitted** (user: half-degree ocean-only test case; one GH200, not sharded; Nz = 20 has
+  its 90-day gradient, findings 40 and 49, Nz = 40 only a memory probe and forward runs). 720 × 360 × 40, ECCO4,
+  upwind3, frozen mixing, Δt = 2 h, `split_stages`, Reactant 0.2.312: Vista 1207337 (`G05z40`, gh-dev, 8 steps, primal
+  and Taylor check; the Nz = 20 twin 1178569 also ends in the frozen adjoint's "MISMATCH"), 1207338 (`T05z40`, gh,
+  90 days on 12 checkpoints; predicted ~55 min of gradient). Configs `ecco4_halfdegree_nz40_{8step_upwind3_frozen_split,
+  90day_upwind3_frozen_trace}.json`. The eORCA1 jobs 1206546–47 and 1206552–54 completed on 0.2.312.
+- **Correction: the half-degree test is meant for MPI over several GPUs** (user). The single-GPU jobs 1207337 and 1207338
+  were cancelled while queued; their two Nz = 40 configs stay, unused. The Nz = 20 single-GPU gradients are the reference.
+- **The gradient through MPI messages works on CPU ranks** (scratch `mpi312/adjoint/`, Reactant 0.2.312). Directly it does
+  not: Enzyme-JAX has no derivative of its MPI operations, and the reverse compile segfaults on the request type
+  (`AutoDiffTypeInterface::isMutable` in `forceAugmentedReturns`; Enzyme-JAX main has none either). Workaround,
+  `ring_shift.jl`: each message is traced as a rotation of its flattened buffer (a cyclic shift of elements for one of
+  ranks), which Enzyme differentiates into the opposite rotation, and the compiler's pipeline is stopped right after
+  Enzyme to replace every rotation with a paired `Isend`/`Irecv!`/`Waitall`. Before that point every rotation pattern is
+  taken out of the pipeline (they lower, fold and merge rotations, and would make them out of local shifts).
+  - `ring_gradient.jl`, plain Reactant, 2 and 3 ranks: gradient exact (0.0); 50–90 % wrong were the reverse message missing
+    or misdirected.
+  - `model_gradient.jl`, the 16 × 8 × 4 hydrostatic model (explicit free surface, 5 steps; gradient with respect to the
+    initial u, v, c, η): serial adjoint against CPU finite differences 1.7e-9; on 2 and 4 ranks J equals the serial one to
+    ≤ 1.5e-16 and every gradient to ≤ 4e-15 of its maximum, the columns at the cuts included. (Its `traced` loop was
+    unrolled by the compiler: same message counts; not a test of a loop.)
+  - Two A100s through NCCL: LS6 3660504 queued (`/work/09603/ajseth/vista/shard_fix/mpi_gpu312`).
+- For half a degree: Oceananigans' distributed tripolar grid takes y or x-y partitions with x even, not x only, so two GPUs
+  are `Partition(1, 2)`. The ranks then compile different programs, and the order of messages has to agree between them
+  after Enzyme (to be checked at compile). Also needed: `MPITripolarGrid` to admit a Reactant child, the split-explicit
+  free surface, local slices of the host-built grid, bathymetry, initial state and forcing.
+- 1206992 levels_noslip COMPLETED: J 17.1289 Sv, max|g| 0.5715 (= 1205555), 1772.6 s. Snapshots (0.96 GB) at 4.5,
+  49.7, 98.5, 193.1, 493.9 and 1003.6 m; surface and 1003.6 m equal 1205555's to 8e-12. Movie
+  `adjoint_animation_…_spunup5_uv028_noslip_100m.mp4` (45 s), a frame checked.
+- **Forward movie at 100 m (user; viscosity + no-slip).** The daily forward runs kept surface fields only.
+  `forward_health.jl` gains `field_depths` (optional; default none): T, S, u and v on the nearest levels in every
+  snapshot (`level_fields`), with `field_depths` and the levels' wet mask in the file; patched on Vista (the copies
+  were identical before and after). `plot_forward_animation.jl` gains `depth`. Config
+  `health_…_spunup5_uv028_noslip_levels.json` (0, 50, 100, 200, 500, 1000 m), Vista 1207474; plot config
+  `plot_forward_animation_…_uv028_noslip_100m.json`. Neither edit has run yet beyond a syntax check.
+- **MPI adjoint on the eORCA grid** (user). No half-degree eORCA mesh exists in NumericalEarth (ORCA2, eORCA1, eORCA025,
+  eORCA12); eORCA1, split south/north over two ranks. `ORCAGrid` already divides over MPI ranks. On the Mac with 8
+  levels (Reactant 0.2.312): the model builds on one process (95 s); on two ranks the grid and bathymetry build, and
+  the full model stopped at an ambiguous `with_halo` (the free surface's widened halos), fixed but not yet rerun.
+- **Test environment moved to Reactant 0.2.313 / JLL 0.0.452** (user: newest JLL; 0.2.312 requires 0.0.451; registered
+  17:52). Only those two move. The shared environments stay on 0.2.312.
+- The Mac rebooted at 18:09 and cleared `/private/tmp`, and with it every scratch directory named in earlier entries
+  (`mpi311`, `mpi312`, `ifrt311`, `upgrade312`). The MPI adjoint test setup is rebuilt from LS6's copy and the session
+  transcript in `/Users/ajseth/.julia/dev/orca_mpi` (`rebuild.sh`); no results lost but an unfinished run.
+- 1207474 fwd_levels COMPLETED (21 min; 1.39 GB): 91 daily snapshots with T, S, u, v at 4.5, 49.7, 98.5, 193.1, 493.9
+  and 1003.6 m. ψ equals 1206554's on every day (difference 0); the top saved level equals the surface field.
+  Movie `forward_animation_…_spunup5_uv028_noslip_100m.mp4`, a frame checked; first run of `field_depths` and
+  `depth`. At 98.5 m on day 90: T −4.2 to 31.1 °C (122 of 61495 wet cells above 30), S 27.0 to 40.6 g/kg; the
+  sub-freezing water is the known effect of no sea ice. The Kaimon plots session is now `13d242a3`.
+- **MPI adjoint on Reactant 0.2.313** (Mac, CPU ranks): ring test exact on 3 ranks; small hydrostatic model on 4 ranks
+  equal to serial (J 1.5e-16, gradients ≤ 4e-15 of their maxima), as on 0.2.312.
+- **eORCA1 × 8, two test faults found.** (1) Steps were NaN from the first on one process: 120 s barotropic substeps
+  (η 1e18 m, starting in the Antarctic rows 6–41); now 720 s / 30 = 24 s, as in the runs at 7200 s / 300. (2) The
+  two-rank step compile ran past 15 minutes on ~40 GB of swap for two ranks: `roll_barotropic_substeps!` matches only
+  `ReactantState` grids, so on `Distributed{ReactantState}` the 21 substeps were unrolled in all three stages; widened
+  in the test copy only. Initial states on two ranks equal one process's exactly. Gradient stage added to
+  `orca_mpi.jl`; stress gradients in the halo rows at the cut are returned to the rank that owns them.
+- **Temperature floor of −1.8 °C (user).** `ecco_adjoint_setup` gains `temperature_floor` (config key, default none):
+  after every step, before the surface fluxes, T (halos included) is set to max(T, floor), as NumericalEarth's
+  `FreezingLimitedOceanTemperature` does in the coupled model. The heat this adds is not removed elsewhere, and the
+  derivative of J with respect to T is zero in a floored cell. Without it, viscosity + no-slip has 5869 (day 0) and
+  6994 (day 90) of 65087 surface cells below −1.8 °C, down to −14.0 °C; at 98.5 m 781 and 947, at 193 m ~40, none
+  at 494 m. Patched on Vista. Configs `*_floor*.json`; Vista 1208079 (two-year spin-up from year 5, floor on),
+  1208080 (2-step Taylor check from the cold state), then 1208081 (90-day forward, six levels) and 1208083 (90-day
+  frozen adjoint, six levels).
+- **eORCA1 × 8 on one process and two ranks (Mac, Reactant 0.2.313, 2 steps of 720 s).** Two ranks build (629 s),
+  compile the step (627–755 s, 34 messages each way) and the gradient (738–792 s, 102 each way in the reverse step)
+  and run, but J is off: −2.595043 Sv on one process, −2.595060 on two (6.6e-6; 8.5e-6 inside the gradient). The
+  southern rank agrees to round-off away from the cut; the northern one differs by ~1e-4 of max|u| wherever there is sea floor.
+  The gradients (max difference 7e-4 of their maxima) do not test the reverse messages: the section (row 195) is 47
+  rows from the cut, where the 2-step gradient is 1e-58.
+- **Cause: Oceananigans (0.117.2 and `main`) drops immersed boundary conditions on the northern ranks** of a
+  distributed tripolar grid: `with_north_bc` (`distributed_tripolar_grid.jl`) rebuilds `FieldBoundaryConditions`
+  without `immersed`, so those ranks have no bottom drag. Plain Oceananigans on two CPU ranks gives the same wrong
+  numbers (max|η| 0.540283 against 0.540265), so not Reactant; the velocities first differ in the implicit vertical
+  solve of the first stage. Fixed by one line in the test copy; not reported upstream. Open: J of the two-rank
+  forward and gradient runs also differ from each other (−2.595060, −2.595065), which one process does not show.
+- **Reactant 0.2.313 (user: update the Reactant version).** Still the newest (JLL 0.0.452); only those two move. Done:
+  the Mac MPI test (earlier today) and the queued two-A100 test's private LS6 environment (3660504). Not yet: the
+  shared `adjoint` and `adjoint/ifrt`, because queued Vista jobs 1208081 and 1208083 load them; the edited manifests
+  are in `/work/09603/ajseth/vista/shard_fix/reactant313`.
+- **Heat-content objective under JRA55 bulk fluxes** (user: 0–700 m ocean heat content averaged over June and over
+  December, two runs, North Atlantic first; JRA55 bulk fluxes and Simone's initial condition instead of ECCO4; gradients
+  at 0, 100, 200, 500 and 1000 m, daily snapshots). Uncommitted; runs from the private copy
+  `/work/09603/ajseth/vista/omip_ohc/NumericalEarth.jl` (rsync of the Mac's sources, the shared checkout's manifest).
+  - `src/heat_content.jl`: `OceanHeatContent(cpu_grid, ocean; depth, boxes)` in ZJ; a cell the depth cuts (here 667–750 m)
+    counts by its part above it. `ocean_regions` has `global_ocean` and `north_atlantic` (26.5–65°N, 80°W–0° less the
+    Alboran Sea and Hudson Bay). Config keys `objective: "heat_content"`, `region` or `objective_boxes`,
+    `heat_content_depth`. `test_heat_content.jl` passes (4 of 4).
+  - `omip_adjoint_setup` (JRA55) gains the eORCA1 mesh, the multi-year JRA55-do (`multi_year`, `forcing_dir`), COARE
+    fluxes as in Simone's run with 10 fixed iterations (`bulk_fluxes = :corrected`), shortwave penetration and salinity
+    restoring to the WOA climatology averaged over `climatology_months`, without removing its mean. Forcing slices are
+    now assembled on the host and copied once per variable; `load_jra55_forcing!` replaces them between segments.
+  - Initial state: Simone's, WOA annual T and S (TEOS-10) at rest with a flat free surface; checked on the CPU (u = v =
+    η = 0; 634.5 ZJ in the North Atlantic, 9882 ZJ globally). Being at rest it needs a spin-up (user):
+    `forward_health.jl` gains `segments` and `cycles`, here 1993 in quarters, five times, a restart after each. The June
+    window starts from year 5's 1 April, the December one from its 1 October.
+  - Not in this model, unlike Simone's: sea ice (the water is held at freezing), rivers and calving, 70 levels, z-star,
+    WENO; Laplacian viscosity and no-slip walls are ours.
+  - Vista (ADCIRC): 1208313 10-day forward, 1208331 2-step Taylor check on the full 92-day forcing (for the memory),
+    1208332 spin-up (after 1208313), 1208333 and 1208335 forward windows (after the spin-up), 1208334 and 1208336
+    gradients (after the spin-up and 1208331).
+  - CPU check of the built model (eORCA1 × 40, RYF JRA55): at the initial state the 10-iteration COARE fluxes differ from
+    the converged ones by 0.012 W m⁻² rms (203 W m⁻² rms flux; largest 0.97 W m⁻²) and 6.5e-5 N m⁻². Two steps from
+    rest are finite: T −2.09 to 29.9 °C, |u| ≤ 1.13 m s⁻¹, |η| ≤ 1.49 m; heat content 634.5 ZJ in the North Atlantic.
+- **Temperature floor results.** 1208080 (2-step Taylor, from the cold state): verified, relative error 8.2e-5 (stress
+  direction only; the heat-flux gradient is not tested). 1208079 (two-year spin-up) COMPLETED: no surface cell below
+  −1.8 °C in the snapshots checked (about 6000 without the floor), ψ 21.55 Sv at the end against 21.58. 1208081 (90-day forward, six levels)
+  COMPLETED: ψ mean of days 61–90 17.095 Sv against 17.120 without the floor; coldest water −1.8 °C at every saved
+  level on every day (without: −17.6 at the surface, −6.5 at 50 m, −4.2 at 99 m, −3.2 at 193 m). On day 90 the floor
+  holds 2193 surface cells, 23 at 50 m and 1 at 99 m. 1208083 (adjoint) queued.
+  Movie `forward_animation_…_spunup5_uv028_noslip_floor_100m.mp4` (a frame checked). 1208083 started.
+
+### 2026-12-10
+
+- **Two CPU ranks now equal one process on eORCA1 × 8** (plain Oceananigans, 2 steps: velocities, tracers, η and CATKE
+  diffusivities to 1e-13 of their maxima) with two fixes in the test copy's Oceananigans: the immersed conditions
+  kept in `with_north_bc`, and the velocity halos filled before the implicit momentum solves, whose drag reads the
+  other component's halos (1e-6 of max|u| beside the cut without it). Next, running: the gradient on one process and two ranks,
+  now of the kinetic energy of the eight rows on each side of the cut (`cpu_nz8_cut`).
+- **MPI gradient on two A100s: passes** (LS6 3660504, COMPLETED in 10.5 min, NCCL, Reactant 0.2.313 / JLL 0.0.452; small
+  hydrostatic model, 5 steps): J equal to one GPU's and the serial CPU's to every bit, gradients to ≤ 4e-15 of their
+  maxima, at the cut too; one-GPU adjoint against finite differences 1.7e-9. First GPU run of any of this on 0.2.313. The
+  `Failed to initialize client: julia-cpu` error in the log is harmless (an optional CPU backend; 3659283 had it).
+- **Adjoint with the temperature floor.** 1208083 COMPLETED: J 17.1040 Sv (17.1289 without the floor), max|g| 0.5715
+  (unchanged), census clean, 1752.1 s. Window-summed gradients against 1206992's (no floor): cosine 0.999997 for both
+  stresses, 0.99985 heat, 0.99984 freshwater; norms within 0.2 %. In the 2281 cells at the floor for more than half
+  the window the heat gradient's norm is 0.24 of what it was, but those cells held 2.5e-5 of its energy. Results and
+  snapshots (six levels) copied to the Mac; no plots made.
+- **Shared environments on Reactant 0.2.313** (01:20, after 1208081 and 1208083 finished): `adjoint` and `adjoint/ifrt`,
+  four manifest lines and the pin each (`Manifest.toml.reactant-0.2.312` kept), and the Mac's two pins. 2° reference checks
+  Ref2r313 (LS6 3661978) and Ref8r313 (3661979, after it) queued, against 3659531 and 3659532. The other queued Vista jobs
+  run from copies with their own manifests.
+- **eORCA1 × 8, near-cut objective, first try:** one process done (J 0.0655211472633981). The two ranks' programs did not match
+  (37 and 40 messages per step) and the check stopped the run: a rank that does not use what a message brings has the
+  compiler delete the rotation standing for it, and its own send with it. Seen only with the added velocity fills, but
+  a weakness of the method. Now everything received enters the clock's time under a condition that is never true
+  (`keep_messages!`, test copy); two-rank rerun started 01:20.
+- **The two-rank Reactant model's clock was on the host** (found when `keep_messages!` failed on it): Oceananigans'
+  `Clock(grid)` gives a device clock on undivided and sharded Reactant grids only, so over MPI ranks the time was a constant of the
+  compiled step and the forcing stayed at the compile's time. It explains why J of the two-rank forward and gradient
+  runs differed. Third method found to miss `Distributed{ReactantState}`, after the rolled barotropic loop and the tripolar grid
+  types. Device clock added in the test copy; two-rank rerun started.
+- **eORCA1 × 8 on two ranks: the forward model equals one process to round-off** (Reactant 0.2.313, two steps: J
+  0.0655211472633981 on both; T and S ≤ 1.5e-14, u and v ≤ 6.1e-15, η 1.1e-13) with the drag, halo and clock fixes; 45
+  messages each way per step. The gradient run stopped again at the message check (119 and 125 in the reverse step): kept
+  alive through the clock, the messages that only the kept sum uses are still dropped from the reverse step. Now through
+  a corner halo value of T, squared; both ways pass a two-message test (`ring_unused.jl`). Rerun started.
+- **The MPI gradient on eORCA1 × 8 equals one process's to round-off** (03:06; Mac, two CPU ranks, Reactant 0.2.313; two
+  steps of 720 s, upwind3, frozen mixing and buoyancy gradients, kinetic energy of the eight rows on each side of the cut): J
+  0.06552114726339808 on both; gradients in stress, heat and freshwater fluxes and in the initial T and S differ by ≤ 4.4e-15 of
+  their maxima, the rows at the cut included; 135 messages each way in the reverse step, in the same order on both ranks.
+  Needs, all in the test copy `/Users/ajseth/.julia/dev/orca_mpi`: messages traced as rotations until after Enzyme and kept
+  alive on both ranks; rolled barotropic loop and device clock extended to MPI grids; Oceananigans' dropped immersed
+  conditions and stale drag halos fixed; halo-widened grid cut from the global one. Not covered: no GPU yet on eORCA1;
+  no shortwave penetration or salinity restoring (needs a differentiable global sum); two ranks only.
+- **eORCA1 on two A100s queued** (LS6 gpu-a100, ADCIRC, from the private copy `/work/09603/ajseth/vista/shard_fix/orca_mpi`,
+  Reactant 0.2.313; near-cut objective, two steps of 3600 s, 150 substeps): 3662772, 20 levels on one GPU and on two,
+  compared; 3662773 after it, 40 levels on two (one 40 GB A100 cannot hold it: 45 GiB on a GH200). 150 substeps because the
+  two ranks' 148 rows cap the halo, and so the substeps the rolled loop takes without exchanges, at 146; 300 would need 213.
+- **Heat content, JRA55 on the GPU: two compile failures so far** (private Vista copy `omip_ohc`): 1208313, the chlorophyll
+  absorption update reads the clock inside a kernel (now a no-op for the fixed chlorophyll field); 1208392, Reactant cannot raise
+  a 5-element stack array in the COARE flux solver (`iterate_interface_fluxes` for similarity theory was not `@inline`; now is,
+  unconfirmed). Model setup 20 min with 738 forcing slices on one thread, under 5 with 82 slices and 32 threads. Rerun of the
+  10-day forward 1208665 and the two-step gradient check 1208331 queued; spin-up and June/December runs wait for them.
+- **JRA55 eORCA1 × 40 runs on the GPU** (Vista 1208665, completed 12-10 05:06): 10 days from WOA at rest finite, |u| ≤ 1.35 m/s,
+  T −2.16 to 30.62 °C, vertical CFL ≤ 0.67; North Atlantic 0–700 m heat content 634.53 → 630.60 ZJ; 120 steps in 1.0 min,
+  step compiled in 5.8 min. The `@inline` cleared the raising error. Submitted: 2-step Taylor and memory check 1208778
+  (gh-dev, replaces 1208331, canceled), five-year spin-up 1208779, then forward 1208780 (June), 1208782 (December) and
+  gradients 1208781, 1208783 after the spin-up (gradients also after 1208778).
+- **JRA55 gradient, 2-step check 1208778 FAILED**: compiled in 25.9 min, then `RESOURCE_EXHAUSTED` in the reverse step (one
+  74.5 GiB allocation, nothing frozen, with 22 GB of forcing and forcing shadows resident). `split_stages` added for the coupled
+  model (`time_step_stage!(::EarthSystemModel, ...)`, the ocean's stage now shared with `PrescribedFluxOcean`) and turned on in the
+  JRA55 gradient configs (ECCO4 on this mesh: 41.7 → 14.2 GiB). The check also runs the unsplit forward window now, to compare J.
+  Gradients 1208781, 1208783 canceled and resubmitted behind the new check. Setup with 738 slices takes 6.5 min on 32 threads.
+  New `plot_heat_content.jl`: maps and movies at the saved depths.
+- **JRA55 2-step gradient fits with `split_stages`** (1208820): J 634.4891 ZJ, equal to the unsplit forward window's; gradient in 74 s
+  the first time and 17.5 s the second, repeat |Δg| 2e-22, 0 of 14 shadows with NaN or Inf; first Taylor point |Δf − h gᵀd|/Δf 4e-5
+  at h = 0.1. The job then FAILED, out of memory (21.35 GiB) at the second Taylor point: repeated evaluations hold 11 GB of forcing
+  shadow each. Production runs evaluate once. At the window's start the temperature adjoint over the cell's heat capacity
+  is 1 in the region above 700 m and 0 outside, as it must be. Taylor check rerun with 8 forcing slices: 1208870. Gradients
+  resubmitted: 1208871 (June), 1208872 (December), behind the spin-up 1208779.
+
+**Reactant 0.2.313: 2° reference checks done (LS6, A100).** Both reproduce 0.2.312.
+- 3661978 (2 steps): primal vs CPU twin 8.02e-13, repeat exact, Taylor verified; FD mismatch 2.193e-4, as in 3659531.
+- 3661979 (8 steps): marked FAILED only by the known Taylor mismatch (4.255e-3, as in 3659532); J, max|g| and gᵀd equal 3659532 in every printed digit, and remainders differ only below 5e-5 relative.
+- **JRA55 2-step gradient verified** (1208870, COMPLETED): Taylor remainder second order over six halvings, rel_err 2.6e-7 (nothing
+  frozen, `split_stages`, 8 forcing slices). A 738-slice forcing load costs ~1.5 min (setup 6.5 min against 5.0 with 8 slices), so
+  time limits cut: spin-up 4 h, forward windows 1.5 h, gradients 4 h.
+- **JRA55 five-year spin-up done** (1208779, COMPLETED, 21,900 steps in 77.7 min): finite throughout, T −2.33 to 33.5 °C,
+  |u| ≤ 1.6 m s⁻¹, one restart per quarter. North Atlantic 0–700 m heat content: seasonal range ~35 ZJ; at the same day of the
+  year it changes by +1.8, +3.3, +4.3, +2.9 ZJ per year (day 360 → 1800), so not yet in equilibrium. The June and December
+  runs (1208780, 1208782 forward; 1208871, 1208872 gradient) start from the year-5 restarts; June's forward moved to gh-dev.
+- **June and December heat-content gradients done** (forwards 1208780, 1208782; gradients 1208871, 1208872; all COMPLETED). J, the
+  North Atlantic 0–700 m heat content: June mean 638.1966 ZJ, December mean 645.7033 ZJ. Every shadow finite (0 of 14 with NaN or
+  Inf) and bounded over the window; 30–31 min per gradient after a 26 min compile. The temperature adjoint at the window's
+  start, as the fraction of added heat kept: near 1 at 100–500 m in the interior; at the surface (60–15°W, 30–60°N) 0.65 for June,
+  0.36 for December; at 1000 m near 0 except along the western boundary (down to −2). Grid-scale speckle north of ~55°N, strongest
+  in June's salinity adjoint. The 3-month gradients are **not** checked by finite differences (only the 2-step one is).
+  Figures and movies: `adjoint/papers/figures/heat_content_jra55_orca_nz40_{june,december}_{adjoint.png,adjoint.mp4,forward.mp4}`.
+- **Finite-difference check of both gradients submitted** (user, 12-11): Vista 1211511 (June), 1211512 (December), gh, 3.5 h. Central
+  differences along wind-speed changes of 1, 1/2, 1/4, 1/8 m s⁻¹ held over the whole window in four regions (the whole North
+  Atlantic box, 26.5–45°N, 50–65°N, trade winds 10–26.5°N). Configs `jra55_orca_nz40_heat_content_{june,december}_fd.json`.
+
+**Julia 1.13 with Reactant 0.2.313 (user: upgrade the model runs).** 0.2.313 is the newest registered Reactant, and the
+1.12 environment already has it. `Manifest-v1.13.toml` re-resolved on the Mac with Julia 1.13.3 from Vista's 1.12
+`Manifest.toml`: only standard libraries and their JLLs move. Installed on Vista (old one kept as
+`Manifest-v1.13.toml.reactant-0.2.303`); `Manifest.toml` untouched, so 1.12 jobs, the queued JRA55 ones included, are
+unaffected. Checks with the 1.13 container, the job script's default still 1.12: Vista 1209593 (2°, 2 steps), 1209594
+(2°, 8 steps), 1209595 (eORCA1 × 40, 2 steps, against 1208080). Known risk: 0.2.309 stalled in its first compile on 1.13
+(1147598).
+- **All three reproduce Julia 1.12; `omip_adjoint.slurm` now defaults to the 1.13 container** (Vista and Mac copies; `SIF=`
+  overrides). No compile stall. 1209593 (2°, 2 steps): Taylor verified, gᵀd 9.36723085 as on 1.12. 1209594 (2°, 8 steps):
+  J 24.1308164, gᵀd 27.4971756, and the known 4.255e-3 mismatch, so marked FAILED. 1209595 (eORCA1 × 40, floor): Taylor verified,
+  f0 21.5820679, gᵀd 5.95668457, rel_err 8.2e-5 as in 1208080; gradient compiled in 31.6 min (28.9 on 1.12).
+- Not tested on 1.13: LS6, and a 90-day run. `adjoint/ifrt` has only a 1.12 manifest; `calibrate_mpi.slurm`, `omip_cpu.slurm`
+  and `mpi_probe.slurm` still default to 1.12.
+
+**Oceananigans 0.119 trial (test copy only), after comparing with Oceananigans PR #6541 (Reactant+MPI).** The PR runs the model
+forward over MPI; it has no derivatives. It replaces our MPI type patches, untraced halo messages and device clock.
+- `/Users/ajseth/.julia/dev/orca_mpi119`: 0.119.0 + the PR (head `6a53eb22d`) + the two drag fixes, both still needed. The repo, the
+  shared checkout and the LS6 copies stay on 0.117.2.
+- Environment: ClimaSeaIce 0.7.3 → 0.7.7 and ConservativeRegridding 0.2.21 → 0.2.24; nothing else moved. NumericalEarth needs only
+  its compat bound. `ConservativeRegriddingOceananigansExt` fails to precompile (method overwriting); not yet looked at.
+- OMIPAdjoint: `rolled_substeps.jl` follows 0.119's kernels and its `start_time` argument (without which our method would be skipped
+  silently and the loop unrolled); our `κᶜᶜᶜ` for arrays goes, 0.119 has it. The halo swap now overrides `waitall_requests!`.
+- Running on the Mac: the small model's gradient on 4 ranks; eORCA1 × 8 on one process, then two ranks.
+- **eORCA1 × 8 on 0.119: two ranks equal one process to round-off**, forward and gradient: J 0.0655211488442361 on both; step-2
+  T, S ≤ 1.4e-14, u, v ≤ 7.5e-15, η 5.8e-14; gradients ≤ 9.4e-19 (flux, max 3.7e-4) and ≤ 1.3e-17 (initial T, S, max 5.5e-3);
+  135 messages each way in the reverse program on both ranks. Small model on 4 ranks: gradients ≤ 1.4e-12 of max 2.1e3, FD 1.7e-9.
+- Against 0.117.2 (one process, after 2 steps): J 2.4e-8 relative; largest change over the field's maximum 3.2e-5 (v), 1.1e-5 (u),
+  2.3e-6 (η), 2.3e-9 (T); gradients ≤ 8.3e-6. Cause not traced.
+- Plain Oceananigans 0.119 (CPU, unrolled barotropic loop, no Reactant) equals the Reactant model after 2 steps: u, v ≤ 4.2e-13,
+  η 2.1e-12, T 3.2e-13; and is the same on one and two ranks (≤ 1e-13 relative, every field and stage). So the change from 0.117.2
+  is Oceananigans' own, not the port's.
+- LS6 copy `/work/09603/ajseth/vista/shard_fix/orca_mpi119`; submitted 3664406 (gpu-a100-dev): eORCA1 × 20 on 0.119, one GPU and
+  two, compared. The same test on 0.117.2 is 3662772 (gpu-a100), so the pair also gives the version difference on GPUs.
+- **Both two-GPU runs crashed at the first 24 KB halo message of the model build** (`MPIError(17)`), on either version: on LS6 each
+  rank runs in its own container, and MPICH's direct copy between processes fails there for messages of 8 KB and more (probe
+  `mpi_size_probe.jl`: 8 KB to 8 MB fine with `MPIR_CVAR_CH4_CMA_ENABLE=0`). The job script now sets that. 3662773 cancelled, as
+  it would have failed the same way. Resubmitted: 3664657 (0.119) and 3664658 (0.117.2), 20 levels on two GPUs, to compare with
+  the one-GPU runs; 3664659, 40 levels on two (0.117.2).
+- One A100, 0.117.2, 20 levels (3662772): J 3.11495014459204, repeated exactly; gradient 4.9 s once compiled (compile 15 min),
+  peak 22.4 GiB.
+- **0.119 differs more from 0.117.2 here than in the 8-level test** (3600 s steps): after two steps u by up to 2.2e-2 of its
+  maximum (rms 8.5e-4), v 6e-3, η 3.6e-3, T 7.8e-6, largest in the lowest wet cell at isolated points beside topography; J by
+  7e-6. **Cause: Oceananigans #6484** (the speed in the bottom drag no longer averages in velocities at wall nodes, a bug fix).
+  Plain CPU Oceananigans, two steps: 0.119 with that change undone differs from 0.117.2 by at most 6e-4 (u, rms 1.8e-5), 8e-5 (v),
+  1.5e-4 (η), so 3 % of u's difference has other causes, not traced. Bottom heights equal; CPU and GPU agree to ≤ 9e-11 on each
+  version. Script: `/Users/ajseth/.julia/dev/orca_mpi119/drag_speed_check.jl`.
+- One A100, 0.119, 20 levels (3664406): J 3.11497151505903, repeated exactly; gradient 4.4 s, peak 24.3 GiB.
+- **Two A100s, 0.119, 20 levels (3664657): the forward steps work** (J 3.11497151505903 as on one GPU; step-2 u
+  within 6.1e-11 of its maximum, v 1.3e-11, η, T, S ≤ 2.6e-13; step 2 took 1.7 s against 1.0),
+  **the gradient ran out of memory** building its CUDA graphs: they live outside XLA's pool, which had 90 % of the GPU, and the
+  two-rank program is split into many (72) by its MPI calls. Pool cut to 70 % in the configs; 3664658 (0.117.2) cancelled as it had
+  the old one. Resubmitted as 3664862 (0.119) and 3664863 (0.117.2); 3664659 (40 levels) still queued and takes the new setting.
+- **The eORCA1 × 20 gradient over MPI on two A100s equals the one-GPU gradient** (3664862, 0.119): J 3.11497151505903 on both;
+  gradients in stress, heat and freshwater fluxes and in the initial T and S differ by ≤ 3.5e-12 of their maxima (rows at the cut
+  ≤ 1.8e-12). 2.4 s against 4.4 s (second evaluation), 13.3 GiB a GPU against 24.3; compile 15 min on either. Two steps, frozen
+  mixing, no shortwave penetration or salinity restoring; one node.
+- Same on 0.117.2 (3664863): two A100s against one ≤ 2.0e-11 (initial T, S), ≤ 4.4e-12 (fluxes); 3.2 s against 4.9 s, 13.5 GiB
+  against 22.4. Between the versions the two-step gradients differ by ≤ 9.5e-4 (fluxes) and ≤ 2.4e-4 (initial T, S) of their maxima.
+
+### 2026-12-11
+
+**eORCA1 × 40 gradient over MPI on two A100s runs** (LS6 3664659, Oceananigans 0.117.2, two steps): J 7.97918873452804 in both
+evaluations; 4.7 s each, compile 38–43 min, peak 22.2 GiB a GPU. One 40 GB A100 cannot hold it, so there is no one-GPU result to
+compare with; that needs a GH200 on Vista.

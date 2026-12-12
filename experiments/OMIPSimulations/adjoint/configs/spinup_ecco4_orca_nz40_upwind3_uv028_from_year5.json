@@ -1,0 +1,21 @@
+{
+  "_comment": "Two more years from the year-5 state with a grid-scaled Laplacian viscosity added (viscous_velocity 0.28 m/s: about 1.4e4 m2/s at 1 degree, ECCO v4's value), otherwise the five-year spin-up's settings. Tests whether the cell-to-cell velocity alternation along coasts goes. A restart after each year.",
+  "forcing": "ecco4",
+  "n_months": 13,
+  "forcing_period": 12,
+  "mesh": "orca",
+  "Nz": 40,
+  "steps": 8760,
+  "dt": 7200.0,
+  "substeps": 300,
+  "advection": "upwind3",
+  "viscous_velocity": 0.28,
+  "shortwave_penetration": true,
+  "salinity_piston_velocity": 0.16666666666666666,
+  "backend": "gpu",
+  "roll_barotropic_substeps": true,
+  "snapshot_days": 36.5,
+  "initial_state": "results/restart_ecco4_orca_nz40_upwind3_year5.jld2",
+  "output": "results/spinup_ecco4_orca_nz40_upwind3_uv028_from_year5.jld2",
+  "restart_output": "results/restart_ecco4_orca_nz40_upwind3_uv028_year5plus%d.jld2"
+}

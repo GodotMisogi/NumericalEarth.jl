@@ -1,0 +1,5 @@
+{
+  "_comment": "Alternating and smooth parts of the eORCA1 x 40 90-day frozen upwind3 flux gradient from the year-5 spun-up state (1199281), for finite-difference scans.",
+  "gradient": "results/ecco4_orca_nz40_90day_upwind3_frozen_spunup5.jld2",
+  "output": "results/directions_orca_nz40_90day_upwind3_spunup5"
+}

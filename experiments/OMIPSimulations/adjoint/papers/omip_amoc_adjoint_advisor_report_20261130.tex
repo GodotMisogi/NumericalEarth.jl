@@ -1,0 +1,314 @@
+% Advisor report: the adjoint at 0.5 degrees, and the first stage of a differentiable ocean-sea-ice model, state as of
+% 30 November 2026. Build with `latexmk -pdf omip_amoc_adjoint_advisor_report_20261130.tex` in this directory.
+% Detail: findings 32-42 of the repository-root LOGBOOK.md; previous report omip_amoc_adjoint_advisor_report_20261128.tex.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{titlesec}
+\usepackage[round]{natbib}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\newcommand{\gvec}{\mathbf{g}}
+
+\title{\vspace{-2em}\textbf{The adjoint at \ang{0.5}, and a differentiable ocean--sea-ice model}\\[2pt]
+       \large Progress report\vspace{-0.4em}}
+\date{30 November 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The last report (28 November) settled the flux controls: the frozen-CATKE adjoint with two-pass smoothed fluxes. Since
+then the work has gone two ways: to a finer grid, and to sea ice.
+\begin{enumerate}
+  \item \textbf{The \ang{0.5} adjoint runs on one GPU and is bounded over 90 days.} Reversing each Runge--Kutta stage
+        on its own halves the memory a reverse step needs (Section~\ref{sec:half}). At $720\times360\times20$ the
+        90-day frozen adjoint peaks at 367, the same size and place as at \ang{1}. One gradient takes
+        \SI{38.5}{min} on a GH200. Over 8 steps it agrees with secants to \SI{0.3}{\percent}.
+  \item \textbf{A gradient costs 8--10 forward windows at \ang{2} and 16--19 at \ang{0.5}}, nearly independent of the
+        window's length. At \ang{0.5}, half of that is copying checkpoints to and from the host.
+  \item \textbf{The ocean coupled to thermodynamic sea ice is differentiable} (stage S1 of three). Its 2-step
+        gradient of northern ice volume with respect to the winds is exact (Taylor \num{3.3e-7}), and the 14-day
+        frozen adjoint is bounded.
+  \item \textbf{The ice gradient is the exact derivative of a piecewise-smooth model.} Where finite differences are
+        clean they match the adjoint to \SIrange{0.04}{0.2}{\percent}. Over the pack, wind changes of
+        \SIrange{0.125}{1}{m\,s^{-1}} respond as the adjoint predicts to a few percent. Over open water they respond
+        \SIrange{12}{35}{\percent} less, because the forward model's freezing switches add up. Freezing CATKE is not
+        the cause: frozen and unfrozen adjoints agree to \SI{4}{\percent}.
+  \item \textbf{First comparison with \citet{fenty2013}: without ice motion their mechanism cannot appear.} After 30
+        days, ice area in the Labrador Sea and Baffin Bay depends on the top \SI{30}{m} only, not on the Irminger
+        Water at \SIrange{200}{500}{m}, and the box fills to \SI{92}{\percent} ice cover.
+  \item \textbf{Next: ice advection in free drift (S2)}, then an objective that does not saturate, at their
+        quasi-equilibrium date in mid-March.
+\end{enumerate}
+
+\section{The adjoint at \ang{0.5}}
+\label{sec:half}
+
+\textbf{Forward model.} At $720\times360$ (ECCO4 initial state and fluxes, upwind3, 90 days from 1993-01) a
+\SI{2}{h} step runs at both 20 and 40 levels, and a \SI{3}{h} step is NaN within 10 days. The explicit vertical
+advection fails first: the largest daily $|w|\,\Delta t/\Delta z$ is 2.3--2.8 at \SI{3}{h} and 1.4 at \SI{2}{h}. All
+runs below use \SI{2}{h} with 200 barotropic substeps.
+
+\textbf{Memory.} A reverse step needs about \SI{11}{kB} of device memory per cell at every resolution. At
+\ang{0.5} with 20 levels that is \SI{57}{GiB} (\SI{61}{GiB} with 200 substeps), which fits the \SI{96}{GB} of a GH200
+but tightly: the 8-step gradient needed the memory pool raised from 0.75 to 0.9 of the device. With 40 levels it is \SI{103}{GiB}, which does not fit. The
+first 90-day run then failed after \SI{21}{min}: the pool was fragmented and had no free \SI{61}{GiB} block.
+Reactant exposes only the pool's size and preallocation, so the allocator cannot be tuned.
+
+\textbf{Reversing each stage on its own.} The step has three Runge--Kutta stages. Each stage and its reverse pass are
+now compiled separately, and Revolve schedules $3\times$ as many pieces. This is exact:
+\begin{itemize}
+  \item on the CPU, six stages reproduce two steps bit for bit;
+  \item at \ang{2} over 8 steps, the split gradient equals the unsplit one to \num{2.2e-12} relative, and the Taylor
+        rows agree to seven digits.
+\end{itemize}
+
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Reverse-step working set, \ang{0.5} & 20 levels & 40 levels \\
+\midrule
+Whole step & \SI{61}{GiB} (fits, tightly) & \SI{103}{GiB} (does not fit) \\
+Each stage on its own & \SI{26}{GiB} & \SI{43}{GiB} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Accuracy and boundedness.}
+\begin{itemize}
+  \item \emph{8 steps.} Along the stress gradient, secants are \SIrange{0.3}{0.9}{\percent} above $\gvec^{\mathsf T}d$
+        and the remainder is first order. This is the same \SI{0.3}{\percent} bias from freezing the mixing and the
+        buoyancy gradients as at \ang{2}. One direction was tested.
+  \item \emph{90 days} (1080 steps on 24 checkpoints, AMOC averaged over the last 30 days, $J = \SI{16.89}{Sv}$). The
+        prognostic adjoint is 116--324 at daily samples and peaks at 367 in salinity on day 70 (\ang{338}E
+        \ang{10}N, surface). The largest stress sensitivity is \SI{0.44}{Sv} per \si{N\,m^{-2}}. Nothing is
+        non-finite. The \ang{1} run peaked at 720 in the same region. Not Taylor-checked.
+\end{itemize}
+
+\textbf{Cost.} The gradient's time divided by the forward window's, from repeated calls:
+
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Window & 1 day & 7 days & 30 days & 90 days \\
+\midrule
+\ang{2}, 24 checkpoints & 7.7 & 8.2 & 8.6 & 8.3 \\
+\ang{2}, one checkpoint per day & 10.0 & 8.5 & 9.0 & 8.3 \\
+\ang{0.5}, 20 levels, stages split, 24 checkpoints & 16.4 & 17.0 & 18.2 & 18.7 \\
+\quad gradient, seconds & 19 & 144 & 635 & 1969 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Timing each piece and multiplying by Revolve's counts predicts every gradient to within \SI{10}{\percent}. At
+\ang{0.5} over 90 days the gradient splits as follows:
+\begin{itemize}
+  \item reverse passes \SI{28}{\percent}; one reverse pass costs 5.6 forward steps (2.2 at \ang{2});
+  \item checkpoint restores \SI{27}{\percent} and stores \SI{23}{\percent}: \SI{2.33}{GiB} each way at
+        \SIrange{13}{14}{GB/s};
+  \item recomputed stages \SI{17}{\percent}, which is the only part that grows with the window;
+  \item other \SI{5}{\percent}.
+\end{itemize}
+The device needs \SI{31}{GiB} whatever the window, because every window runs the same compiled pieces. The host holds
+the checkpoints: \SIrange{77}{80}{GiB} for 24 at \ang{0.5}.
+
+\section{Ocean coupled to sea ice}
+
+\begin{center}\small
+\begin{tabular}{@{}llp{0.55\textwidth}@{}}
+\toprule
+Stage & Ice physics & State \\
+\midrule
+S1 & thermodynamics only & done: exact over 2 steps, bounded over 14 days \\
+S2 & plus advection in free drift & next (Section~\ref{sec:next}) \\
+S3 & plus elastic--viscous--plastic rheology & later \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Model.} This is Simone's forward OMIP sea ice, without dynamics, advection and snow:
+\begin{itemize}
+  \item ClimaSeaIce slab thermodynamics, with thickness and concentration from ECCO4 on 1 January 1993;
+  \item a repeat-year JRA55 atmosphere and bulk fluxes, with five fixed iterations of the atmosphere--ice flux solver;
+  \item the ocean as before: \ang{2}, 20 levels, $\Delta t = \SI{2}{h}$, upwind3.
+\end{itemize}
+Objectives are ice volume or ice area over longitude--latitude boxes.
+
+\textbf{What it took.}
+\begin{itemize}
+  \item ClimaSeaIce has no Reactant extension, so its time step is overridden for a traced clock. This is a TODO
+        upstream.
+  \item The frazil heat flux read a stored time step that Reactant's compiled step never sets. With the
+        \SI{5}{min} default, the traced model's ice volume was 18.57 instead of 18.24. This is fixed in
+        NumericalEarth.
+  \item The window compiled as one traced loop fails in MLIR (an \texttt{enzyme.get} whose operand does not dominate
+        its use). Gradients with ice therefore use the per-step checkpointed path, which compiles. There is no
+        minimal example for upstream yet.
+  \item With a fixed number of flux-solver iterations, the state update is not idempotent, because the skin
+        temperature is its first guess. A restore from a checkpoint therefore refreshes ice, coupler and ocean, in
+        that order.
+\end{itemize}
+
+\textbf{Exactness and boundedness.}
+\begin{itemize}
+  \item \emph{2 steps, nothing frozen.} Along the 10-m wind gradient, the finite-difference slope is
+        \num{1.21151306e-4} against the adjoint's \num{1.21151265e-4}, with second-order remainders. The traced
+        forward model matches the CPU to \num{1.1e-6}.
+  \item \emph{14 days, frozen.} The ocean and ice-thickness adjoints stay flat. The concentration adjoint rises
+        $30\times$ over the first five days of the window, back from step 72 to step 0. This is not yet
+        explained.
+\end{itemize}
+
+\subsection{Sensitivity of ice volume to wind}
+
+Without ice motion, the wind can act only through the wind speed in the bulk fluxes, and the gradient shows that:
+\SI{95}{\percent} of $|\gvec|^2$ north of the equator points along the local wind. Over 14 days:
+\begin{itemize}
+  \item more wind over the central Arctic, the Barents and Kara Seas, the Chukchi Sea and the Labrador Sea gives more
+        ice;
+  \item more wind along the Fram Strait and Greenland Sea edge gives less ice;
+  \item north of \ang{45}N, \SI{6.8}{km^3} more ice per \si{m\,s^{-1}} over open water and 1.3 over ice, mostly from
+        days 0--4. The over-ice part turns negative after day 9.
+\end{itemize}
+
+\textbf{Reference: finite differences of the full model} (Fig.~\ref{fig:fd}). Each direction raises the wind speed
+along the local wind in one region and set of days, by 1 down to 1/512~m\,s$^{-1}$ per cell.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figures/fd_regions_sea_ice_wind_speed.png}
+\caption{Central finite differences of northern ice volume divided by the adjoint's $\gvec^{\mathsf T}d$, against the
+size of the wind-speed change. Blue: 7-day window against the unfrozen adjoint, including the small-step scan. Orange:
+14-day window against the frozen adjoint. Bars span the forward and backward one-sided ratios. A long bar means a
+switch in the forward model fell inside that step.}
+\label{fig:fd}
+\end{figure}
+
+\begin{itemize}
+  \item \emph{The adjoint is the exact derivative.} In rows where the two one-sided differences mirror each other,
+        the ratio is 0.998--1.000: in the Barents Sea at 1/256 and 1/512~m\,s$^{-1}$, and over the
+        central Arctic at 1/32 and 1/128~m\,s$^{-1}$.
+  \item \emph{$J$ is piecewise smooth.} The other small-step rows carry jumps of \SIrange{0.01}{0.05}{km^3} that do
+        not shrink with the step. These are \num{5e-7}--\num{2.5e-6} of $J$, from the thin-ice cutoff, the
+        concentration bounds and the onset of freezing.
+  \item \emph{Over the pack the linear prediction holds.} Over the central Arctic and the Fram Strait the ratio is
+        0.96--1.00 at 14 days, at every step from \SIrange{0.125}{1}{m\,s^{-1}}.
+  \item \emph{Over open water it overstates the response.} In the Barents Sea, the Labrador Sea and Baffin Bay,
+        and north of \ang{45}N, the ratio is 0.58--0.88, steady in the step size. Many switches add up and lower the
+        response.
+  \item \emph{It is not the frozen mixing.} Along all six directions the frozen 7-day gradient is 0.98--1.04 of the unfrozen
+        one, and the finite differences fall as far short of the unfrozen gradient as of the frozen one.
+\end{itemize}
+The prior wind-speed errors of \citet{fenty2013} are \SIrange{0.5}{0.9}{m\,s^{-1}}. For errors of that size, linear
+predictions overstate the open-water ice response by about \SI{20}{\percent} and are good to a few percent over the
+pack.
+
+\section{Comparison with Fenty and Heimbach (2013)}
+
+\textbf{Their result.} \citet{fenty2013} built a $1/3^{\circ}$ regional MITgcm state estimate of the Labrador Sea and Baffin
+Bay for 1996/97. Its adjoint approximates KPP, GM and the ice dynamics, much as ours freezes CATKE and the buoyancy gradients.
+Their mechanism for the winter ice edge:
+\begin{itemize}
+  \item From 21 February to 20 March 1997 the edge is in quasi-equilibrium. Advection brings ice to the thermohaline
+        front: the \SI{15}{m} 33.25 isohaline and the \SI{0.75}{\celsius} isotherm.
+  \item There the ice melts at up to \SI{6}{cm/day}, from ocean sensible heat of up to \SI{500}{W\,m^{-2}}. The heat
+        comes from Irminger Water (\SI{4.3}{\celsius}, 34.9, at \SIrange{200}{500}{m}). Air--ice fluxes are under
+        \SI{10}{W\,m^{-2}}.
+  \item Their maximum ice area is \SI{1.31e6}{km^2}.
+\end{itemize}
+The paper shows no sensitivity maps, so the comparison is about mechanism, not a match of maps.
+
+\textbf{Our first test.} The objective is ice area over the Labrador Sea and Baffin Bay (\ang{80}--\ang{45}W,
+\ang{66}--\ang{78}N, and \ang{65}--\ang{45}W, \ang{50}--\ang{66}N) on day 30. The model runs from ECCO4 on 1 January
+1993 with thermodynamic ice and the frozen adjoint, and the sensitivity is to the initial state and the air
+temperature. Ice area grows from 1.24 to \SI{2.00e6}{km^2}, which is \SI{92}{\percent} of the box's ocean.
+
+\begin{center}\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+Sensitivity of the ice area on day 30, summed over the region & \si{km^2} per unit \\
+\midrule
+Initial temperature, \SI{10}{m}; \SI{31}{m}; \SI{57}{m} (per K) & $-27.6$; $-19.4$; $-1.1$ \\
+Initial temperature, \SIrange{130}{530}{m} (per K, each level) & $|\cdot| \le 0.04$ \\
+Initial salinity, upper \SI{180}{m} (per g/kg, all levels) & about $-130$ \\
+Initial salinity, \SIrange{200}{500}{m} & $\approx 0$ \\
+Initial ice thickness (per m); concentration (per unit) & $-965$; \num{1.3e4} \\
+Air temperature over the 30 days (per K) & \num{-2.3e3} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{itemize}
+  \item \emph{Only the surface layer matters.} The largest cells are in northern Baffin Bay (\ang{72}--\ang{76}N,
+        surface \SI{-1.8}{\celsius}, salinity 32--33), and the Labrador Sea ice edge is near zero.
+  \item \emph{The Irminger Water does not matter.} Without ice motion, no ice reaches warm water to melt within a
+        month, so the subsurface heat has no route to the ice edge, and the box fills.
+  \item \emph{Two signs agree with their picture.} A fresher upper ocean gives more ice, the direction of their
+        salinity preconditioning (which is in the companion paper, not yet read). Their \SI{2}{\celsius}
+        air-temperature uncertainty moves the area by only \SI{0.2}{\percent}, consistent with their small air--ice
+        fluxes.
+  \item \emph{Not yet examined:} why thicker initial ice gives less area.
+\end{itemize}
+This is what a model without ice advection should give. The comparison needs S2, and an objective that does not
+saturate.
+
+\section{Next steps}
+\label{sec:next}
+
+\textbf{S2: ice advection in free drift} (proposed).
+\begin{itemize}
+  \item ClimaSeaIce's free-drift balance gives the ice velocity in closed form, with wind stress on top and
+        semi-implicit ocean drag below: $u_{\text{ice}} = u_{\text{ocean}} - \tau_{\text{wind}}/
+        \sqrt{\rho C_D|\tau_{\text{wind}}|}$. It has no momentum equation, rheology, Coriolis term or substep loop,
+        so it should trace like the thermodynamics.
+  \item The coupler reads the ice stresses from a field that only the full momentum equation has. The proposal is a
+        small accessor and a free-drift constructor in NumericalEarth.
+  \item Risks:
+        \begin{itemize}
+          \item $\sqrt{|\tau|}$ can give $0\times\infty$ in the reverse pass where the stress is zero. If the census
+                shows non-finite values, it will be regularized.
+          \item Remapping advection may not trace. The fallback is first-order upwind in flux form.
+          \item The lagged ice velocities become state, so they join the checkpoints.
+        \end{itemize}
+  \item Gates, in order: CPU forward and restore; a 2-step Taylor check with nothing frozen; a 14-day frozen
+        traced window; the six-region finite differences again. With motion, the wind sensitivity should no longer
+        lie \SI{95}{\percent} along the wind.
+\end{itemize}
+
+\textbf{Then the Fenty--Heimbach test proper.} The objective will be ice area south of the thermohaline front, or the
+ice-edge position, in mid-March, at the end of a 75-day window from 1 January. Their mechanism predicts sensitivity to temperature at
+\SIrange{200}{500}{m} along the front.
+
+\textbf{Open.}
+\begin{itemize}
+  \item The $30\times$ rise of the concentration adjoint over the first five days of the 14-day window.
+  \item A minimal example of the fused-window MLIR failure, for upstream.
+  \item A Taylor check of the \ang{0.5} 90-day adjoint.
+  \item Host checkpoint copies are half the \ang{0.5} gradient; keeping some checkpoints on the device would cut that.
+  \item S3, the elastic--viscous--plastic rheology, after S2.
+\end{itemize}
+
+\begin{thebibliography}{1}
+\bibitem[Fenty and Heimbach(2013)]{fenty2013}
+I.~Fenty and P.~Heimbach.
+\newblock Coupled sea ice--ocean-state estimation in the {L}abrador {S}ea and {B}affin {B}ay.
+\newblock \emph{J. Phys. Oceanogr.}, 43:884--904, 2013.
+\newblock \href{https://doi.org/10.1175/JPO-D-12-065.1}{doi:10.1175/JPO-D-12-065.1}.
+\end{thebibliography}
+
+\end{document}

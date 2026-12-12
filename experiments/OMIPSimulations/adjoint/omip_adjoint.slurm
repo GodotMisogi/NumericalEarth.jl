@@ -8,7 +8,9 @@
 #   CONFIG=adjoint/configs/<cfg>.json sbatch -p gh-dev -t 02:00:00 adjoint/omip_adjoint.slurm
 #   sbatch -p gpu-a100 adjoint/omip_adjoint.slurm                             # LS6 (or gpu-h100, gpu-a100-dev)
 #   SCRIPT=adjoint/compile_attribution.jl CONFIG=adjoint/configs/compile_attribution_nz20_1step.json sbatch ...
-# The container defaults to $WORK/containers/julia_1.12_$TACC_SYSTEM.sif; override with SIF=.
+#   JULIA_FLAGS='-O0 -t 32' sbatch ...                                        # Julia's options, default -O0
+# The container defaults to $WORK/containers/julia_1.13_$TACC_SYSTEM.sif; override with SIF= (adjoint/ifrt has
+# only a 1.12 manifest). Julia 1.13 reads adjoint/Manifest-v1.13.toml, 1.12 adjoint/Manifest.toml.
 # The job instantiates and precompiles the adjoint environment inside the container first (idempotent),
 # then runs the test. Datasets come from NumericalEarth's cache in the depot (`adjoint/prepare_data.jl`
 # fills it; compute nodes have internet, login nodes cannot run the container).
@@ -38,14 +40,16 @@ export JULIA_NUM_PRECOMPILE_TASKS=${SLURM_CPUS_PER_TASK:-16}
 CONFIG=${CONFIG:-adjoint/configs/twodegree_nz20_1step.json}
 SCRIPT=${SCRIPT:-adjoint/test_omip_adjoint.jl}
 PROJECT=${PROJECT:-adjoint}   # adjoint/ifrt: the same packages with Reactant's IFRT runtime
-SIF=${SIF:-$WORK/containers/julia_1.12_${TACC_SYSTEM}.sif}
+SIF=${SIF:-$WORK/containers/julia_1.13_${TACC_SYSTEM}.sif}
 [ -f "$SIF" ] || { echo "Missing container $SIF" >&2; exit 1; }
 [ -f "$CONFIG" ] || { echo "Config not found: $CONFIG" >&2; exit 1; }
 echo "script: $SCRIPT  config: $CONFIG  project: $PROJECT  container: $SIF"; date; hostname
 # LS6 A100 nodes have three GPUs; the test uses one.
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
 nvidia-smi -i 0 --query-gpu=name,driver_version,memory.total --format=csv
-cp adjoint/Manifest.toml "adjoint/logs/Manifest.$SLURM_JOB_ID.toml" 2>/dev/null || true
+MANIFEST=adjoint/Manifest.toml
+[[ $SIF == *julia_1.13* ]] && MANIFEST=adjoint/Manifest-v1.13.toml
+cp "$MANIFEST" "adjoint/logs/Manifest.$SLURM_JOB_ID.toml" 2>/dev/null || true
 
 BIND=""
 for d in /work /work2 /scratch; do [ -d "$d" ] && BIND="${BIND:+$BIND,}$d"; done
@@ -64,7 +68,7 @@ echo "=== test ($(date +%T))"
 nvidia-smi -i 0 --query-gpu=timestamp,utilization.gpu,memory.used --format=csv -l 300 > "adjoint/logs/gpu.$SLURM_JOB_ID.csv" 2>&1 &
 SMI_PID=$!
 
-$RUN -O0 "$SCRIPT" "$CONFIG"
+$RUN ${JULIA_FLAGS:--O0} "$SCRIPT" "$CONFIG"
 STATUS=$?
 
 # Reactant writes the MLIR module of a failed compile to the node's /tmp; keep it with the logs.

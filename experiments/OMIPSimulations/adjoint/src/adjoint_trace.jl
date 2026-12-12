@@ -12,16 +12,35 @@ Recorder for the checkpointed gradient's reverse sweep. After the reverse pass o
 divisible by `every` or `m` is the window's last step, each ocean shadow field (the adjoint of the state
 `step = m - 1`) is summarized by its largest finite magnitude, the indices of that entry (interior indices:
 outside `1:N` is halo; `k = 0` for a single-level field), the root sum of squares of its finite entries and
-its count of non-finite entries. `records` is emptied at the start of every evaluation.
+its count of non-finite entries. With `snapshot_every`, the adjoints of the free surface and of the velocities,
+temperature and salinity at the vertical indices `snapshot_levels` are also kept, in single precision, when
+`m - 1` is divisible by `snapshot_every`. `records` and `snapshots` are emptied at the start of every evaluation.
 """
 struct AdjointTrace
     every :: Int
     records :: Vector{AdjointRecord}
+    snapshot_every :: Int
+    snapshot_levels :: Vector{Int}
+    snapshots :: Vector{NamedTuple}
 
-    function AdjointTrace(every::Int)
+    function AdjointTrace(every::Int; snapshot_every::Int = typemax(Int), snapshot_levels = Int[])
         every >= 1 || throw(ArgumentError("AdjointTrace needs every ≥ 1, got $every"))
-        return new(every, AdjointRecord[])
+        snapshot_every >= 1 || throw(ArgumentError("AdjointTrace needs snapshot_every ≥ 1, got $snapshot_every"))
+        return new(every, AdjointRecord[], snapshot_every, collect(Int, snapshot_levels), NamedTuple[])
     end
+end
+
+interior_levels(f, levels) = Float32.(Array(parent(f))[f.grid.Hx+1:end-f.grid.Hx, f.grid.Hy+1:end-f.grid.Hy,
+                                                       levels .+ f.grid.Hz])
+
+# The adjoint of the state `step` on the snapshot levels: η (Nx, Ny) and u, v, T, S (Nx, Ny, levels) on their own
+# staggered rows.
+function adjoint_snapshot(dmodel, step, levels)
+    om = ocean_model(dmodel)
+    η = om.free_surface.displacement
+    fields = map(f -> interior_levels(f, levels), (u = om.velocities.u, v = om.velocities.v, T = om.tracers.T,
+                                                   S = om.tracers.S))
+    return (; step, η = interior_levels(η, [size(parent(η), 3) - η.grid.Hz])[:, :, 1], fields...)
 end
 
 # Every Field reachable through (nested) NamedTuples and Tuples, with dotted or indexed names. With `structs`,
@@ -87,6 +106,8 @@ end
 record_adjoint!(::Nothing, dmodel, m, n_steps) = nothing
 
 function record_adjoint!(trace::AdjointTrace, dmodel, m, n_steps)
+    isempty(trace.snapshot_levels) || (m - 1) % trace.snapshot_every != 0 ||
+        push!(trace.snapshots, adjoint_snapshot(dmodel, m - 1, trace.snapshot_levels))
     ((m - 1) % trace.every == 0 || m == n_steps) || return nothing
     for (name, f) in traced_shadow_fields(dmodel)
         push!(trace.records, field_summary(m - 1, name, f))

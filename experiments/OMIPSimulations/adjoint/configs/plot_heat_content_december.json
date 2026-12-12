@@ -1,0 +1,23 @@
+{
+  "_comment": "Maps and movies of the North Atlantic 0-700 m heat content averaged over December 1993.",
+  "results": "results/health_jra55_orca_nz40_heat_content_december.jld2",
+  "snapshots": "results/jra55_orca_nz40_heat_content_december_adjoint_snapshots.jld2",
+  "forward": "results/health_jra55_orca_nz40_heat_content_december.jld2",
+  "title": "North Atlantic 0–700 m heat content, December 1993 mean",
+  "start_date": "1993-10-01",
+  "average_days": 31,
+  "region": [
+    [-80, 26.5],
+    [0, 26.5],
+    [0, 34],
+    [-5.6, 34],
+    [-5.6, 41],
+    [0, 41],
+    [0, 65],
+    [-65, 65],
+    [-65, 51],
+    [-80, 51],
+    [-80, 26.5]
+  ],
+  "output": "papers/figures/heat_content_jra55_orca_nz40_december"
+}

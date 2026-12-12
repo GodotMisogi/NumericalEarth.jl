@@ -2,3 +2,7 @@ Manifest.toml
 LocalPreferences.toml
 logs/
 results/
+Manifest-v*.toml
+Manifest*.toml.*
+papers/*.bbl
+papers/*.blg

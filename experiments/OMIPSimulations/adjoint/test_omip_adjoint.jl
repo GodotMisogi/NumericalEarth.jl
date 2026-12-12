@@ -42,9 +42,14 @@
 # Revolve's binomial schedule with this many stored model copies (`build_checkpointed_gradient`);
 # `unroll_steps` then does not apply.
 # Optional `Nx`, `Ny` (default 180, 60): the tripolar grid size.
-# Optional (ecco4 only) `mesh` (default "tripolar"): "orca" is the eORCA1 mesh, whose size replaces `Nx`, `Ny`;
+# Optional (jra55 only) `multi_year` (default false): JRA55-do's own dates instead of its repeat year, read from
+# `forcing_dir`; `bulk_fluxes` (default "ncar"): "corrected" for OMIPSimulations' COARE fluxes; `climatology_months`
+# (default 3): months the chlorophyll and salinity climatologies are averaged over.
+# Optional `mesh` (default "tripolar"): "orca" is the eORCA1 mesh, whose size replaces `Nx`, `Ny`;
+# `dz_top` (jra55 on "orca" only; m; default none): the top cell's thickness, which sets the exponential spacing;
 # `shortwave_penetration` (default false): ECCO4's net shortwave is absorbed over depth; `salinity_piston_velocity`
-# (m day⁻¹; default none): surface salinity restoring to the WOA monthly climatology.
+# (m day⁻¹; default none): surface salinity restoring to the WOA monthly climatology; `temperature_floor` (ecco4 only; °C;
+# default none): colder water is set to this after every step.
 # Optional `eddy_diffusivity` (default 800 m² s⁻¹): the GM/Redi skew and symmetric diffusivity; null turns
 # GM/Redi off.
 # Optional `horizontal_diffusivity` (m² s⁻¹; default none): Laplacian horizontal diffusion of every tracer.
@@ -53,6 +58,7 @@
 # Optional `advection` (default "weno"): "upwind3" replaces the WENO schemes with linear third-order upwind.
 # Optional `convective_adjustment` (m² s⁻¹; default none): implicit convective adjustment of tracers where N² < 0.
 # Optional `laplacian_viscosity` (m² s⁻¹; default none): Laplacian horizontal viscosity on top of the biharmonic one.
+# Optional `viscous_velocity` (m s⁻¹; default none): grid-scaled Laplacian viscosity, velocity × √Az / 2, instead.
 # Optional `frozen_buoyancy_gradients` (default false): store the buoyancy gradients in fields and hold them
 # constant in derivatives (`freeze_buoyancy_gradients!`), so the GM/Redi slopes and tapers enter the gradient as
 # constants; the forward model is unchanged.
@@ -64,7 +70,8 @@
 # first-order upwinding.
 # Optional `objective` (default "amoc"): "sea_ice_volume" and "sea_ice_area" are the ice volume and area (`SeaIceVolume`,
 # `SeaIceArea`, need `sea_ice`) over `objective_boxes` (list of [[λ₁, λ₂], [φ₁, φ₂]] in degrees; default the northern
-# hemisphere).
+# hemisphere). "heat_content" is the heat content in ZJ above `heat_content_depth` (m; default 700) over
+# `objective_boxes` (default the globe) or the named `region`, one of `ocean_regions`.
 # Optional `initial_state_adjoint` (default false): save the gradient with respect to the initial ocean T and S (and the
 # ice thickness and concentration) as `initial_state_adjoint`.
 # Optional `start_date` (ISO date, e.g. "1993-11-01"): the window's first day, for the initial state and the forcing.
@@ -78,6 +85,9 @@
 # approximate, so the Taylor check is refused.
 # Optional `adjoint_trace_every` (steps; needs `checkpoints`): record per-field summaries of the ocean adjoint every
 # this many steps of the reverse sweep (`AdjointTrace`), saved as `adjoint_trace`.
+# Optional `adjoint_snapshot_depths` (m; default [0, 1000]; checkpointed gradients only): the levels nearest these
+# depths on which the adjoints of u, v, T and S are saved once a day, with the free surface's and the levels'
+# thicknesses, in `<output>_adjoint_snapshots.jld2`.
 # Optional `repeat_evaluation` (default true): evaluate the gradient a second time and require the same result.
 # Optional `flux_smoothing_passes` (default 0): the heat- and freshwater-flux controls are c with Q = Q₀ + S c, S that many
 # passes of `smooth_flux_controls`; the gradient stage saves ∂J/∂c = Sᵀ ∂J/∂Q, and `fd_scan` moves the fluxes along S d.
@@ -92,6 +102,7 @@ using OMIPAdjoint: restore_state!, refresh_diagnostics!
 using Oceananigans
 using Oceananigans.Architectures: ReactantState
 using Oceananigans.TimeSteppers: time_step!
+using NumericalEarth.DataWrangling.JRA55: MultiYearJRA55
 using Reactant
 using JSON
 using JLD2
@@ -116,8 +127,11 @@ advection = Symbol(get(P, "advection", "weno"))
 λ_tracer = haskey(P, "biharmonic_tracer_timescale") ? P["biharmonic_tracer_timescale"] * 86400.0 : nothing
 κ_convective = get(P, "convective_adjustment", nothing)   # convective adjustment diffusivity (m² s⁻¹)
 ν_laplacian = get(P, "laplacian_viscosity", nothing)   # Laplacian horizontal viscosity (m² s⁻¹)
+viscous_velocity = get(P, "viscous_velocity", nothing)   # grid-scaled Laplacian viscosity, velocity × √Az / 2 (m s⁻¹)
+no_slip_sides = get(P, "no_slip_sides", false)   # zero tangential velocity at side walls
 frozen_gradients = get(P, "frozen_buoyancy_gradients", false)   # stored buoyancy gradients, constant in derivatives
 date_kwargs = haskey(P, "start_date") ? (; start_date = DateTime(P["start_date"])) : (;)
+dataset_kwargs = get(P, "multi_year", false) ? (; dataset = MultiYearJRA55(), forcing_dir = P["forcing_dir"]) : (;)
 eddy_fields = get(P, "eddy_diffusivity_fields", false)   # GM/Redi diffusivities as fields, with a gradient
 section_width = get(P, "section_width", 0)   # AMOC averaged over a latitude band this wide (degrees); 0 is the staircase
 with_sea_ice = get(P, "sea_ice", false)
@@ -126,12 +140,17 @@ sea_ice_free_drift && !with_sea_ice && error("sea_ice_free_drift needs sea_ice")
 objective_kind = get(P, "objective", "amoc")
 objective_name, objective_units = objective_kind == "sea_ice_volume" ? ("ice volume", "10³ km³") :
                                   objective_kind == "sea_ice_area"   ? ("ice area", "10⁶ km²")   :
+                                  objective_kind == "heat_content"   ? ("heat content", "ZJ")    :
                                   objective_kind == "amoc"           ? ("AMOC", "Sv")            :
-                                  error("objective must be \"amoc\", \"sea_ice_volume\" or \"sea_ice_area\", got \"$objective_kind\"")
+                                  error("objective must be \"amoc\", \"heat_content\", \"sea_ice_volume\" or \"sea_ice_area\", got \"$objective_kind\"")
 startswith(objective_kind, "sea_ice") && !with_sea_ice && error("the $objective_kind objective needs sea_ice")
 read_boxes(boxes) = [(Float64.(Tuple(λ)), Float64.(Tuple(φ))) for (λ, φ) in boxes]
-objective_boxes = read_boxes(get(P, "objective_boxes", [[[0, 360], [0, 90]]]))
-build_objective(cpu_grid) = objective_kind == "sea_ice_volume" ? SeaIceVolume(cpu_grid; boxes = objective_boxes) :
+objective_boxes = haskey(P, "region") ? ocean_regions[Symbol(P["region"])] :
+                  read_boxes(get(P, "objective_boxes", [[[0, 360], [objective_kind == "heat_content" ? -90 : 0, 90]]]))
+build_objective(cpu_grid, model) = objective_kind == "heat_content" ?
+                                OceanHeatContent(cpu_grid, model.ocean; depth = get(P, "heat_content_depth", 700),
+                                                 boxes = objective_boxes) :
+                            objective_kind == "sea_ice_volume" ? SeaIceVolume(cpu_grid; boxes = objective_boxes) :
                             objective_kind == "sea_ice_area"   ? SeaIceArea(cpu_grid; boxes = objective_boxes)   :
                             iszero(section_width)              ? OverturningStrength(cpu_grid) :
                                                                  BandOverturningStrength(cpu_grid; width = section_width)
@@ -144,13 +163,14 @@ if forcing == "ecco4"
                                              mesh = Symbol(get(P, "mesh", "tripolar")),
                                              shortwave_penetration = get(P, "shortwave_penetration", false),
                                              salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
+                                             temperature_floor = get(P, "temperature_floor", nothing),
                                              horizontal_diffusivity = κ_horizontal,
                                              biharmonic_tracer_timescale = λ_tracer,
-                                             convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian,
+                                             convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian, viscous_velocity, no_slip_sides,
                                              materialize_buoyancy_gradients = frozen_gradients,
                                              eddy_diffusivity_fields = eddy_fields, date_kwargs...)
     with_sea_ice && error("sea_ice needs the jra55 forcing")
-    gradient_units = "Sv per N m⁻²"
+    gradient_units = "$objective_units per N m⁻²"
 elseif forcing == "jra55"
     eddy_fields && error("eddy_diffusivity_fields needs the ecco4 forcing")
     n_slices = P["n_atmosphere_slices"]
@@ -159,12 +179,17 @@ elseif forcing == "jra55"
                                              κ_skew = κ_eddy, κ_symmetric = κ_eddy, advection,
                                              horizontal_diffusivity = κ_horizontal,
                                              biharmonic_tracer_timescale = λ_tracer,
-                                             convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian,
+                                             convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian, viscous_velocity, no_slip_sides,
                                              materialize_buoyancy_gradients = frozen_gradients,
                                              sea_ice = with_sea_ice,
                                              sea_ice_free_drift,
                                              initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
-                                             date_kwargs...)
+                                             mesh = Symbol(get(P, "mesh", "tripolar")), Δz_top = get(P, "dz_top", nothing),
+                                             bulk_fluxes = Symbol(get(P, "bulk_fluxes", "ncar")),
+                                             shortwave_penetration = get(P, "shortwave_penetration", false),
+                                             salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
+                                             climatology_months = get(P, "climatology_months", 3),
+                                             dataset_kwargs..., date_kwargs...)
     gradient_units = "$objective_units per m/s"
 else
     error("forcing must be \"jra55\" or \"ecco4\", got \"$forcing\"")
@@ -175,7 +200,29 @@ damped && !haskey(P, "checkpoints") && error("adjoint damping needs the checkpoi
 damped && haskey(P, "taylor_h0") && error("the damped adjoint is not the exact gradient; drop taylor_h0")
 haskey(P, "adjoint_trace_every") && !haskey(P, "checkpoints") &&
     error("adjoint_trace_every needs the checkpointed gradient (config `checkpoints`)")
-adjoint_trace = haskey(P, "adjoint_trace_every") ? AdjointTrace(P["adjoint_trace_every"]) : nothing
+# The recorder of a checkpointed gradient: summaries every `adjoint_trace_every` steps and daily snapshots.
+function build_adjoint_trace(cpu_grid)
+    haskey(P, "checkpoints") || return nothing
+    z = znodes(cpu_grid, Center())
+    levels = unique([argmin(abs.(z .+ depth)) for depth in get(P, "adjoint_snapshot_depths", [0, 1000])])
+    return AdjointTrace(get(P, "adjoint_trace_every", typemax(Int)); snapshot_every = round(Int, 86400 / Δt),
+                        snapshot_levels = levels)
+end
+
+# Snapshots of the adjoint, oldest state first, scaled like the gradient: `η` (Nx, Ny, Nt) and `u`, `v`, `T`, `S`
+# (Nx, Ny, levels, Nt), the sensitivity of the objective to each cell's value at `days` after the window's start.
+function save_adjoint_snapshots(trace, cpu_grid, path)
+    snapshots = sort(trace.snapshots; by = s -> s.step)
+    jldopen(path, "w") do file
+        file["days"] = [s.step * Δt / 86400 for s in snapshots]
+        file["depths"] = -znodes(cpu_grid, Center())[trace.snapshot_levels]
+        file["thickness"] = diff(znodes(cpu_grid, Face()))[trace.snapshot_levels]
+        for name in (:η, :u, :v, :T, :S)
+            file[String(name)] = stack([s[name] for s in snapshots]) ./ Float32(average_steps)
+        end
+    end
+    return nothing
+end
 
 average_steps = haskey(P, "average_days") ? round(Int, P["average_days"] * 86400 / Δt) : 1
 if average_steps > 1
@@ -216,7 +263,7 @@ if :cpu in stages
     cpu = model_setup(CPU())
     window_state(cpu.model)
     refresh_diagnostics!(cpu.model)
-    obj_cpu = build_objective(cpu.cpu_grid)
+    obj_cpu = build_objective(cpu.cpu_grid, cpu.model)
     stamp("CPU model built in ", elapsed(t0), "; initial ", objective_name, " ",
           @sprintf("%.4f", objective_host(obj_cpu, cpu.model)), " ", objective_units)
     t1 = time()
@@ -252,7 +299,7 @@ if any(in(stages), reactant_stages)
     t0 = time()
     setup = model_setup(ReactantState())
     model = setup.model
-    obj = build_objective(setup.cpu_grid)
+    obj = build_objective(setup.cpu_grid, setup.model)
     adjoint_damping = damped ? AdjointDamping(setup.cpu_grid; viscosity = get(P, "adjoint_viscosity", 0),
                                               diffusivity = get(P, "adjoint_diffusivity", 0), Δt) : nothing
     state = window_state(model)
@@ -329,6 +376,7 @@ if :gradient in stages
     rows = row_overturning_geometry(setup.cpu_grid)
     results["row_latitude"] = rows.latitude; results["depth"] = rows.depth
     save_final_state(model) = (results["final_state"] = forward_state(model, rows); nothing)
+    adjoint_trace = build_adjoint_trace(setup.cpu_grid)
     evaluate! = checkpoints === nothing ?
         build_gradient(model, state, obj; n_steps, Δt, compile_options = options, while_unroll_threshold, unroll_steps) :
         build_checkpointed_gradient(model, state, obj; n_steps, Δt, checkpoints, average_steps, adjoint_damping,
@@ -368,6 +416,9 @@ if :gradient in stages
     results["compile_seconds"] = compile_seconds; results["first_seconds"] = first_seconds
     results["census"] = census
     adjoint_trace === nothing || (results["adjoint_trace"] = copy(adjoint_trace.records))
+    adjoint_trace === nothing ||
+        save_adjoint_snapshots(adjoint_trace, setup.cpu_grid,
+                               replace(output_path, r"\.jld2$" => "_adjoint_snapshots.jld2"))
     get(P, "initial_state_adjoint", false) && (results["initial_state_adjoint"] = initial_state_adjoint(dmodel))
     save_results()
 

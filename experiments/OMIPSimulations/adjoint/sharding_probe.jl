@@ -44,6 +44,11 @@ function attempt(f, label)
     catch error
         stamp(label, ": FAILED")
         println(sprint(showerror, error)[1:min(end, 2000)])
+        path = joinpath(@__DIR__, "logs", "backtraces",
+                        "$(format(now(), "yyyymmdd_HHMMSS"))_process$(process)_$(replace(label, r"\W+" => "_")).txt")
+        mkpath(dirname(path))
+        write(path, sprint(showerror, error, catch_backtrace()))   # the whole backtrace; the log gets its top below
+        stamp("backtrace: ", path)
         for frame in first(stacktrace(catch_backtrace()), 25)
             println("    ", sprint(show, frame)[1:min(end, 200)])
         end
