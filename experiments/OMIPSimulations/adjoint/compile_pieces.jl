@@ -13,6 +13,7 @@
 # ==============================================================================
 
 using OMIPAdjoint
+using Printf
 include("mlir_diagnostics.jl")
 time_passes[] = true
 
