@@ -1,5 +1,5 @@
 {
-  "_comment": "Forward trajectory of the window of sea_ice_thermodynamic_orca_nz70_14day_frozen, daily, with fields at 0, 50, 100, 200, 500 and 1000 m.",
+  "_comment": "Forward trajectory of the window of sea_ice_thermodynamic_orca_nz70_14day_frozen, daily, with fields at 0, 50, 100, 200, 500 and 1000 m; `start_date` is the repeat-year forcing's, the gradient's default.",
   "mesh": "orca",
   "Nz": 70,
   "dz_top": 1.5,
@@ -11,6 +11,7 @@
   "no_slip_sides": true,
   "sea_ice": true,
   "initial_date": "1993-01-01",
+  "start_date": "1990-01-01",
   "backend": "gpu",
   "roll_barotropic_substeps": true,
   "gpu_memory_fraction": 0.9,

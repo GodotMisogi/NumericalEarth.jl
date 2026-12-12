@@ -1,0 +1,9 @@
+{
+  "_comment": "Forward and adjoint of the 14-day thermodynamic sea ice window on eORCA1 × 70 (jobs 1214078, 1214079), per depth.",
+  "forward": "results/health_sea_ice_thermodynamic_orca_nz70_14day.jld2",
+  "snapshots": "results/sea_ice_thermodynamic_orca_nz70_14day_frozen_adjoint_snapshots.jld2",
+  "output": "papers/figures/sea_ice_window_orca_nz70_14day",
+  "title": "eORCA1 × 70 with thermodynamic sea ice: northern ice volume on 15 Jan 1993",
+  "objective": "ice volume, 10³ km³",
+  "start_date": "1993-01-01"
+}
