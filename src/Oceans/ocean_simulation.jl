@@ -19,6 +19,11 @@ using Statistics: mean
 
 keep_user_boundary_condition(user, default) = user isa DefaultBoundaryCondition ? default : user
 
+# Facets the user left unset inherit the default, so that side-wall conditions keep the immersed bottom drag.
+keep_user_boundary_condition(user::ImmersedBoundaryCondition, default::ImmersedBoundaryCondition) =
+    ImmersedBoundaryCondition(; (side => something(getproperty(user, side), Some(getproperty(default, side)))
+                                 for side in (:west, :east, :south, :north, :bottom, :top))...)
+
 merge_boundary_conditions(user, default) = user
 
 """
