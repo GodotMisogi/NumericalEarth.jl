@@ -1,0 +1,17 @@
+{
+  "_comment": "Julia 1.13 + Reactant 0.2.313 on LS6 A100: the 8-step gradient must match Vista 1209594 (J 24.1308164, gᵀd 27.4971756), including its known 4.255e-3 Taylor mismatch.",
+  "forcing": "ecco4",
+  "n_months": 2,
+  "Nz": 20,
+  "steps": 8,
+  "dt": 7200.0,
+  "substeps": 50,
+  "backend": "gpu",
+  "stages": "gradient",
+  "roll_barotropic_substeps": true,
+  "checkpoints": 3,
+  "taylor_h0": 0.1,
+  "taylor_nh": 6,
+  "output": "results/ecco4_nz20_8step_checkpointed_jl113_ls6.jld2",
+  "adjoint_trace_every": 4
+}

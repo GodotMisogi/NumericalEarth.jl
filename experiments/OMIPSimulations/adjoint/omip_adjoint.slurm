@@ -9,8 +9,8 @@
 #   sbatch -p gpu-a100 adjoint/omip_adjoint.slurm                             # LS6 (or gpu-h100, gpu-a100-dev)
 #   SCRIPT=adjoint/compile_attribution.jl CONFIG=adjoint/configs/compile_attribution_nz20_1step.json sbatch ...
 #   JULIA_FLAGS='-O0 -t 32' sbatch ...                                        # Julia's options, default -O0
-# The container defaults to $WORK/containers/julia_1.13_$TACC_SYSTEM.sif; override with SIF= (adjoint/ifrt has
-# only a 1.12 manifest). Julia 1.13 reads adjoint/Manifest-v1.13.toml, 1.12 adjoint/Manifest.toml.
+# The container defaults to $WORK/containers/julia_1.13_$TACC_SYSTEM.sif; override with SIF=.
+# Julia 1.13 reads <project>/Manifest-v1.13.toml, 1.12 <project>/Manifest.toml.
 # The job instantiates and precompiles the adjoint environment inside the container first (idempotent),
 # then runs the test. Datasets come from NumericalEarth's cache in the depot (`adjoint/prepare_data.jl`
 # fills it; compute nodes have internet, login nodes cannot run the container).
