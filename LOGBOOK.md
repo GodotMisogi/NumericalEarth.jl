@@ -2773,7 +2773,7 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   logs and results moved into the main checkout (identical files dropped; the two clashing shard_fix results kept as
   `ecco4_adjoint_nz20_{2,8}step_checkpointed_r312.shard_fix.jld2`), then deleted. `omip_forward/climatology` stays (the
   forward configs read it). `omip_ohc` likewise after 1211512 ended (99 files moved, 1 identical), deleted with
-  `$WORK/omip_adjoint_update`; `omip_nz70` follows once 1213425–6 leave the queue. Both sessions now submit from the
+  `$WORK/omip_adjoint_update`; `omip_nz70` after 1213424–6 (43 files moved; its source, configs and manifest all equal to committed versions), deleted. Both sessions now submit from the
   main checkout.
 - LS6 `/scratch`: removed `NumericalEarth-0290`, `omip_adjoint_update`, `shard_diag` and the November `*.b64` / `*.mlir.gz`
   debug dumps.
