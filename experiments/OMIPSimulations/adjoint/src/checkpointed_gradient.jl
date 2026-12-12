@@ -223,6 +223,14 @@ function build_checkpointed_gradient(model, state, obj; Δt, adjoint_damping = n
     return checkpointed_gradient(thunks, model, state, obj; Δt, kwargs...)
 end
 
+# Compile with `thunk` and report the time under `name`.
+function timed_compile(thunk, name)
+    seconds = @elapsed compiled = thunk()
+    println("compiled ", name, " in ", round(seconds; digits = 1), " s")
+    flush(stdout)
+    return compiled
+end
+
 # The pieces one time step is reversed in and their reverse passes: the compiled `step` itself, or with `split_stages`
 # each of its Runge-Kutta stages.
 function compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
@@ -230,16 +238,22 @@ function compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_opt
         n_stages = ocean_model(model).timestepper.Nstages
         # A compiled thunk takes every argument it was compiled with, so each stage closes over its `Val`
         stages = ntuple(n_stages) do s
-            stage! = @compile(compile_options = compile_options, time_step_stage!(model, Δt, Val(s)))
+            stage! = timed_compile("stage $s") do
+                @compile(compile_options = compile_options, time_step_stage!(model, Δt, Val(s)))
+            end
             (model, Δt) -> stage!(model, Δt, Val(s))
         end
         reverse_stages = ntuple(n_stages) do s
-            reverse! = @compile(compile_options = compile_options, reverse_stage!(model, dmodel, Δt, Val(s)))
+            reverse! = timed_compile("reverse of stage $s") do
+                @compile(compile_options = compile_options, reverse_stage!(model, dmodel, Δt, Val(s)))
+            end
             (model, dmodel, Δt) -> reverse!(model, dmodel, Δt, Val(s))
         end
     else
         stages = (step,)
-        reverse_stages = (@compile(compile_options = compile_options, reverse_step!(model, dmodel, Δt)),)
+        reverse_stages = (timed_compile("reverse of the step") do
+            @compile(compile_options = compile_options, reverse_step!(model, dmodel, Δt))
+        end,)
     end
     return stages, reverse_stages
 end
@@ -257,13 +271,21 @@ function compile_checkpointed_thunks(model, obj; Δt, adjoint_damping = nothing,
                                      compile_options = adjoint_compile_options(), while_unroll_threshold = 0)
     return with_while_unroll_threshold(while_unroll_threshold) do
         dmodel = make_zero(model)
-        step = @compile(compile_options = compile_options, time_step!(model, Δt))
+        step = timed_compile(() -> @compile(compile_options = compile_options, time_step!(model, Δt)), "step")
         stages, reverse_stages = compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
-        (refresh = @compile(compile_options = compile_options, refresh_diagnostics!(model)),
+        (refresh = timed_compile("refresh") do
+             @compile(compile_options = compile_options, refresh_diagnostics!(model))
+         end,
          step, stages, reverse_stages,
-         reverse_refresh = @compile(compile_options = compile_options, reverse_refresh!(model, dmodel)),
-         reverse_objective = @compile(compile_options = compile_options, reverse_objective!(model, dmodel, obj)),
-         objective = @compile(compile_options = compile_options, objective_value(model, obj)),
+         reverse_refresh = timed_compile("reverse of the refresh") do
+             @compile(compile_options = compile_options, reverse_refresh!(model, dmodel))
+         end,
+         reverse_objective = timed_compile("reverse of the objective") do
+             @compile(compile_options = compile_options, reverse_objective!(model, dmodel, obj))
+         end,
+         objective = timed_compile("objective") do
+             @compile(compile_options = compile_options, objective_value(model, obj))
+         end,
          damp = compile_adjoint_damping(model, dmodel, adjoint_damping, compile_options))
     end
 end
