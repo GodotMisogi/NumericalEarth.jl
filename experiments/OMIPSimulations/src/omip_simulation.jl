@@ -56,9 +56,11 @@ COARE 3.6-consistent atmosphere-ocean flux formulation with:
 - Temperature-dependent air viscosity
 """
 function corrected_atmosphere_ocean_fluxes(FT = Float64;
-                                           subgrid_velocities = ConvectiveGustiness{FT}(minimum_gustiness = FT(0.5)))
+                                           subgrid_velocities = ConvectiveGustiness{FT}(minimum_gustiness = FT(0.5)),
+                                           solver_stop_criteria = nothing)
     air_kinematic_viscosity = TemperatureDependentAirViscosity(FT)
     return SimilarityTheoryFluxes(FT;
+                                  solver_stop_criteria,
                                   similarity_form              = COARELogarithmicSimilarityProfile(),
                                   subgrid_velocities           = subgrid_velocities,
                                   momentum_roughness_length    = MomentumRoughnessLength(FT;
@@ -662,6 +664,8 @@ plumbing is needed because `NumericalEarth.EarthSystemModels` provides
 - `checkpoint_interval`: interval between checkpoint writes.
 - `transformation_interval`: interval between σ₂ water-mass-transformation samples, which split the
   overturning into its physical and numerical parts. `nothing` (the default) omits the diagnostic.
+- `snapshot_depths`, `snapshot_interval`: depths in meters of instantaneous horizontal slices of T, S, u
+  and v, and the interval between them (default `1day`). `nothing` (the default) writes no snapshots.
 - `output_dir`, `filename_prefix`, `file_splitting_interval`: output configuration.
 """
 function omip_simulation(config::Symbol = :halfdegree;
@@ -754,6 +758,8 @@ function omip_simulation(config::Symbol = :halfdegree;
                          field_averaging_interval = 15days,
                          checkpoint_interval = 360days,
                          transformation_interval = nothing,
+                         snapshot_depths = nothing,
+                         snapshot_interval = 1day,
                          output_dir = ".",
                          filename_prefix = string(config),
                          file_splitting_interval = 360days)
@@ -1018,6 +1024,8 @@ function omip_simulation(config::Symbol = :halfdegree;
                               field_mean_interval,
                               checkpoint_interval,
                               transformation_interval,
+                              snapshot_depths,
+                              snapshot_interval,
                               output_dir,
                               filename_prefix,
                               file_splitting_interval)
@@ -2010,11 +2018,13 @@ config_Δz_top(::Val{:test})          = 1.5
 
 
 """
-    omip_radiative_forcing(grid, chlorophyll, restoring_dir)
+    omip_radiative_forcing(grid, chlorophyll, restoring_dir; chlorophyll_period = 365days)
 
 Return the `TwoColorRadiation` the ocean is forced with. `chlorophyll` is `:seawifs` for the SeaWiFS
-monthly climatology, cycled every year, or anything `TwoColorRadiation` accepts directly — a number for
-globally uniform optics, a surface `Field`, or a `FieldTimeSeries`.
+monthly climatology, cycled every `chlorophyll_period`, or anything `TwoColorRadiation` accepts
+directly — a number for globally uniform optics, a surface `Field`, or a `FieldTimeSeries`.
+
+The SeaWiFS months are taken from 2000, a leap year, we keep it in step with a standard calendar by setting 365.2425days
 
 `:none` returns `nothing`, which routes the whole shortwave into the surface heat flux instead of the
 interior: `shortwave_radiative_forcing` falls back to returning the flux to the boundary condition
@@ -2022,13 +2032,14 @@ rather than stashing it for a penetrating scheme. The vertical closure's surface
 built from the tracer boundary conditions, so this is also the only setting under which it sees the
 shortwave at all.
 """
-function omip_radiative_forcing(grid, chlorophyll, restoring_dir)
+function omip_radiative_forcing(grid, chlorophyll, restoring_dir; chlorophyll_period = 365days)
     chlorophyll === :none && return nothing
 
     if chlorophyll === :seawifs
         dates = (DateTime(2000, 1, 1), DateTime(2000, 12, 1))
         metadata = Metadata(:chlorophyll; dataset = SeaWiFSMonthly(), dates, dir = restoring_dir)
-        chlorophyll = FieldTimeSeries(metadata, grid)
+        chlorophyll = FieldTimeSeries(metadata, grid; time_indexing = Cyclical(chlorophyll_period),
+                                      time_indices_in_memory = length(metadata))
     end
 
     return TwoColorRadiation(grid; chlorophyll)

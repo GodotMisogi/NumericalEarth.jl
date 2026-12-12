@@ -1,0 +1,10 @@
+{
+    "configuration": "orca",
+    "run_name": "orca_daily_snapshots_1year",
+    "start_date": "1993-01-01",
+    "end_date": "1994-01-01",
+    "forcing_dir": "/work/09603/ajseth/vista/.julia/scratchspaces/0376089a-ecfe-4b0e-a64f-9c555d74d754/JRA55",
+    "restoring_dir": "/work/09603/ajseth/vista/omip_forward/climatology",
+    "output_dir": "/scratch/09603/ajseth/omip_forward",
+    "snapshot_depths": [0, 50, 100, 200, 500, 1000]
+}

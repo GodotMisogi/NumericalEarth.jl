@@ -110,6 +110,11 @@ Creates four output writers:
 - `transformation_interval`: interval between σ₂ water-mass-transformation samples, which split the overturning
    into its physical and numerical parts (see [`WaterMassTransformation`](@ref)). `nothing`, the default, leaves
    the diagnostic off; it costs two extra 3-D fields and one sweep of the grid per sample.
+- `snapshot_depths`: depths in meters at which instantaneous horizontal slices of temperature, salinity and
+   horizontal velocity are written to `<prefix>_snapshots`, each at the model level nearest the depth, along
+   with the free surface. The outputs are named by the requested depth, e.g. `to_50m`. `nothing`, the
+   default, writes no snapshots.
+- `snapshot_interval`: interval between snapshots. Default: `1day`.
 """
 function add_omip_diagnostics!(simulation;
                                field_mean_interval = 5days,
@@ -117,6 +122,8 @@ function add_omip_diagnostics!(simulation;
                                field_averaging_interval = 15days,
                                checkpoint_interval = 720days,
                                transformation_interval = nothing,
+                               snapshot_depths = nothing,
+                               snapshot_interval = 1day,
                                output_dir = ".",
                                filename_prefix = "omip",
                                file_splitting_interval = 360days)
@@ -306,6 +313,28 @@ function add_omip_diagnostics!(simulation;
                                                       filename = filename_prefix * "_averages",
                                                       file_splitting = TimeInterval(file_splitting_interval),
                                                       overwrite_files = true)
+
+    if !isnothing(snapshot_depths)
+        z = Array(znodes(grid, Center()))
+        levels = [argmin(abs.(z .+ depth)) for depth in snapshot_depths]
+
+        snapshot_outputs = Dict{Symbol, Any}(:zos => η)
+        for (depth, k) in zip(snapshot_depths, levels), (name, field) in (:to => T, :so => S, :uo => u, :vo => v)
+            snapshot_outputs[Symbol(name, :_, round(Int, depth), :m)] = view(field, :, :, k)
+        end
+
+        simulation.output_writers[:snapshots] = JLD2Writer(ocean.model, snapshot_outputs;
+                                                           including = Symbol[],
+                                                           schedule = TimeInterval(snapshot_interval),
+                                                           dir = output_dir,
+                                                           filename = filename_prefix * "_snapshots",
+                                                           file_splitting = TimeInterval(file_splitting_interval),
+                                                           overwrite_files = true,
+                                                           jld2_kw = Dict(:compress => ZstdFilter()))
+
+        @info "Snapshots every $(prettytime(snapshot_interval)) at levels $levels, " *
+              "centered at $(round.(-z[levels], digits=1)) m"
+    end
 
     # The transformation diagnostic needs the coupled model for its surface fluxes, so it is a callback on the
     # coupled simulation rather than an output writer on `ocean.model` like everything above.
