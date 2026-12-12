@@ -21,8 +21,9 @@ taken out of `heat_flux` at the surface and handed to the ocean's radiative forc
 `salinity_restoring` is `nothing`, or `(; salinity, piston_velocity, weight, mask)`: the surface salinity is restored
 to the series `salinity` with `piston_velocity` (m s⁻¹), and the wet-area mean of the restoring flux, taken with
 `weight` (wet-cell area over the total wet area) over the cells of `mask`, is removed so that it adds no salt.
+`temperature_floor` is `nothing`, or the temperature (°C) below which no cell is left by `update_state!`.
 """
-struct PrescribedFluxOcean{O, S, Q, W, F, FT, P, R}
+struct PrescribedFluxOcean{O, S, Q, W, F, FT, P, R, TF}
     ocean :: O
     stress :: S
     heat_flux :: Q
@@ -32,6 +33,7 @@ struct PrescribedFluxOcean{O, S, Q, W, F, FT, P, R}
     heat_capacity :: FT
     shortwave :: P
     salinity_restoring :: R
+    temperature_floor :: TF
 end
 
 @inline function intrinsic_stress(i, j, k, grid, τᵉ, τⁿ, itp)
@@ -73,7 +75,9 @@ end
 end
 
 # Upward salt flux relaxing the surface salinity toward the series, before its area mean is removed.
-@inline restoring_salinity_flux(::Nothing, i, j, kᴺ, itp, S) = 0
+# Of the surface flux's type: beside `zero(grid)` in an `ifelse`, an integer zero gives a Float64/Int union,
+# which Reactant cannot compile.
+@inline restoring_salinity_flux(::Nothing, i, j, kᴺ, itp, S) = zero(eltype(S))
 
 @inline restoring_salinity_flux(restoring, i, j, kᴺ, itp, S) =
     @inbounds - restoring.piston_velocity * (restoring.salinity[i, j, 1, itp] - S[i, j, kᴺ])
@@ -86,7 +90,16 @@ function remove_area_mean!(flux, restoring)
     return nothing
 end
 
+limit_temperature!(T, ::Nothing) = nothing
+
+# Halos included, so they stay equal to the interior cells they copy.
+function limit_temperature!(T, coldest)
+    parent(T) .= max.(parent(T), coldest)
+    return nothing
+end
+
 function TimeSteppers.update_state!(model::PrescribedFluxOcean)
+    limit_temperature!(model.ocean.model.tracers.T, model.temperature_floor)
     grid = model.ocean.model.grid
     arch = architecture(grid)
     τᵉ, τⁿ = model.stress
@@ -108,10 +121,9 @@ function TimeSteppers.time_step!(model::PrescribedFluxOcean, Δt)
     return nothing
 end
 
-# Stage `stage` of the ocean's split Runge-Kutta `time_step!`, the last one completing the step as `time_step!` does.
-# Every stage restarts from the fields cached at tⁿ, so a later stage recovers tⁿ from the previous stage's time.
-function time_step_stage!(model::PrescribedFluxOcean, Δt, ::Val{stage}) where stage
-    ocean = model.ocean.model
+# Stage `stage` of the ocean's split Runge-Kutta `time_step!`. Every stage restarts from the fields cached at tⁿ, so a
+# later stage recovers tⁿ from the previous stage's time.
+function time_step_stage!(ocean::HydrostaticFreeSurfaceModel, Δt, ::Val{stage}) where stage
     clock = ocean.clock
     β = ocean.timestepper.β
     if stage == 1
@@ -127,14 +139,18 @@ function time_step_stage!(model::PrescribedFluxOcean, Δt, ::Val{stage}) where s
     rk_substep!(ocean, Δτ, [])
     step_closure_prognostics!(ocean, Δτ)
     clock.time = tⁿ + Δτ
-    if stage == ocean.timestepper.Nstages
-        clock.last_Δt = Δt
-        update_state!(ocean, [])
-        clock.iteration += 1
-        update_state!(model)
-    else
-        update_state!(ocean, [])
-    end
+    last_stage = stage == ocean.timestepper.Nstages
+    last_stage && (clock.last_Δt = Δt)
+    update_state!(ocean, [])
+    last_stage && (clock.iteration += 1)
+    return nothing
+end
+
+# A stage of `time_step!(model, Δt)`, the last one completing the step as `time_step!` does.
+function time_step_stage!(model::PrescribedFluxOcean, Δt, ::Val{stage}) where stage
+    ocean = ocean_model(model)
+    time_step_stage!(ocean, Δt, Val(stage))
+    stage == ocean.timestepper.Nstages && update_state!(model)
     return nothing
 end
 
@@ -166,11 +182,14 @@ end
 function ecco_surface_series(grid, cpu_grid, name, dates, data_dates = dates)
     times = [Dates.value(Millisecond(date - first(dates))) / 1000 for date in dates]
     series = FieldTimeSeries{Center, Center, Nothing}(grid, times)
+    # Assembled on the host and copied once: Reactant cannot copy into one time slice of a sharded array.
+    host = zeros(eltype(grid), size(parent(series)))
     for (n, date) in enumerate(data_dates)
         slice = Field{Center, Center, Nothing}(cpu_grid)
         set!(slice, Metadatum(name; dataset = ECCO4Monthly(), date))
-        parent(series[n]) .= Array(parent(slice))
+        host[:, :, :, n] .= parent(slice)
     end
+    parent(series) .= host
     return series
 end
 
@@ -195,6 +214,11 @@ function window_mean_two_color_radiation(grid, cpu_grid, dates)
     parent(radiation.second_absorption_coefficient) .= Array(parent(absorption))
     return radiation
 end
+
+# The coupled model would recompute the absorption from the chlorophyll at every step, in a kernel Reactant cannot trace.
+Oceans.compute_absorption_coefficient!(
+    ::TwoColorRadiation{<:Any, <:Field{<:Any, <:Any, <:Any, <:Any, <:AbstractGrid{<:Any, <:Any, <:Any, <:Any, <:ReactantState}}},
+    time) = nothing
 
 # Surface Absolute Salinity of the WOA monthly climatology for the months of `dates`, as a series on `grid` whose
 # times are seconds from the first date.
@@ -241,16 +265,18 @@ return `(; model, cpu_grid, Δt, times)` as [`omip_adjoint_setup`](@ref) does, w
 (eORCA1, [`orca_adjoint_grid`](@ref)). With `shortwave_penetration`, ECCO4's net shortwave flux is absorbed over
 depth by a two-color scheme with the window-mean SeaWiFS chlorophyll. With `salinity_piston_velocity` (m day⁻¹), the
 surface salinity is restored to the WOA monthly climatology, with no net salt flux. With `forcing_period` (months),
-the ECCO4 months repeat with that period (12 repeats the first year).
+the ECCO4 months repeat with that period (12 repeats the first year). With `temperature_floor` (°C), water colder
+than it is set to it after every step, in place of the missing sea ice.
 """
 function ecco_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt = 7200.0, substeps = 50,
                             vertical_closure = :catke, κ_skew = 800, κ_symmetric = 800,
                             biharmonic_timescale = 50days, advection = :weno, horizontal_diffusivity = nothing,
                             biharmonic_tracer_timescale = nothing, convective_adjustment = nothing,
-                            laplacian_viscosity = nothing, materialize_buoyancy_gradients = false,
+                            laplacian_viscosity = nothing, viscous_velocity = nothing, no_slip_sides = false,
+                            materialize_buoyancy_gradients = false,
                             eddy_diffusivity_fields = false, start_date = DateTime(1993, 1, 1), n_months = 2,
                             mesh = :tripolar, shortwave_penetration = false, salinity_piston_velocity = nothing,
-                            forcing_period = nothing)
+                            forcing_period = nothing, temperature_floor = nothing)
 
     n_months >= 2 || throw(ArgumentError("time interpolation needs n_months ≥ 2, got $n_months"))
     grid, cpu_grid = mesh === :orca     ? orca_adjoint_grid(arch; Nz, depth) :
@@ -262,7 +288,7 @@ function ecco_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
     radiative_forcing = shortwave_penetration ? window_mean_two_color_radiation(grid, cpu_grid, dates) : nothing
     ocean = omip_adjoint_ocean(grid, cpu_grid; Δt, substeps, vertical_closure, κ_skew, κ_symmetric,
                                biharmonic_timescale, advection, horizontal_diffusivity, biharmonic_tracer_timescale,
-                               convective_adjustment, laplacian_viscosity, materialize_buoyancy_gradients,
+                               convective_adjustment, laplacian_viscosity, viscous_velocity, no_slip_sides, materialize_buoyancy_gradients,
                                eddy_diffusivity_fields, radiative_forcing, initial_date = start_date)
 
     stress = (east  = ecco_surface_series(grid, cpu_grid, :zonal_wind_stress, dates, ecco_dates),
@@ -286,7 +312,8 @@ function ecco_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
 
     model = PrescribedFluxOcean(ocean, stress, heat_flux, freshwater_flux, net_fluxes(ocean),
                                 convert(FT, reference_density(ocean)), convert(FT, heat_capacity(ocean)),
-                                shortwave, salinity_restoring)
+                                shortwave, salinity_restoring,
+                                isnothing(temperature_floor) ? nothing : convert(FT, temperature_floor))
     update_state!(model)
 
     return (; model, cpu_grid, Δt, times = heat_flux.times)

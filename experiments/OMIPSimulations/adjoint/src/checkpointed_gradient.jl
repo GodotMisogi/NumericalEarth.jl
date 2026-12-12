@@ -177,6 +177,29 @@ end
 """
 $(TYPEDSIGNATURES)
 
+Action counts of the checkpointed gradient's schedule over `n_pieces` pieces on `checkpoints` checkpoints: the pieces
+stepped `"forward"` and reversed (`"reverse"`), and the checkpoints written (`"store"`) and read (`"restore"`).
+"""
+function revolve_counts(n_pieces, checkpoints)
+    schedule = Revolve{Nothing}(n_pieces, min(checkpoints, n_pieces))
+    counts = Dict("forward" => 0, "reverse" => 0, "store" => 0, "restore" => 0)
+    while true
+        action = next_action!(schedule)
+        flag = action.actionflag
+        flag == Checkpointing.done && return counts
+        flag == Checkpointing.store && (counts["store"] += 1)
+        flag == Checkpointing.restore && (counts["restore"] += 1)
+        flag == Checkpointing.forward && (counts["forward"] += action.iteration - action.startiteration)
+        if flag == Checkpointing.firstuturn    # the last piece's input is saved, stepped from and written back
+            counts["forward"] += 1; counts["store"] += 1; counts["restore"] += 1
+        end
+        flag in (Checkpointing.firstuturn, Checkpointing.uturn) && (counts["reverse"] += 1)
+    end
+end
+
+"""
+$(TYPEDSIGNATURES)
+
 Compile the gradient of the `n_steps`-step window objective one step at a time and return `evaluate!()`,
 which restores the snapshot `state`, evaluates, and returns `(J, gradient, dmodel)` as from
 [`build_gradient`](@ref). The objective is `obj` averaged over the window's last `average_steps` states (1, the
@@ -265,7 +288,7 @@ function checkpointed_gradient(thunks, model, state, obj; n_steps, Δt, checkpoi
         dmodel = make_zero(model)
         restore_state!(model, state)
         start = memory_snapshot(model, arrays)     # the refresh's reverse pass runs from here
-        adjoint_trace === nothing || empty!(adjoint_trace.records)
+        adjoint_trace === nothing || (empty!(adjoint_trace.records); empty!(adjoint_trace.snapshots))
         thunks.refresh(model)
         J = revolve_sweep!(model, dmodel, arrays, thunks, obj, n_steps, Δt, checkpoints, slots, average_steps,
                            adjoint_trace, need, at_window_end)

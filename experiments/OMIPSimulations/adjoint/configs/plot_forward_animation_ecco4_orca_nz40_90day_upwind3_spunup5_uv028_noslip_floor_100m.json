@@ -1,0 +1,9 @@
+{
+  "_comment": "Daily movie of the forward trajectory of the eORCA1 x 40 90-day adjoint window (Laplacian viscosity, no-slip walls, temperature floored at -1.8 C); the maps at 100 m.",
+  "results": "results/health_ecco4_orca_nz40_90day_upwind3_spunup5_uv028_noslip_floor_levels.jld2",
+  "output": "papers/figures/forward_animation_ecco4_orca_nz40_90day_upwind3_spunup5_uv028_noslip_floor_100m.mp4",
+  "title": "Forward run of the 90-day adjoint window (eORCA1 × 40, Laplacian viscosity, no-slip walls, T ≥ −1.8 °C)",
+  "average_days": 30,
+  "framerate": 8,
+  "depth": 100
+}

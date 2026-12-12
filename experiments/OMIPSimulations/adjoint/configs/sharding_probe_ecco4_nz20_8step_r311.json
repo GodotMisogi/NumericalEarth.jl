@@ -1,0 +1,17 @@
+{
+  "_comment": "Reactant 0.2.311 sharding probe, PJRT (environment adjoint), one process on two A100s of a Lonestar6 node: sharding_probe_ecco4_nz20_8step, whose sharded build failed on 0.2.309 (Reactant.jl #3844, fixed by #3889 and #3890). CUDA_VISIBLE_DEVICES=0,1 SCRIPT=adjoint/sharding_probe.jl sbatch adjoint/omip_adjoint.slurm.",
+  "forcing": "ecco4",
+  "n_months": 2,
+  "Nz": 20,
+  "steps": 8,
+  "dt": 7200.0,
+  "substeps": 50,
+  "backend": "gpu",
+  "roll_barotropic_substeps": true,
+  "checkpoints": 3,
+  "partition": [
+    2,
+    1
+  ],
+  "output": "results/sharding_probe_ecco4_nz20_8step_r311.jld2"
+}

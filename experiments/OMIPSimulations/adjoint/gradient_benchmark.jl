@@ -20,9 +20,8 @@
 # ==============================================================================
 
 using OMIPAdjoint
-using OMIPAdjoint: restore_state!, device_arrays, memory_snapshot, memory_snapshot!, restore_memory!
+using OMIPAdjoint: restore_state!, device_arrays, memory_snapshot, memory_snapshot!, restore_memory!, revolve_counts
 using Oceananigans.Architectures: ReactantState
-using Checkpointing: Checkpointing, Revolve, next_action!
 using Enzyme: make_zero
 using Reactant
 using JSON
@@ -81,25 +80,6 @@ function piece_seconds(f, arrays)
         time() - t
     end
     return minimum(seconds[2:end])
-end
-
-# Actions of `revolve_sweep!`'s schedule over `n_pieces` pieces: pieces stepped forward (the first u-turn's included),
-# pieces reversed, stores and restores (the first u-turn's snapshot and restore included).
-function revolve_counts(n_pieces, checkpoints)
-    schedule = Revolve{Nothing}(n_pieces, min(checkpoints, n_pieces))
-    counts = Dict("forward" => 0, "reverse" => 0, "store" => 0, "restore" => 0)
-    while true
-        action = next_action!(schedule)
-        flag = action.actionflag
-        flag == Checkpointing.done && return counts
-        flag == Checkpointing.store && (counts["store"] += 1)
-        flag == Checkpointing.restore && (counts["restore"] += 1)
-        flag == Checkpointing.forward && (counts["forward"] += action.iteration - action.startiteration)
-        if flag == Checkpointing.firstuturn
-            counts["forward"] += 1; counts["store"] += 1; counts["restore"] += 1
-        end
-        flag in (Checkpointing.firstuturn, Checkpointing.uturn) && (counts["reverse"] += 1)
-    end
 end
 
 # %%
@@ -191,4 +171,5 @@ stamp(@sprintf("Revolve over %d pieces on %d checkpoints: %d forward (%.2f per p
                counts["store"], counts["restore"]))
 stamp(@sprintf("predicted: forward %.1f s, reverse %.1f s, store %.1f s, restore %.1f s, objective %.1f s; sum %.1f of %.1f s measured",
                predicted..., sum(predicted), results["gradient_seconds"]))
+save_results()
 stamp("saved ", output_path)

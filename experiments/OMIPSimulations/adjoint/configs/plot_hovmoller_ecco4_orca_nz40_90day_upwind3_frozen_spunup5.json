@@ -1,0 +1,8 @@
+{
+  "_comment": "Hovmöller diagrams of the adjoint of the eORCA1 × 40 90-day frozen upwind3 gradient from the year-5 spun-up state (job 1201292).",
+  "results": "results/ecco4_orca_nz40_90day_upwind3_frozen_spunup5_snapshots.jld2",
+  "snapshots": "results/ecco4_orca_nz40_90day_upwind3_frozen_spunup5_snapshots_adjoint_snapshots.jld2",
+  "average_days": 30,
+  "title": "Adjoint of the 30-day-mean AMOC at 26.5°N during the reverse sweep (eORCA1 × 40, from the spun-up state)",
+  "output": "papers/figures/hovmoller_ecco4_orca_nz40_90day_upwind3_frozen_spunup5.png"
+}

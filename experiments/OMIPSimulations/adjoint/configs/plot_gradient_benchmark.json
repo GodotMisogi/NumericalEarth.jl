@@ -1,0 +1,16 @@
+{
+  "_comment": "Gradient benchmark against the window length on one GH200 (Vista 1180569, 1181135-45).",
+  "series": [["2°, 24 checkpoints", ["results/benchmark_twodegree_nz20_1day_c24.jld2",
+                                     "results/benchmark_twodegree_nz20_7day_c24.jld2",
+                                     "results/benchmark_twodegree_nz20_30day_c24.jld2",
+                                     "results/benchmark_twodegree_nz20_90day_c24.jld2"]],
+             ["2°, one checkpoint per day", ["results/benchmark_twodegree_nz20_1day_daily.jld2",
+                                             "results/benchmark_twodegree_nz20_7day_daily.jld2",
+                                             "results/benchmark_twodegree_nz20_30day_daily.jld2",
+                                             "results/benchmark_twodegree_nz20_90day_daily.jld2"]],
+             ["0.5°, 20 levels, 24 checkpoints", ["results/benchmark_halfdegree_nz20_1day_c24_split.jld2",
+                                                  "results/benchmark_halfdegree_nz20_7day_c24_split.jld2",
+                                                  "results/benchmark_halfdegree_nz20_30day_c24_split.jld2",
+                                                  "results/benchmark_halfdegree_nz20_90day_c24_split.jld2"]]],
+  "output": "papers/figures/gradient_benchmark.png"
+}

@@ -1,0 +1,6 @@
+{
+  "_comment": "Window-summed sensitivity maps of the eORCA1 × 40 90-day ECCO4 window, frozen upwind3 adjoint of the model with Laplacian viscosity and no-slip side walls, with adjoint-only tracer diffusivity 1000 m2/s (job 1206546).",
+  "results": "results/ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip_kappa1000.jld2",
+  "sum_slices": true,
+  "output": "papers/figures/summed_sensitivity_ecco4_orca_nz40_90day_upwind3_frozen_spunup5_uv028_noslip_kappa1000.png"
+}

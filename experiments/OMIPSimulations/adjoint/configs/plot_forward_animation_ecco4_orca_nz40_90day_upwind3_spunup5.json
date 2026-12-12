@@ -1,0 +1,8 @@
+{
+  "_comment": "Daily movie of the forward trajectory of the eORCA1 x 40 90-day adjoint window (no viscosity).",
+  "results": "results/health_ecco4_orca_nz40_90day_upwind3_spunup5_daily.jld2",
+  "output": "papers/figures/forward_animation_ecco4_orca_nz40_90day_upwind3_spunup5.mp4",
+  "title": "Forward run of the 90-day adjoint window (eORCA1 × 40, no viscosity)",
+  "average_days": 30,
+  "framerate": 8
+}

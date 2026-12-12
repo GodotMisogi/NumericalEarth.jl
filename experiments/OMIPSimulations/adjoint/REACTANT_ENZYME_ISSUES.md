@@ -170,7 +170,9 @@ Versions, unless stated otherwise: Julia 1.12.7, Reactant.jl 0.2.303, Reactant_j
 - **Status (2026-11-18).** Fixed by Enzyme-JAX #3969, in Reactant 0.2.309. With 0.2.309 under Julia 1.13.3 the
   first compile stalls for > 3 h 49 min at 0 % GPU (Vista 1147598), so it is not yet known whether the fix
   suffices.
-- **Workaround.** Reactant runs stay on Julia 1.12.7. The adjoint environment carries both
+- **Status (2026-12-10).** Resolved: Reactant 0.2.313 under Julia 1.13.3 compiles and reproduces the 1.12 gradients (Vista
+  1209593–1209595).
+- **Workaround (until 12-10).** Reactant runs stayed on Julia 1.12.7. The adjoint environment carries both
   `Manifest.toml` (1.12.7) and `Manifest-v1.13.toml` (1.13.3), so the switch is only the container.
 - **Report.** With the dumped module (`/tmp/reactant_pjSK1n/…post_xla_compile.mlir` on the compute node; the
   module text is in `logs/Jl113Ecco2V.e1142874`) and the kernel that produces the conversion, once located.

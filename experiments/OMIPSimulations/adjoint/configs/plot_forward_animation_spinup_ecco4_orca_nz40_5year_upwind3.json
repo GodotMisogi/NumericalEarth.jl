@@ -1,0 +1,7 @@
+{
+  "_comment": "Movie of the five-year spin-up, a snapshot every 36.5 days.",
+  "results": "results/spinup_ecco4_orca_nz40_5year_upwind3.jld2",
+  "output": "papers/figures/forward_animation_spinup_ecco4_orca_nz40_5year_upwind3.mp4",
+  "title": "eORCA1 × 40 five-year spin-up under repeated 1993 ECCO4 fluxes (upwind3, Δt = 2 h)",
+  "framerate": 6
+}
