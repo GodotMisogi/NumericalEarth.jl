@@ -4,7 +4,7 @@
 # the given config and, after every compiled piece, prints
 #   the wall time of each MLIR pass pipeline and of what is outside them (Julia tracing),
 #   the wall time of XLA's code generation,
-#   an op histogram of the module handed to XLA.
+#   an op histogram of the module handed to XLA, kept as text under logs/modules_nz<Nz>/<piece>.mlir.
 # MLIR's per-pass timing report of every pipeline goes to stderr.
 #
 #   julia --project=adjoint adjoint/compile_pieces.jl adjoint/configs/compile_pieces_jra55_orca_nz70.json
@@ -14,6 +14,7 @@
 
 using OMIPAdjoint
 using Printf
+using JSON
 include("mlir_diagnostics.jl")
 time_passes[] = true
 
@@ -22,12 +23,13 @@ const xla_ops = Ref(Dict{String, Int}())   # op histogram of the last module han
 const xla_megabytes = Ref(0.0)
 const census_seconds = Ref(0.0)
 
+const module_directory = joinpath(@__DIR__, "logs", string("modules_nz", JSON.parsefile(ARGS[1])["Nz"]))
+const pending_module = joinpath(mkpath(module_directory), "pending.mlir")
+
 function census_before_xla(mod)
-    path = tempname()
-    open(io -> show(io, mod), path, "w")
-    xla_ops[], _ = module_census(path)
-    xla_megabytes[] = filesize(path) / 2^20
-    rm(path)
+    open(io -> show(io, mod), pending_module, "w")
+    xla_ops[], _ = module_census(pending_module)
+    xla_megabytes[] = filesize(pending_module) / 2^20
     return nothing
 end
 
@@ -50,6 +52,7 @@ function print_piece(name, seconds)
     println("  module to XLA: ", n_ops(ops), " ops, ", round(xla_megabytes[]; digits = 1), " MB, while ",
             get(ops, "stablehlo.while", 0), ", kernel_call ", get(ops, "enzymexla.kernel_call", 0),
             "; top: ", join(("$k $v" for (k, v) in top), ", "))
+    mv(pending_module, joinpath(module_directory, replace(name, " " => "_") * ".mlir"); force = true)
     println(stderr, "==== end of ", name)
     flush(stdout); flush(stderr)
     return nothing
