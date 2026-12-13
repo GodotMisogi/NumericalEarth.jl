@@ -6,10 +6,13 @@
 #   the wall time of XLA's code generation,
 #   an op histogram of the module handed to XLA, kept as text under logs/modules_nz<Nz>/<piece>.mlir.
 # MLIR's per-pass timing report of every pipeline goes to stderr.
+# With `prefer_while_raising` in the config, kernel raising turns the sequential loops of a kernel into
+# `stablehlo.while` loops instead of one copy of the loop body per iteration (Reactant's default).
 #
 #   julia --project=adjoint adjoint/compile_pieces.jl adjoint/configs/compile_pieces_jra55_orca_nz70.json
 #
-# Uses Reactant 0.2.313 internals (`MLIR.IR.run!`, `MLIR.IR.try_compile_dump_mlir`).
+# Uses Reactant 0.2.313 internals (`MLIR.IR.run!`, `MLIR.IR.try_compile_dump_mlir`,
+# `Compiler.run_pass_pipeline!`).
 # ==============================================================================
 
 using OMIPAdjoint
@@ -23,7 +26,10 @@ const xla_ops = Ref(Dict{String, Int}())   # op histogram of the last module han
 const xla_megabytes = Ref(0.0)
 const census_seconds = Ref(0.0)
 
-const module_directory = joinpath(@__DIR__, "logs", string("modules_nz", JSON.parsefile(ARGS[1])["Nz"]))
+const piece_config = JSON.parsefile(ARGS[1])
+const prefer_while_raising = get(piece_config, "prefer_while_raising", false)
+const module_directory = joinpath(@__DIR__, "logs", string("modules_nz", piece_config["Nz"],
+                                                           prefer_while_raising ? "_while" : ""))
 const pending_module = joinpath(mkpath(module_directory), "pending.mlir")
 
 function census_before_xla(mod)
@@ -42,6 +48,21 @@ end
     finally
         $xla_seconds[] += time() - t0
     end
+end
+
+# A copy of Reactant's pipeline runner that sets the raising pass's `prefer_while_raising` option.
+@eval Reactant.Compiler function run_pass_pipeline!(mod, pass_pipeline, key=""; enable_verifier=true)
+    $prefer_while_raising &&
+        (pass_pipeline = replace(pass_pipeline, "prefer_while_raising=false" => "prefer_while_raising=true"))
+    pm = MLIR.IR.PassManager()
+    try
+        MLIR.IR.enable_verifier!(pm, enable_verifier)
+        MLIR.IR.add_pipeline!(MLIR.IR.OpPassManager(pm), pass_pipeline)
+        MLIR.IR.run!(pm, MLIR.IR.Operation(mod), key)
+    finally
+        MLIR.IR.dispose(pm)
+    end
+    return mod
 end
 
 function print_piece(name, seconds)
