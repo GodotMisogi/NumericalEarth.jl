@@ -2813,3 +2813,20 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   Enzyme-JAX commits of Reactant 0.2.313 (`0aaf4846`, Reactant_jll 0.0.452, the shared environments) and 0.2.314
   (`32032687`, 12-12) both contain. The sharding probe has not run since. The fixes it needs (`with_topology_of`,
   `default_stop_time` on the child architecture) are committed.
+- **G0 submitted** (user: go ahead; `83ffbfb3`, main checkout, Reactant 0.2.313): sharding probe PJRT, one process on
+  two A100s, LS6 3677961 (`ShardR313`, gpu-a100-dev); IFRT across two Vista nodes 1222281 (`Shard2pR313`, gh). JIT fault
+  against the Julia version, `compile_pieces_jra55_orca_nz40` under the plain driver, each pair in series (gh, 1.5 h):
+  Julia 1.12 1222282 → 1222284, Julia 1.13 1222283 → 1222285. TACC's sbatch banner goes to stdout, so
+  `sbatch --parsable` captures it: give dependencies by hand. Seen in passing: 1214030 (`ohc14_fd`) is stuck in the gh
+  queue on `DependencyNeverSatisfied`.
+- **G0 results so far (14:50).** Sharding, PJRT, one process on two A100s (LS6 3677961): **the sharded 2° 8-step model now
+  compiles and runs, forward and gradient**: primal J 24.1308164239, gradient J 24.1308164238 Sv, max|∂J/∂τx| 4.494038, the
+  single-device values of every earlier probe (12-05). Cost: forward window compile 622.8 s, gradient compile 4921.9 s
+  (reverse of the step alone 4115.7 s), first gradient call 153.1 s; the single-device half started at 14:42 and the 2 h limit
+  ends the job before it, so no field-by-field comparison and no saved result (the probe saves only at the end). IFRT across
+  two Vista nodes (1222281): build and snapshot pass on both processes, then process 1 segfaults in Julia's JIT
+  (`MachineIRBuilder::setMF` under `InstructionSelect`, from Oceananigans `Fields.instantiate`) while compiling the primal:
+  the same JIT fault, under Julia 1.13. JIT A/B (`compile_fault_jra55_orca_nz40`): Julia 1.12 2 of 2 clean (1222282,
+  1222284: compile 30.2 min each, gradient 69–71 s, J 634.4887 ZJ, max|g| 5.153e-6 in both); Julia 1.13 1222283 hung after
+  the model build (no step compile in 84 min against 5.6–5.7 min on 1.12; killed at the limit), 1222285 still running. The
+  frames are GlobalISel's, which LLVM uses at -O0 on AArch64 only, and every fault since 12-10 is on Vista under 1.13.

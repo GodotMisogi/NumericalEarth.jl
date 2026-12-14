@@ -15,7 +15,9 @@ cd "$SLURM_SUBMIT_DIR" || exit 1
 source "$HOME/.bashrc"
 module load tacc-apptainer 2>/dev/null || true
 set -uo pipefail
-SIF=${SIF:-$WORK/containers/julia_1.13_${TACC_SYSTEM}.sif}
+# Julia 1.13 segfaults or hangs in its own JIT on Vista (LLVM GlobalISel, LOGBOOK 2026-12-14); 1.12 does not.
+JULIA_VERSION=1.13; [ "${TACC_SYSTEM:-}" = vista ] && JULIA_VERSION=1.12
+SIF=${SIF:-$WORK/containers/julia_${JULIA_VERSION}_${TACC_SYSTEM}.sif}
 BIND=""
 for d in /work /work2 /scratch; do [ -d "$d" ] && BIND="${BIND:+$BIND,}$d"; done
 RUN="apptainer exec --nv ${BIND:+--bind $BIND} $SIF julia --project=adjoint/mpi_probe"
