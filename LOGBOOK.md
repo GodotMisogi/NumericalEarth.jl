@@ -2798,3 +2798,18 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   27.4971756 as 1209594, with the same known 4.255e-3 Taylor mismatch (the job's FAILED is that check).
 - Left alone: the parallelization session's rigs (`~/dev/orca_mpi*`, Vista `shard_fix/{mpi_gpu*,orca_mpi*,reactant313}`),
   ReactOcean and its `ReactOcean-r309` worktree, LS6 `julia_depot`/`mitgcm_*` (MITgcm), the 1.12 containers.
+
+### 2026-12-14
+
+- **Target set (user): a 0.5° OMIP adjoint** (ocean with JRA55 bulk fluxes and sea ice, no prognostic atmosphere)
+  over several GPUs. Estimate from eORCA1 × 70 with ice (unsplit reverse step 118.75 GiB, 2.43× fewer cells) and the
+  measured split/unsplit ratios (2.4–2.9×): ~100–115 GiB per split reverse step at 0.5° × 70, plus ~22 GB of JRA55
+  forcing and its shadows, so domain decomposition is required (~4 GH200 or ~8 A100). Gates: G0 Julia JIT fault A/B
+  and a sharding retest; G1 the MPI gradient in the repo (Oceananigans 0.119 + PR #6541), eORCA1 × 40 two ranks = one
+  GH200; G2 global sums, per-rank JRA55 and thermodynamic ice over MPI, eORCA1 × 70 two ranks = 1213426; G3 0.5° × 70
+  forward health and a 2-step Taylor check on 4 nodes; G4 14/90-day windows and the frozen-CATKE bias under bulk fluxes;
+  G5 free-drift ice over MPI, windows × ranks.
+- **Sharding blocker fixed upstream**: Reactant.jl #3921 closed 12-09 by Enzyme-JAX #4094 (`01e0cd6e`), which the
+  Enzyme-JAX commits of Reactant 0.2.313 (`0aaf4846`, Reactant_jll 0.0.452, the shared environments) and 0.2.314
+  (`32032687`, 12-12) both contain. The sharding probe has not run since. The fixes it needs (`with_topology_of`,
+  `default_stop_time` on the child architecture) are committed.
