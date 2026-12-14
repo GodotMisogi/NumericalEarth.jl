@@ -5,7 +5,8 @@
 #   the wall time of each MLIR pass pipeline and of what is outside them (Julia tracing),
 #   the wall time of XLA's code generation,
 #   an op histogram of the module handed to XLA, kept as text under logs/modules_nz<Nz>/<piece>.mlir.
-# MLIR's per-pass timing report of every pipeline goes to stderr.
+# MLIR's per-pass timing report of every pipeline goes to stderr. The run ends with the GPU allocator's peak use
+# and largest single allocation.
 # With `prefer_while_raising` in the config, kernel raising turns the sequential loops of a kernel into
 # `stablehlo.while` loops instead of one copy of the loop body per iteration (Reactant's default).
 #
@@ -87,3 +88,8 @@ end
 end
 
 include("test_omip_adjoint.jl")
+
+let stats = Reactant.XLA.allocatorstats()
+    @printf("GPU allocator: peak in use %.2f GiB, largest allocation %.2f GiB, %d allocations\n",
+            stats.peak_bytes_in_use / 2^30, stats.largest_alloc_size / 2^30, stats.num_allocs)
+end
