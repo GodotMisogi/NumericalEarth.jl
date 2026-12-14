@@ -32,7 +32,9 @@ export MPIR_CVAR_ASYNC_PROGRESS=1
 CONFIG=${CONFIG:?set CONFIG to a calibration config}
 SCRIPT=${SCRIPT:-adjoint/calibrate.jl}
 PROJECT=${PROJECT:-adjoint}
-SIF=${SIF:-$WORK/containers/julia_1.13_${TACC_SYSTEM}.sif}
+# Julia 1.13 segfaults or hangs in its own JIT on Vista (LLVM GlobalISel, LOGBOOK 2026-12-14); 1.12 does not.
+JULIA_VERSION=1.13; [ "${TACC_SYSTEM:-}" = vista ] && JULIA_VERSION=1.12
+SIF=${SIF:-$WORK/containers/julia_${JULIA_VERSION}_${TACC_SYSTEM}.sif}
 [ -f "$SIF" ] || { echo "Missing container $SIF" >&2; exit 1; }
 [ -f "$CONFIG" ] || { echo "Config not found: $CONFIG" >&2; exit 1; }
 echo "script: $SCRIPT  config: $CONFIG  project: $PROJECT  container: $SIF  nodes: $SLURM_JOB_NODELIST"; date

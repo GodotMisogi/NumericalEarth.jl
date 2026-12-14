@@ -9,7 +9,7 @@
 #   sbatch -p gpu-a100 adjoint/omip_adjoint.slurm                             # LS6 (or gpu-h100, gpu-a100-dev)
 #   SCRIPT=adjoint/compile_attribution.jl CONFIG=adjoint/configs/compile_attribution_nz20_1step.json sbatch ...
 #   JULIA_FLAGS='-O0 -t 32' sbatch ...                                        # Julia's options, default -O0
-# The container defaults to $WORK/containers/julia_1.13_$TACC_SYSTEM.sif; override with SIF=.
+# The container defaults to $WORK/containers/julia_1.12_vista.sif on Vista and julia_1.13_ls6.sif on LS6; override with SIF=.
 # Julia 1.13 reads <project>/Manifest-v1.13.toml, 1.12 <project>/Manifest.toml.
 # The job instantiates and precompiles the adjoint environment inside the container first (idempotent),
 # then runs the test. Datasets come from NumericalEarth's cache in the depot (`adjoint/prepare_data.jl`
@@ -40,7 +40,9 @@ export JULIA_NUM_PRECOMPILE_TASKS=${SLURM_CPUS_PER_TASK:-16}
 CONFIG=${CONFIG:-adjoint/configs/twodegree_nz20_1step.json}
 SCRIPT=${SCRIPT:-adjoint/test_omip_adjoint.jl}
 PROJECT=${PROJECT:-adjoint}   # adjoint/ifrt: the same packages with Reactant's IFRT runtime
-SIF=${SIF:-$WORK/containers/julia_1.13_${TACC_SYSTEM}.sif}
+# Julia 1.13 segfaults or hangs in its own JIT on Vista (LLVM GlobalISel, LOGBOOK 2026-12-14); 1.12 does not.
+JULIA_VERSION=1.13; [ "${TACC_SYSTEM:-}" = vista ] && JULIA_VERSION=1.12
+SIF=${SIF:-$WORK/containers/julia_${JULIA_VERSION}_${TACC_SYSTEM}.sif}
 [ -f "$SIF" ] || { echo "Missing container $SIF" >&2; exit 1; }
 [ -f "$CONFIG" ] || { echo "Config not found: $CONFIG" >&2; exit 1; }
 echo "script: $SCRIPT  config: $CONFIG  project: $PROJECT  container: $SIF"; date; hostname
