@@ -70,6 +70,8 @@ function probe(arch, label)
     evaluate! = attempt(() -> build_checkpointed_gradient(model, state, obj; n_steps, Δt, checkpoints = P["checkpoints"]),
                         "$label: compile gradient")
     gradient = evaluate! === nothing ? nothing : attempt(() -> evaluate!()[1:2], "$label: gradient")
+    # The first call carries one-time costs; the second is the cost per gradient.
+    gradient === nothing || attempt(() -> evaluate!()[1:2], "$label: gradient again")
     J_primal === nothing || stamp(@sprintf("%s: primal J %.10f Sv", label, J_primal))
     gradient === nothing || stamp(@sprintf("%s: gradient J %.10f Sv, max|∂J/∂τx| %.6e", label, gradient[1],
                                            maximum(abs, gradient[2].u)))
