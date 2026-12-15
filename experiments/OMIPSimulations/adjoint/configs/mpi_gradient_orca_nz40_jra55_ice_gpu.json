@@ -1,0 +1,25 @@
+{
+  "_comment": "eORCA1 × 40 under JRA55 bulk fluxes with thermodynamic sea ice (ECCO4 January 1993), two steps of 3600 s with split stages, on one GH200 and on two (one rank per Vista node). Objective: the kinetic energy at the cut, whose gradient crosses the cut within a step. Two ranks: CONFIG=adjoint/configs/mpi_gradient_orca_nz40_jra55_ice_gpu.json SCRIPT=adjoint/mpi_gradient.jl sbatch -N 2 adjoint/calibrate_mpi.slurm; one: CONFIG=... SCRIPT=adjoint/mpi_gradient.jl sbatch adjoint/omip_adjoint.slurm; then compare_mpi_gradient.jl.",
+  "backend": "gpu",
+  "forcing": "jra55",
+  "n_atmosphere_slices": 16,
+  "sea_ice": true,
+  "initial_date": "1993-01-01",
+  "viscous_velocity": 0.28,
+  "no_slip_sides": true,
+  "Nz": 40,
+  "dt": 3600.0,
+  "substeps": 150,
+  "steps": 2,
+  "checkpoints": 2,
+  "frozen": true,
+  "split_stages": true,
+  "roll_barotropic_substeps": true,
+  "gpu_memory_fraction": 0.7,
+  "stages": [
+    "step",
+    "gradient"
+  ],
+  "objective": "energy_at_cut",
+  "name": "mpi_gradient_orca_nz40_jra55_ice_gpu"
+}
