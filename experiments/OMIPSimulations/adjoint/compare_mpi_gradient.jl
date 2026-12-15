@@ -14,12 +14,14 @@ for key in sort([k for k in keys(one) if one[k] isa Dict && k != "config" && all
             @printf("%-9s %-4s %.16g on one process, %.16g on two: relative difference %.2e\n", key, f, a[1], two[1][key][f][1], abs(two[1][key][f][1] / a[1] - 1))
             continue
         end
-        joined = cat(two[1][key][f], two[2][key][f]; dims = 2)
+        part = two[1][key][f]
+        whole = size(part) == size(a)   # a gradient on the atmosphere's grid, summed over the ranks already
+        joined = whole ? part : cat(part, two[2][key][f]; dims = 2)
         size(joined) == size(a) || (println(key, " ", f, ": sizes ", size(joined), " and ", size(a)); continue)
         d = abs.(joined .- a)
         m, at = findmax(d)
-        Ny = size(two[1][key][f], 2)
-        @printf("%-14s %-15s max difference %.2e at %s, %.2e in the 3 rows either side of the cut; max %.2e\n", key, f, m,
-                Tuple(at), maximum(d[:, Ny-2:Ny+3, axes(d)[3:end]...]), maximum(abs, a))
+        Ny = size(part, 2)
+        @printf("%-14s %-17s max difference %.2e at %s, %.2e in the 3 rows either side of the cut; max %.2e\n", key, f, m,
+                Tuple(at), whole ? NaN : maximum(d[:, Ny-2:Ny+3, axes(d)[3:end]...]), maximum(abs, a))
     end
 end

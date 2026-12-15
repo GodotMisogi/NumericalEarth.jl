@@ -306,8 +306,8 @@ function omip_adjoint_forcing(arch; start_date = DateTime(1990, 1, 1), n_slices 
         jra55_slices(cpu_grid; dataset, dir, start_date, n_slices)
 
     # `Clock(grid)` keeps time on the device under ReactantState; the default host Float64 clock would be
-    # read as a constant, and ticked, at trace time.
-    grid = on_architecture(arch, cpu_grid)
+    # read as a constant, and ticked, at trace time. Every rank of a divided model holds the whole atmosphere.
+    grid = on_architecture(child_architecture(arch), cpu_grid)
     atmosphere = PrescribedAtmosphere(grid, times; clock = Clock(grid), surface_layer_height, boundary_layer_height)
     radiation  = PrescribedRadiation(grid, times; clock = Clock(grid), ocean_surface = ocean_surface_radiation,
                                      sea_ice_surface)
@@ -369,7 +369,7 @@ function omip_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
     else
         monthly = parent(woa_surface_salinity_series(cpu_grid, cpu_grid, dates))
         salinity = Field{Center, Center, Nothing}(grid)
-        copyto!(parent(salinity), dropdims(sum(monthly; dims = 4); dims = 4) ./ length(dates))
+        copyto!(parent(salinity), collect(local_part(grid, dropdims(sum(monthly; dims = 4); dims = 4) ./ length(dates))))
         (; S = SurfaceSalinityRestoring(salinity, salinity_piston_velocity / days))
     end
     ocean = omip_adjoint_ocean(grid, cpu_grid; Δt, substeps, vertical_closure, κ_skew, κ_symmetric,
@@ -408,5 +408,6 @@ function time_step_stage!(model::EarthSystemModel, Δt, ::Val{stage}) where stag
         tick!(model.clock, Δt)
         update_state!(model)
     end
+    keep_messages!(ocean)
     return nothing
 end

@@ -84,19 +84,30 @@ end
 # Interface fluxes first: the ocean tendencies read them. The ocean's own `update_state!` refreshes the
 # diagnostics and the SplitRK3 stage-1 tendencies, which `prognostic_state` does not cover.
 function refresh_diagnostics!(model)
+    # A coupler reads surface T and S in the halos too. Filled inside the window, their gradients return to the cells
+    # they copy; left as the caller filled them, those gradients would stay in the halos.
+    ocean = ocean_model(model)
+    fill_halo_regions!((ocean.tracers.T, ocean.tracers.S))
     update_state!(model)
-    update_state!(ocean_model(model))
-    keep_messages!(ocean_model(model))
+    update_state!(ocean)
+    keep_messages!(ocean)
     return nothing
 end
 
 # Keeps the traced MPI messages of a model divided over ranks in the compiled program; nothing to keep otherwise.
 keep_messages!(model) = nothing
 
+# A time step of the window, as the gradient compiles and reverses it.
+function window_step!(model, Δt)
+    time_step!(model, Δt)
+    keep_messages!(ocean_model(model))
+    return nothing
+end
+
 function window_objective(model, obj, n_steps, Δt)
     refresh_diagnostics!(model)
     @trace mincut = true checkpointing = true track_numbers = false for _ in 1:n_steps
-        time_step!(model, Δt)
+        window_step!(model, Δt)
     end
     return obj(model)
 end
@@ -105,7 +116,7 @@ end
 function unrolled_window_objective(model, obj, n_steps, Δt)
     refresh_diagnostics!(model)
     for _ in 1:n_steps
-        time_step!(model, Δt)
+        window_step!(model, Δt)
     end
     return obj(model)
 end

@@ -101,7 +101,7 @@ reverse_refresh!(model, dmodel) =
     autodiff(set_strong_zero(Reverse), refresh_diagnostics!, Const, Duplicated(model, dmodel))
 
 reverse_step!(model, dmodel, Δt) =
-    autodiff(set_strong_zero(Reverse), time_step!, Const, Duplicated(model, dmodel), Const(Δt))
+    autodiff(set_strong_zero(Reverse), window_step!, Const, Duplicated(model, dmodel), Const(Δt))
 
 reverse_stage!(model, dmodel, Δt, stage) =
     autodiff(set_strong_zero(Reverse), time_step_stage!, Const, Duplicated(model, dmodel), Const(Δt), Const(stage))
@@ -271,7 +271,7 @@ function compile_checkpointed_thunks(model, obj; Δt, adjoint_damping = nothing,
                                      compile_options = adjoint_compile_options(), while_unroll_threshold = 0)
     return with_while_unroll_threshold(while_unroll_threshold) do
         dmodel = make_zero(model)
-        step = timed_compile(() -> @compile(compile_options = compile_options, time_step!(model, Δt)), "step")
+        step = timed_compile(() -> @compile(compile_options = compile_options, window_step!(model, Δt)), "step")
         stages, reverse_stages = compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
         (refresh = timed_compile("refresh") do
              @compile(compile_options = compile_options, refresh_diagnostics!(model))
