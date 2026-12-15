@@ -118,7 +118,6 @@ end
 function TimeSteppers.time_step!(model::PrescribedFluxOcean, Δt)
     time_step!(model.ocean.model, Δt)
     update_state!(model)
-    keep_messages!(model.ocean.model)
     return nothing
 end
 
@@ -212,8 +211,8 @@ function window_mean_two_color_radiation(grid, cpu_grid, dates)
     absorption = Field{Center, Center, Nothing}(cpu_grid)
     parent(absorption) .= absorption_coefficient.(Ref(optics), parent(chlorophyll))
 
-    parent(radiation.chlorophyll) .= Array(parent(chlorophyll))
-    parent(radiation.second_absorption_coefficient) .= Array(parent(absorption))
+    copyto!(parent(radiation.chlorophyll), collect(local_part(grid, parent(chlorophyll))))
+    copyto!(parent(radiation.second_absorption_coefficient), collect(local_part(grid, parent(absorption))))
     return radiation
 end
 
@@ -244,7 +243,7 @@ function woa_surface_salinity_series(grid, cpu_grid, dates)
                       znode(i, j, Nz, cpu_grid, Center(), Center(), Center())
             slice[i, j, 1] = Sᴬ_from_Sᴾ(salinity[i, j, 1], approx_pressure_dbar(z), λ, φ)
         end
-        parent(series[n]) .= Array(parent(slice))
+        parent(series[n]) .= collect(local_part(grid, parent(slice)))
     end
     return series
 end

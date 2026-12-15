@@ -1,17 +1,21 @@
 # %%
-# The eORCA1 prescribed-flux ocean on one process or split south/north over two MPI ranks: builds the model and, as the
-# config's "stages" say, steps it and takes its checkpointed gradient. Saves per-rank results for compare_mpi_gradient.jl.
+# The eORCA1 ocean on one process or split south/north over two MPI ranks, under prescribed ECCO4 fluxes or under JRA55
+# bulk fluxes with or without thermodynamic sea ice: builds the model and, as the config's "stages" say, steps it and
+# takes its checkpointed gradient. Saves per-rank results for compare_mpi_gradient.jl.
 # From experiments/OMIPSimulations:
 #   mpiexec -n <1 or 2> julia --project=adjoint -O0 adjoint/mpi_gradient.jl adjoint/configs/<config>.json        (CPU)
 #   CONFIG=adjoint/configs/<config>.json SCRIPT=adjoint/mpi_gradient.jl sbatch -N 2 adjoint/calibrate_mpi.slurm   (two GPUs)
 #   CONFIG=adjoint/configs/<config>.json SCRIPT=adjoint/mpi_gradient.jl sbatch adjoint/omip_adjoint.slurm         (one GPU)
 # -O0: at higher levels Julia spends tens of minutes compiling the functions Reactant generates to unpack kernel arguments.
+# At -O0 the compiled gradient of the coupled model on two ranks overflows an 8 MB stack: `ulimit -s 65520` first on a Mac.
 # Config keys: name, backend, Nz, dt, substeps, steps, checkpoints, frozen, roll_barotropic_substeps, stages ("step",
-# "gradient"), objective ("overturning" or "energy_at_cut"); optional gpu_memory_fraction.
+# "gradient"), objective ("overturning", "energy_at_cut" or "sea_ice_volume"); optional gpu_memory_fraction, split_stages.
+# With forcing "jra55" (default "ecco4"): n_atmosphere_slices, and optional sea_ice with initial_date, viscous_velocity,
+# no_slip_sides, dz_top.
 using CUDA
 include(joinpath(@__DIR__, "mpi_messages.jl"))
 using OMIPAdjoint, JSON, JLD2, Printf
-using Dates: now, format
+using Dates: now, format, DateTime
 
 const P = JSON.parsefile(ARGS[1])
 MPI.Init()
@@ -30,8 +34,16 @@ freeze_buoyancy_gradients!(P["frozen"])
 # %%
 arch = n_ranks == 1 ? ReactantState() : Distributed(ReactantState(); partition = Partition(1, n_ranks), communicator = comm)
 start = time()
-setup = ecco_adjoint_setup(arch; mesh = :orca, Nz = P["Nz"], Δt = Float64(P["dt"]), substeps = P["substeps"],
-                           n_months = 2, advection = :upwind3, materialize_buoyancy_gradients = P["frozen"])
+common = (; mesh = :orca, Nz = P["Nz"], Δt = Float64(P["dt"]), substeps = P["substeps"], advection = :upwind3,
+            materialize_buoyancy_gradients = P["frozen"])
+setup = if get(P, "forcing", "ecco4") == "jra55"
+    omip_adjoint_setup(arch; common..., n_atmosphere_slices = P["n_atmosphere_slices"], sea_ice = get(P, "sea_ice", false),
+                       initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
+                       viscous_velocity = get(P, "viscous_velocity", nothing), no_slip_sides = get(P, "no_slip_sides", false),
+                       Δz_top = get(P, "dz_top", nothing))
+else
+    ecco_adjoint_setup(arch; common..., n_months = 2)
+end
 model, Δt = setup.model, setup.Δt
 ocean = model.ocean.model
 say(@sprintf("model built in %.0f s: %s", time() - start, summary(ocean.grid)))
@@ -63,7 +75,7 @@ function check_messages(label)
 end
 
 # The overturning objective on this rank's rows: all of the section, or none of it.
-function local_objective(obj)
+function local_objective(obj::OverturningStrength)
     j₀, Ny = rank * size(ocean.grid, 2), size(ocean.grid, 2)
     inside = [j₀ < j <= j₀ + Ny for j in obj.rows]
     all(inside) || !any(inside) || error("the section crosses the cut between the ranks")
@@ -71,6 +83,10 @@ function local_objective(obj)
     return OverturningStrength(rows, w .* obj.v_weight, w .* obj.u_weight, obj.section_area, obj.cumulative,
                                obj.level_selector, obj.mode, obj.latitude, obj.reference_depth)
 end
+
+# The ice volume on this rank's rows.
+local_objective(obj::SeaIceVolume) =
+    SeaIceVolume(obj.weight[:, rank * size(ocean.grid, 2) .+ (1:size(ocean.grid, 2)), :], obj.boxes)
 
 # The kinetic energy (m² s⁻², unweighted) of the `rows` of this rank nearest the cut: unlike the overturning, whose section
 # lies 47 rows north of it, its gradient crosses the cut within a step.
@@ -98,15 +114,18 @@ host_value(o::EnergyAtCut, model) =
 host_value(o, model) = objective_host(o, model)
 
 total(x) = MPI.Allreduce(x, +, comm)
-objective = get(P, "objective", "overturning") == "energy_at_cut" ? energy_at_cut() :
-            local_objective(OverturningStrength(setup.cpu_grid))
+objective = get(P, "objective", "overturning") == "energy_at_cut"  ? energy_at_cut() :
+            get(P, "objective", "overturning") == "sea_ice_volume" ? local_objective(SeaIceVolume(setup.cpu_grid)) :
+                                                                     local_objective(OverturningStrength(setup.cpu_grid))
 state = snapshot_state(model)
 results = Dict{String, Any}("config" => P, "rank" => rank, "n_ranks" => n_ranks)
 save() = jldopen(f -> foreach(((k, v),) -> f[k] = v, pairs(results)),
                  joinpath(results_directory, "mpi_gradient_$(P["name"])_$(n_ranks)ranks_$(rank).jld2"), "w")
 host(f) = Array(interior(f))
+ice_fields() = get(P, "sea_ice", false) ? ("ice_thickness" => host(model.sea_ice.model.ice_thickness),
+                                           "ice_concentration" => host(model.sea_ice.model.ice_concentration)) : ()
 fields() = Dict("u" => host(ocean.velocities.u), "v" => host(ocean.velocities.v), "T" => host(ocean.tracers.T),
-                "S" => host(ocean.tracers.S), "eta" => host(ocean.free_surface.displacement))
+                "S" => host(ocean.tracers.S), "eta" => host(ocean.free_surface.displacement), ice_fields()...)
 mkpath(results_directory)
 results["initial"] = fields()
 save()
@@ -118,7 +137,7 @@ if "step" in P["stages"]
     global start = time()
     refresh, step = OMIPAdjoint.with_while_unroll_threshold(0) do
         (Reactant.@compile(compile_options = options, OMIPAdjoint.refresh_diagnostics!(model)),
-         Reactant.@compile(compile_options = options, Oceananigans.TimeSteppers.time_step!(model, Δt)))
+         Reactant.@compile(compile_options = options, OMIPAdjoint.window_step!(model, Δt)))
     end
     say(@sprintf("refresh and step compiled in %.0f s", time() - start))
     check_messages("step")
@@ -137,7 +156,7 @@ end
 # %%
 # Gradients with respect to the surface fluxes. At the cut a rank's first faces read stresses in its halo, copies of the
 # other rank's rows: the gradient that lands there belongs to the other rank.
-function forcing_gradients(dmodel)
+function forcing_gradients(dmodel::PrescribedFluxOcean)
     north, south = rank + 1 < n_ranks ? rank + 1 : MPI.PROC_NULL, rank > 0 ? rank - 1 : MPI.PROC_NULL
     grid = ocean.grid
     Nx, Ny, Hx, Hy = size(grid, 1), size(grid, 2), grid.Hx, grid.Hy
@@ -153,9 +172,14 @@ function forcing_gradients(dmodel)
     end)
 end
 
+# Gradients with respect to the atmosphere, which every rank holds whole: each rank's is its part of the sum.
+forcing_gradients(dmodel) =
+    Dict(String(name) => total(OMIPAdjoint.interior_slices(shadow)) for (name, shadow) in pairs(OMIPAdjoint.forcing_fields(dmodel)))
+
 if "gradient" in P["stages"]
     start = time()
-    evaluate! = build_checkpointed_gradient(model, state, objective; n_steps = P["steps"], Δt, checkpoints = P["checkpoints"])
+    evaluate! = build_checkpointed_gradient(model, state, objective; n_steps = P["steps"], Δt, checkpoints = P["checkpoints"],
+                                            split_stages = get(P, "split_stages", false))
     say(@sprintf("gradient compiled in %.0f s", time() - start))
     check_messages("gradient")
     for evaluation in 1:2

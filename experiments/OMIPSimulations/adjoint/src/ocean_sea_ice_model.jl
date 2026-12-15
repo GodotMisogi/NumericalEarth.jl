@@ -33,7 +33,7 @@ function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_sali
         initial = Field{Center, Center, Nothing}(cpu_grid)
         set!(initial, Metadatum(name; dataset = ECCO4Monthly(), date = initial_date))
         fill_halo_regions!(initial)
-        parent(field) .= Array(parent(initial))
+        copyto!(parent(field), collect(local_part(grid, parent(initial))))
     end
 
     return sea_ice
@@ -112,9 +112,7 @@ sea_ice_shadows(dmodel::OceanSeaIceAdjointModel) =
 
 function refresh_diagnostics!(model::OceanSeaIceAdjointModel)
     update_state!(model.sea_ice.model)
-    update_state!(model)
-    update_state!(ocean_model(model))
-    return nothing
+    return @invoke refresh_diagnostics!(model::Any)
 end
 
 # Whether longitude λ and latitude φ (degrees) lie in one of `boxes`, each `((λ₁, λ₂), (φ₁, φ₂))`; the longitude

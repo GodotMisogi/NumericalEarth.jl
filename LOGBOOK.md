@@ -2903,3 +2903,41 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   GPU. The 0.119 environment's first instantiate on Vista took 2.5 min. So per GPU the memory halves and the time per
   call holds; at 2 steps of this size there is no speedup to see. Frozen mixing, 150 substeps asked (108 taken),
   `energy_at_cut` objective; not the overturning objective, not more than two ranks, not a long window.
+
+### 2026-12-15
+- Branch `ajs/omip-adjoint-mpi-ranks` cut at `ff60507a9` (12-14 evening) for the work on the gradient over ranks; the
+  Mac checkout is on it, the TACC checkout still on `ajs/omip-adjoint-oc117` at `fda7c4a7`. Order of work set by the
+  user: JRA55 bulk fluxes and thermodynamic ice over two ranks first, more than two ranks after.
+- **JRA55 bulk fluxes and thermodynamic ice over two ranks, eORCA1 × 8 on the Mac** (`mpi_gradient.jl` with
+  `"forcing": "jra55"`, `mpi_gradient_orca_nz8_jra55_ice_cpu.json`: 2 steps of 720 s, 2 atmosphere slices, ice from
+  ECCO4 1993-01, `energy_at_cut` objective, one process against two ranks, `compare_mpi_gradient.jl`). What it took:
+  the ice initial state, the chlorophyll and absorption fields and the salinity-restoring series cut to each rank's
+  rows (`local_part`); the atmosphere and radiation on `child_architecture(arch)`, so every rank holds the whole JRA55
+  grid and the gradient with respect to it is the sum over ranks; `keep_messages!` at the end of every compiled entry
+  (`window_step!`, new, which the gradient compiles and reverses instead of `time_step!`; the coupled stage; the
+  refresh). ClimaSeaIce and the coupler build and step on the divided grid unchanged.
+  Result: J 0.07001754007070624 on both; gradients, max difference / max value: air temperature 1.3e-21 / 7.6e-7,
+  u wind 1.7e-21 / 4.6e-6, v wind 1.3e-21 / 4.8e-6, initial T 9.8e-19 / 1.1e-3, S 1.1e-17 / 5.9e-3, ice concentration
+  2.5e-21 / 6.8e-6 (ice thickness: 1e-163, no signal, the ice is far from the cut energy). States after two steps
+  within 7.8e-14 (η), ice thickness and concentration identical. Messages per compile [47, 141, 7, 21] on both ranks.
+  Not tested: the `sea_ice_volume` objective summed over ranks (`local_objective(::SeaIceVolume)` is written, not
+  run), JRA55 without ice, `split_stages`, GPUs.
+- **Finding: the coupler read unfilled T and S halos at the start of a window.** Its flux kernels run one cell into the
+  halos (`interface_kernel_parameters`, 0:N+1) and `refresh_diagnostics!` called it before anything had filled them.
+  Seen first as a two-rank error: initial-state gradients off by 8.7e-8 (T) and 3.2e-9 (S), 1e-4 relative, at the
+  surface on the last row south of the cut, everything else at round-off. `refresh_diagnostics!` now fills the T and S
+  halos first (inside the window, so the halo gradients return to the cells they copy). That also changes the
+  one-process run, at the periodic seam and the fold: J by 5.5e-9 relative, after two steps u by 4.5e-7 of 4.3e-2 at
+  columns 1 and 360, T by 3.4e-8, initial-state gradients by 6.3e-9 (T) and 4.4e-9 (S), wind gradients by ≤ 3.2e-11
+  of 4.6e-6. So every earlier coupled (JRA55) result carries this at the seam and fold at the size above; prescribed
+  fluxes do not read the halos there.
+- **Stack overflow at `-O0` on the Mac**: the first call of the compiled reverse of the objective on two ranks threw
+  `StackOverflowError` with one Julia frame (`Thunk.jl:72`); with `ulimit -s 65520` (64 MB, the Mac's hard limit) it
+  runs. One process, and the forward step on two ranks, fit in 8 MB. Vista's login node reports an unlimited stack.
+- Mac timings for this config, one process / two ranks (run together): model build 644 / 770–778 s, refresh and step
+  compile 338 / 563–706 s, gradient compile 949 / 678–857 s, gradient call (second) 56 / 45–46 s. Alone, one process
+  built in 145 s and two ranks in 1123–1143 s: the two-rank build is ~8× slower alone, not explained.
+- Regression of the prescribed-flux case after these changes (`mpi_gradient_orca_nz8_cpu`, Mac, one process and two
+  ranks): J 0.0655211488442361 and max|gradient| as on 12-14 to the digits printed; two ranks against one within
+  9.4e-19 (freshwater), 4.2e-25 (heat), 5.4e-20 (u), 1.1e-19 (v), state gradients 1.3e-17. Messages per compile now
+  [45, 135, 5, 15] (the refresh's halo fill adds two).

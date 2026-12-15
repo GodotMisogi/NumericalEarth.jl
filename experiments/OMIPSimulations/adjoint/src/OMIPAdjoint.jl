@@ -18,7 +18,7 @@ export omip_adjoint_setup, ecco_adjoint_setup, PrescribedFluxOcean,
 using Oceananigans
 using Oceananigans: prognostic_state, restore_prognostic_state!
 using Oceananigans.Units: days
-using Oceananigans.Architectures: CPU, ReactantState, architecture, on_architecture,
+using Oceananigans.Architectures: CPU, ReactantState, architecture, child_architecture, on_architecture,
                                   convert_to_device, AbstractArchitecture
 using Oceananigans.Grids: AbstractGrid, ExponentialDiscretization, LatitudeLongitudeGrid, inactive_node, peripheral_node,
                           λnode, φnode, znode, Center, Face, Periodic, Bounded, Flat, volume_kernel_parameters,
