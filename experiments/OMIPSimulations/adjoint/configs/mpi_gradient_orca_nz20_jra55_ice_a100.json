@@ -1,5 +1,5 @@
 {
-  "_comment": "eORCA1 × 20 under JRA55 bulk fluxes with thermodynamic sea ice (ECCO4 January 1993), two steps of 3600 s with split stages, on one A100 and on two (one rank per LS6 node, 40 GB each). Objective: the kinetic energy at the cut, whose gradient crosses the cut within a step. Two ranks: CONFIG=adjoint/configs/mpi_gradient_orca_nz20_jra55_ice_a100.json SCRIPT=adjoint/mpi_gradient.jl sbatch -p gpu-a100-dev -N 2 adjoint/calibrate_mpi.slurm; one: CONFIG=... SCRIPT=adjoint/mpi_gradient.jl sbatch -p gpu-a100-dev adjoint/omip_adjoint.slurm; then compare_mpi_gradient.jl.",
+  "_comment": "eORCA1 × 20 under JRA55 bulk fluxes with thermodynamic sea ice (ECCO4 January 1993), two steps of 3600 s with split stages, on one A100 and on two (one LS6 node, 40 GB each). Objective: the kinetic energy at the cut, whose gradient crosses the cut within a step. Half of each device is left to the driver: the CUDA graphs of the two-rank gradient did not fit beside a 0.9 pool. CONFIG=adjoint/configs/mpi_gradient_orca_nz20_jra55_ice_a100.json sbatch adjoint/mpi_gradient_ls6.slurm.",
   "backend": "gpu",
   "forcing": "jra55",
   "n_atmosphere_slices": 16,
@@ -15,7 +15,7 @@
   "frozen": true,
   "split_stages": true,
   "roll_barotropic_substeps": true,
-  "gpu_memory_fraction": 0.9,
+  "gpu_memory_fraction": 0.5,
   "stages": [
     "step",
     "gradient"
