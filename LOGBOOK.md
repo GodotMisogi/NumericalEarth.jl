@@ -2884,3 +2884,22 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   ClimaSeaIce 0.7.3 → 0.7.7 and ConservativeRegridding 0.2.21 → 0.2.24 move. On 1.13 `Pkg.update` alone took the
   registered 0.119.0; a `Pkg.resolve()` after it re-points to the fork, and Pkg 1.13 reorders `[sources]` in
   `Project.toml` (restored). Not yet copied to the cluster; the `ifrt` manifests are not redone.
+- **Shared TACC environment moved to Oceananigans 0.119 (user: "Continue with 0.119")**, both queues empty: checkout at
+  `fda7c4a7`, `adjoint/Manifest.toml` and `Manifest-v1.13.toml` replaced by the Mac-resolved ones (old ones kept as
+  `*.oceananigans-0.117.2`; to go back, restore them and check out `cde39d62`). Every reference on 0.117.2 (2°, eORCA1,
+  today's 70-level memory runs 1223750–2) now needs a rerun before comparing. The `ifrt` manifests are still 0.117.2
+  against a `Project.toml` that requires 0.119: stale until redone.
+- **G1 gate submitted** (Vista gh-dev, 2 h, `mpi_gradient_orca_nz40_gpu`, eORCA1 × 40, 2 steps): 1224290 `G1_1rank`
+  (one GH200, `omip_adjoint.slurm`), 1224291 `G1_2ranks` (two nodes, `calibrate_mpi.slurm`); then
+  `compare_mpi_gradient.jl mpi_gradient_orca_nz40_gpu`. Untested before submission: the 0.119 environment's first
+  instantiate on Vista, `mpi_gradient.jl` on GPUs from the repo, NCCL across two nodes.
+- **G1 gate passed: eORCA1 × 40, 2 steps, one GH200 against two ranks on two Vista nodes** (1224290, 37 min; 1224291,
+  38 min; Julia 1.12, Oceananigans 0.119 from the fork; compared on the Mac with `compare_mpi_gradient.jl`).
+  J 7.979213439641218 against …225 (8.9e-16). Gradients, max difference / max value: freshwater flux 1.1e-14 / 1.5e-2,
+  heat flux 3.7e-20 / 5.3e-8, u 2.8e-14 / 0.11, v 2.4e-14 / 0.078, state T 1.0e-13 / 0.022, S 5.8e-13 / 0.12. States
+  after two steps within 1.3e-11 (T, u; ≤ 6e-14 in the rows at the cut). Messages per compile [45, 135, 3, 9] on both
+  ranks. One GPU / two ranks: model build 204 / 263–265 s, refresh and step compile 377 / 304–333 s, gradient compile
+  1378 / 1324–1432 s, step 1.4 / 1.3 s, gradient call (second) 3.2 / 3.0 s, device memory peak 40.7 / 21.4–22.6 GiB a
+  GPU. The 0.119 environment's first instantiate on Vista took 2.5 min. So per GPU the memory halves and the time per
+  call holds; at 2 steps of this size there is no speedup to see. Frozen mixing, 150 substeps asked (108 taken),
+  `energy_at_cut` objective; not the overturning objective, not more than two ranks, not a long window.
