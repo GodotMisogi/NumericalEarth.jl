@@ -2941,3 +2941,12 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   ranks): J 0.0655211488442361 and max|gradient| as on 12-14 to the digits printed; two ranks against one within
   9.4e-19 (freshwater), 4.2e-25 (heat), 5.4e-20 (u), 1.1e-19 (v), state gradients 1.3e-17. Messages per compile now
   [45, 135, 5, 15] (the refresh's halo fill adds two).
+- **Northern ice volume as the objective, summed over ranks** (`mpi_gradient_orca_nz8_jra55_ice_volume_cpu`, Mac, the
+  config above with `"objective": "sea_ice_volume"`): J 15.73716283839403 (10³ km³) on one process and on two ranks.
+  Gradients, max difference / max value: air temperature 9.5e-22 / 5.7e-7, u wind 1.5e-21 / 5.2e-7, v wind
+  9.2e-22 / 3.2e-7, initial ice thickness 1.3e-18 / 4.5e-3, ice concentration 1.7e-18 / 1.2e-2, T 4.3e-19 / 3.4e-3,
+  S 4.2e-20 / 1.9e-4. All of this objective lies on the northern rank, so it tests the ice adjoint on a rank and the
+  sum, not a gradient crossing the cut (the energy objective above does that).
+- GPU gate written, not run: `mpi_gradient_orca_nz40_jra55_ice_gpu.json` (energy at the cut) and
+  `mpi_gradient_orca_nz40_jra55_ice_volume_gpu.json` (ice volume), eORCA1 × 40, 2 steps of 3600 s, 150 substeps,
+  16 atmosphere slices, `split_stages`; each on one GH200 and on two nodes.

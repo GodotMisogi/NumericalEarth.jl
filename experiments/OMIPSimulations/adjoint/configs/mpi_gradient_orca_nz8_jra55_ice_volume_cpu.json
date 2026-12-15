@@ -1,0 +1,23 @@
+{
+  "_comment": "mpi_gradient_orca_nz8_jra55_ice_cpu with the northern ice volume as the objective: each rank sums its own rows and the driver adds the ranks.",
+  "backend": "cpu",
+  "forcing": "jra55",
+  "n_atmosphere_slices": 2,
+  "sea_ice": true,
+  "initial_date": "1993-01-01",
+  "viscous_velocity": 0.28,
+  "no_slip_sides": true,
+  "Nz": 8,
+  "dt": 720.0,
+  "substeps": 30,
+  "steps": 2,
+  "checkpoints": 2,
+  "frozen": true,
+  "roll_barotropic_substeps": true,
+  "stages": [
+    "step",
+    "gradient"
+  ],
+  "objective": "sea_ice_volume",
+  "name": "mpi_gradient_orca_nz8_jra55_ice_volume_cpu"
+}
