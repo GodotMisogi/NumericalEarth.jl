@@ -55,10 +55,33 @@ function orca_adjoint_grid(arch; Nz = 40, depth = 5500, Δz_top = nothing)
                         active_cells_map = false)
     arch isa CPU && return (; grid = cpu_grid, cpu_grid)
 
-    underlying = on_architecture(arch, cpu_grid.underlying_grid)
+    global_cpu_grid[] = cpu_grid
+    return (; grid = grid_on(arch, cpu_grid), cpu_grid)
+end
+
+# The part of a global host array, halos included, that `grid` holds: all of it, or on a grid divided over MPI ranks in
+# y, whose parts are equal, this rank's rows.
+local_part(grid, a) = a
+
+function local_part(grid::DistributedGrid, a)
+    arch = architecture(grid)
+    size(grid, 1) + 2grid.Hx == size(a, 1) || error("only y-partitions are supported")
+    j₀ = (arch.local_index[2] - 1) * size(grid, 2)
+    return selectdim(a, 2, j₀ + 1:j₀ + size(grid, 2) + 2grid.Hy)
+end
+
+# The global host grid, from which a divided grid's widened halos are cut.
+const global_cpu_grid = Ref{Any}(nothing)
+
+rank_grid(arch, cpu_underlying) = on_architecture(arch, cpu_underlying)
+rank_grid(arch::Distributed, cpu_underlying) = distribute_tripolar_grid(arch, cpu_underlying)
+
+# The global immersed grid `cpu_grid` on `arch`, or on an `arch` divided over MPI ranks, this rank's part of it.
+function grid_on(arch, cpu_grid)
+    underlying = rank_grid(arch, cpu_grid.underlying_grid)
     bottom = Field{Center, Center, Nothing}(underlying)
-    parent(bottom) .= Array(parent(cpu_grid.immersed_boundary.bottom_height))
-    return (; grid = ImmersedBoundaryGrid(underlying, GridFittedBottom(bottom)), cpu_grid)
+    copyto!(parent(bottom), collect(local_part(underlying, parent(cpu_grid.immersed_boundary.bottom_height))))
+    return ImmersedBoundaryGrid(underlying, GridFittedBottom(bottom))
 end
 
 # TODO: on `Distributed(ReactantState())` Oceananigans' `TripolarGrid` gives the northern side a `Connected` topology
@@ -186,8 +209,8 @@ function omip_adjoint_ocean(grid, cpu_grid; Δt, substeps = 50, vertical_closure
         set!(S_init, Metadatum(:salinity;    dataset = ECCO4Monthly(), date = initial_date))
         ecco_to_teos10!(T_init, S_init)
     end
-    parent(ocean.model.tracers.T) .= Array(parent(T_init))
-    parent(ocean.model.tracers.S) .= Array(parent(S_init))
+    copyto!(parent(ocean.model.tracers.T), collect(local_part(grid, parent(T_init))))
+    copyto!(parent(ocean.model.tracers.S), collect(local_part(grid, parent(S_init))))
 
     return ocean
 end
@@ -199,11 +222,6 @@ end
     @inbounds - min(p.U * sqrt(Azᶠᶜᶜ(i, j, k, grid)) / Δyᶠᶜᶜ(i, j, k, grid), p.r * Δyᶠᶜᶜ(i, j, k, grid)) * Φ.u[i, j, k]
 @inline v_side_wall_flux(i, j, k, grid, clock, Φ, p) =
     @inbounds - min(p.U * sqrt(Azᶜᶠᶜ(i, j, k, grid)) / Δxᶜᶠᶜ(i, j, k, grid), p.r * Δxᶜᶠᶜ(i, j, k, grid)) * Φ.v[i, j, k]
-
-# TODO: Oceananigans has `νᶜᶜᶜ` for array viscosities at cell centers but not `κᶜᶜᶜ`, which the Redi term ϵκR₃₃
-# reads; add this method there.
-@inline TurbulenceClosures.κᶜᶜᶜ(i, j, k, grid, ::Tuple{Center, Center, Center}, κ::AbstractArray, clock, fields) =
-    @inbounds κ[i, j, k]
 
 # A center field equal to `value` in every cell, halos included.
 uniform_center_field(grid, value) = fill_everywhere!(CenterField(grid), value)

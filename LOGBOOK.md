@@ -2830,3 +2830,57 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   1222284: compile 30.2 min each, gradient 69–71 s, J 634.4887 ZJ, max|g| 5.153e-6 in both); Julia 1.13 1222283 hung after
   the model build (no step compile in 84 min against 5.6–5.7 min on 1.12; killed at the limit), 1222285 still running. The
   frames are GlobalISel's, which LLVM uses at -O0 on AArch64 only, and every fault since 12-10 is on Vista under 1.13.
+- **Follow-ups (user: yes).** Vista job scripts default to the Julia 1.12 container, LS6 stays on 1.13 (`afc8da22`:
+  `omip_adjoint.slurm`, `calibrate_mpi.slurm`, `mpi_probe.slurm`; the 1.12 manifests on Vista are on Reactant 0.2.313).
+  PJRT probe resubmitted with 4 h (LS6 3678301, gpu-a100); `sharding_probe.jl` now times a second gradient evaluation
+  (`7966ce01`). Report of the JIT fault drafted for Reactant.jl (it happens under Reactant's tracing and its
+  `overload_autodiff`; no JuliaLang issue matches `setMF`/GlobalISel), not yet posted.
+- **G1 inventory** (`~/.julia/dev/orca_mpi119`): its NumericalEarth `src/` and `ext/` equal the repo's; the MPI work is
+  Oceananigans branch `omip-0.119` (0.119.0 + #6541 at `6a53eb22d` + the two drag/immersed fixes, local only, no fork
+  remote) and, in `adjoint/`, `halo_messages.jl` + `ring_shift.jl` (traced messages as rotations, one message each way
+  between two y-ranks only), `local_part`/`grid_on`/`global_cpu_grid` and the per-rank initial T, S
+  (`ocean_only_model.jl`), the rolled substeps on `Distributed{ReactantState}` with a halo check, and the
+  `keep_messages!` hook (`gradient.jl`). The root `Project.toml` bounds Oceananigans to 0.117.x, so 0.119 needs a compat change.
+- JIT A/B complete: Julia 1.13 1222285 compiled cleanly (37 min; gradient 58.6 s, J 634.4887 ZJ, as 1.12). So 1.13: 1 hang,
+  1 clean; with IFRT's segfault and 12-12, 7 of 12 finished 1.13 compile jobs on Vista faulted; 1.12: 2 of 2 clean.
+  3677961 TIMEOUT as expected, in the single-device half.
+- **G1 port (user: compat on the fork)**: root and experiment `Project.toml` admit Oceananigans `0.117.2, 0.119`; `adjoint`
+  and `adjoint/ifrt` require 0.119 from `GodotMisogi/Oceananigans.jl#omip-0.119` (the test copy's branch, to be pushed).
+  Into OMIPAdjoint: `local_part`, `grid_on` (eORCA1 grid, bathymetry and initial T, S per rank), the ECCO4 series per rank,
+  `keep_messages!` at the end of the step, of each split stage and of the refresh, the rolled loop on `Distributed{ReactantState}`
+  (0.119's kernels), 0.119's `κᶜᶜᶜ` instead of ours. Driver-only (never loaded by the package): `adjoint/mpi_messages.jl`
+  (stand-in rotations swapped for MPI after Enzyme, traced requests, `with_halo` from the global grid),
+  `adjoint/mpi_gradient.jl`, `adjoint/compare_mpi_gradient.jl`, configs `mpi_gradient_orca_nz{8_cpu,40_gpu}.json`. Vista runs
+  need no new job script: two ranks through `calibrate_mpi.slurm -N 2`, one through `omip_adjoint.slurm`. Mac environment
+  resolved from Vista's 1.12 manifest with Oceananigans from the local copy: only Oceananigans (0.117.2 → 0.119.0),
+  ClimaSeaIce (0.7.3 → 0.7.7) and ConservativeRegridding (0.2.21 → 0.2.24) move; `ConservativeRegriddingOceananigansExt` fails
+  to precompile (method overwritten from Oceananigans' own extension), not fatal: `Pkg.precompile()` exits 0, OMIPAdjoint loads.
+- JIT fault posted (user's go-ahead): EnzymeAD/Reactant.jl#3958. Oceananigans `omip-0.119` pushed to
+  `GodotMisogi/Oceananigans.jl`. 3678301 (sharded, two A100s): gradient compile 4925.3 s, first call 66.1 s, second 52.9 s,
+  J and max|∂J/∂τx| as 3677961; single-device half still compiling.
+- Mac check of the port, one process (`mpi_gradient_orca_nz8_cpu`): J 0.0655211488442361 and max|gradient| (freshwater
+  1.62288e-4, heat 4.87432e-10, u 1.38293e-4, v 3.68355e-4) equal the copy's 12-10 run. It took 14–22× longer (build
+  2294 s, step compile 2690 s, gradient compile 2246 s against 162, 120, 124 s): the Mac was swapping, the test at 32 GB
+  next to 22 GB of idle REPLs on 48 GB. Not a compile regression: same manifest, same config.
+- **Correction of the line above**: the Mac run was slow because I launched it without `-O0`, not (mainly) because of
+  swapping. A SIGINFO stack of a rank 23 min into the model build shows Julia's own JIT (LLVM dead-store elimination,
+  then instruction selection) on Reactant's `make_tracer` for the arguments of the CATKE kernel launched from
+  `update_state!` in the model constructor; the copy's `orca_run.sh` passes `-O0` for exactly this, as do the job
+  scripts. Two-rank run stopped and restarted at `-O0`.
+- **3678301 COMPLETED (2 h 20 min): the sharded gradient is correct and 35× slower per call than one device.** 2° × 20,
+  8 steps, two A100s on one node against one: compile primal 614.5 / 439.7 s, primal call 2.8 / 0.4 s, compile gradient
+  4925.3 / 1503.8 s, gradient call 66.1 then 52.9 s / 4.2 then 1.5 s. Sharded against single: J 3.2e-13 (primal),
+  1.5e-13 (gradient), `gradient_u`, `gradient_v` 2.0e-12, 2.9e-12, heat and freshwater flux 7.8e-10, 8.3e-10 (relative).
+  Result `results/sharding_probe_ecco4_nz20_8step_r313.jld2`. Where the 50 s go is not known.
+- 1214030 `ohc14_fd` (user's, stuck on its dependency) is CANCELLED as of 17:24; not by me.
+- **G1 port verified on the Mac: one process against two ranks, eORCA1 × 8, 2 steps** (`mpi_gradient_orca_nz8_cpu`, `-O0`,
+  `compare_mpi_gradient.jl`): J 0.0655211488442361 on both; gradients differ by 9.4e-19 (freshwater flux, max 1.6e-4),
+  4.2e-25 (heat flux, max 4.9e-10), 5.4e-20 (u), 1.1e-19 (v), state gradients 1.3e-17 (S) and 1.3e-18 (T); states after
+  two steps within 6e-14. Messages per compile [45, 135, 3, 9] in the gradient, equal on both ranks. Two ranks at `-O0`:
+  build 668–674 s, step compile 540–658 s, gradient compile 652–838 s, gradient call 41 s; the copy on 12-10 took 117,
+  89–110, 141–175 and 10.8 s. The remaining 4–6× is not explained (not memory: 90 % free).
+- Manifests for the cluster, resolved on the Mac from Vista's (scheme of 12-04) with Oceananigans from the fork branch
+  (tree `60124627`): in both `Manifest.toml` (1.12) and `Manifest-v1.13.toml` only Oceananigans 0.117.2 → 0.119.0,
+  ClimaSeaIce 0.7.3 → 0.7.7 and ConservativeRegridding 0.2.21 → 0.2.24 move. On 1.13 `Pkg.update` alone took the
+  registered 0.119.0; a `Pkg.resolve()` after it re-points to the fork, and Pkg 1.13 reorders `[sources]` in
+  `Project.toml` (restored). Not yet copied to the cluster; the `ifrt` manifests are not redone.
