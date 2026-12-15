@@ -2950,3 +2950,61 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - GPU gate written, not run: `mpi_gradient_orca_nz40_jra55_ice_gpu.json` (energy at the cut) and
   `mpi_gradient_orca_nz40_jra55_ice_volume_gpu.json` (ice volume), eORCA1 × 40, 2 steps of 3600 s, 150 substeps,
   16 atmosphere slices, `split_stages`; each on one GH200 and on two nodes.
+- **GPU gate for JRA55 and ice over two ranks submitted** (Vista gh-dev, 2 h, Julia 1.12; user: "Yes"). The shared
+  TACC checkout is now on `ajs/omip-adjoint-mpi-ranks` at `81bf9a10` (queue was empty). 1227557 `ICE_cut_2ranks`,
+  1227558 `ICE_cut_1rank` (`mpi_gradient_orca_nz40_jra55_ice_gpu`), 1227559 `ICE_vol_2ranks`
+  (`mpi_gradient_orca_nz40_jra55_ice_volume_gpu`); `ICE_vol_1rank` was refused by the three-job submit limit and goes
+  in when a slot frees. Untested before submission: this model on GPUs over ranks, `split_stages` over ranks, the
+  stack limit on the compute nodes.
+- **Vista, Julia 1.12: the coupled model on two ranks runs out of memory mappings while compiling** (1227557,
+  cancelled after 1 h 17 min). Forward steps fine (J 8.08585777192789 on both ranks, step 5.4 s, model build 444–451 s,
+  refresh and step compile 329–379 s). During the gradient's compiles both ranks printed `JIT session error: Cannot
+  allocate memory` (one after the reverse of stage 2, the other after the reverse of the refresh) and then spun at
+  190 % CPU with the GPU idle for 30 min. On the nodes each Julia process held exactly 65530 mappings, the kernel's
+  `vm.max_map_count`: 30 300 `r-xp` and 30 200 `r--p`, so about two per function Julia's JIT compiled, with 84 GB of
+  117 free and no stack or address-space limit. Not a GPU or MPI failure. The two-rank ECCO gate (1224291) stayed
+  under the limit; the coupled model compiles more Julia methods. Raising the limit needs root. 1227559 (two ranks,
+  ice volume) cancelled before it started; 1227558 (one rank) left in the queue to see whether one process fits.
+- **Gate moved to LS6** (user: "Use LS6 too?"; x86, Julia 1.13, `gpu-a100-dev`, two nodes idle): 20 levels so that one
+  rank fits a 40 GB A100, `mpi_gradient_orca_nz20_jra55_ice_a100.json` and `…_ice_volume_a100.json`. LS6's
+  `vm.max_map_count` is also 65530; whether Julia 1.13 on x86 maps as many regions is not known.
+- **Vista, one GH200, the same coupled config completes on Julia 1.12** (1227558, 40 min): eORCA1 × 40 under JRA55
+  with ice, `split_stages`, J 8.08585777192787 (the two-rank forward gave …789), max|gradient| air temperature
+  3.4e-4, u wind 2.5e-3, v wind 1.8e-3; model build 344 s, refresh and step compile 322 s, gradient compile 1522 s,
+  step 1.6 s, gradient call (second) 4.3 s, device peak 19.1 GiB. So one process stays under the mapping limit and
+  two ranks do not; and 40 levels of this model with split stages would fit a 40 GB A100.
+- LS6, first try (3683188 two nodes, 3683202 one; `calibrate_mpi.slurm` and `omip_adjoint.slurm`): both failed in
+  `MPI_Init` (`OFI call getinfo failed`), the host's `FI_PROVIDER=mlx` again (12-09), which those two scripts do not
+  override. The Julia 1.13 environment on 0.119 instantiated there. `sbatch` on the LS6 login node hung for up to two
+  hours on these submissions and returned at once an hour later; not explained. New `adjoint/mpi_gradient_ls6.slurm`
+  (from the private copy's `orca_gpu.slurm`, the script of 3664862): one A100 node, two ranks on GPUs 0 and 1, one
+  process on GPU 2 at the same time, then the comparison. Submitted 3683274 `ICE_cut` and 3683275 `ICE_vol`.
+- LS6 3683274 `ICE_cut`, 3683275 `ICE_vol` (eORCA1 × 20, one A100 node, 43 min each): one process passed, two ranks
+  failed at the first gradient call, `RESOURCE_EXHAUSTED ... Failed to instantiate CUDA graph: CUDA_ERROR_OUT_OF_MEMORY`
+  with 37 to 42 graphs alive. CUDA graphs live outside XLA's pool, and `gpu_memory_fraction` 0.9 left the driver 4.5 GB.
+  One process: J 3.22275959386319 (energy at the cut) and 16.9121756265201 (ice volume); build 340 s, step compile
+  310 to 315 s, gradient compile 1056 to 1066 s, step 1.3 s, gradient call 62 s then 5.5 s, pool peak 13.6 GiB. Two
+  ranks before failing: the same J to 14 digits, build 450 to 460 s, step compile 366 to 402 s, gradient compile
+  1221 to 1279 s, step 1.7 s, messages [7, 47] (step) and [47, 15, 15, 17, 45, 45, 51, 7, 21] (gradient with split
+  stages) on both ranks.
+- Memory mappings on LS6 (x86, Julia 1.13): at most 6654 per Julia process in the same two-rank coupled compile that
+  reaches 65530 on Vista (aarch64, Julia 1.12). The limit is a Vista problem only.
+- Both A100 configs now set `gpu_memory_fraction` 0.5 (one process peaked at 13.6 GiB, so a 19.7 GiB pool holds it).
+  Resubmitted as 3683549 `ICE_cut` and 3683550 `ICE_vol`.
+- **GPU gate passed on LS6: JRA55 bulk fluxes and thermodynamic ice over two ranks equal one process** (3683549
+  `ICE_cut`, 3683550 `ICE_vol`, 43 min each; eORCA1 × 20, 2 steps of 3600 s with `split_stages`, three A100s of one
+  node, Julia 1.13). Two ranks against one process, max difference / max value:
+  energy at the cut, J 3.222759593863187 against …186; gradients: air temperature 8.8e-18 / 1.05e-4, u wind
+  4.4e-17 / 6.96e-4, v wind 9.2e-17 / 4.16e-4, initial T 3.4e-13 / 2.22e-2, S 1.5e-12 / 1.09e-1, ℵ 1.8e-16 / 1.07e-3
+  (h has no signal, 3.6e-58);
+  ice volume, J 16.9121756265201 against …011; gradients: air temperature 6.7e-20 / 2.69e-6, u wind 5.0e-20 / 2.74e-6,
+  v wind 2.0e-20 / 1.83e-6, initial T 1.2e-15 / 1.36e-3, S 6.6e-17 / 7.35e-5, h 1.7e-18 / 4.46e-3, ℵ 3.0e-17 / 1.22e-2.
+  Fields after two steps within 4.2e-12 (u) and 3.1e-12 (T), the ice fields within 1.9e-14: the forward runs differ
+  at round-off on GPUs, and the T and S gradients of the energy differ by about 1e-11 relative, at the cut. Messages
+  the same on both ranks as in the failed try.
+- Cost of the gate on A100s, two ranks / one process: build 440 to 459 / 335 to 338 s, step compile 351 to 404 /
+  305 to 309 s, gradient compile 1187 to 1244 / 1055 to 1111 s, step 1.4 to 1.7 / 1.8 s, first gradient call
+  182 / 62 to 68 s, second 3.5 to 5.4 / 5.6 to 5.8 s, pool peak 8.2 GiB per rank / 13.7 GiB. `nvidia-smi` at
+  five-minute samples showed at most 21.9 GB per device (pool 19.7 GiB), and at most 6634 mappings per process.
+- Open: two ranks of this model on Vista (the mapping limit on aarch64 with Julia 1.12). `calibrate_mpi.slurm` and
+  `omip_adjoint.slurm` still lack the LS6 `FI_PROVIDER` override. `/work/09603/ajseth/ls6` is over 90 % of quota.
