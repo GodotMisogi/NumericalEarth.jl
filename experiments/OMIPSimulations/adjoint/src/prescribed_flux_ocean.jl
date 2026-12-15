@@ -118,6 +118,7 @@ end
 function TimeSteppers.time_step!(model::PrescribedFluxOcean, Δt)
     time_step!(model.ocean.model, Δt)
     update_state!(model)
+    keep_messages!(model.ocean.model)
     return nothing
 end
 
@@ -151,6 +152,7 @@ function time_step_stage!(model::PrescribedFluxOcean, Δt, ::Val{stage}) where s
     ocean = ocean_model(model)
     time_step_stage!(ocean, Δt, Val(stage))
     stage == ocean.timestepper.Nstages && update_state!(model)
+    keep_messages!(ocean)
     return nothing
 end
 
@@ -187,7 +189,7 @@ function ecco_surface_series(grid, cpu_grid, name, dates, data_dates = dates)
     for (n, date) in enumerate(data_dates)
         slice = Field{Center, Center, Nothing}(cpu_grid)
         set!(slice, Metadatum(name; dataset = ECCO4Monthly(), date))
-        host[:, :, :, n] .= parent(slice)
+        host[:, :, :, n] .= local_part(grid, parent(slice))
     end
     parent(series) .= host
     return series

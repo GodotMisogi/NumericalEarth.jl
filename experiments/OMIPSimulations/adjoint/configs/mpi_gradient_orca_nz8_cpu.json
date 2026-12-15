@@ -1,0 +1,17 @@
+{
+  "_comment": "eORCA1 × 8, two steps, on one CPU process and on two CPU ranks (south/north), for compare_mpi_gradient.jl: the kinetic energy of the eight rows on each side of the cut, frozen mixing and buoyancy gradients. Reference on Oceananigans 0.119 + #6541 (test copy, 12-10): J 0.0655211488442361 on both.",
+  "backend": "cpu",
+  "Nz": 8,
+  "dt": 720.0,
+  "substeps": 30,
+  "steps": 2,
+  "checkpoints": 2,
+  "frozen": true,
+  "roll_barotropic_substeps": true,
+  "stages": [
+    "step",
+    "gradient"
+  ],
+  "objective": "energy_at_cut",
+  "name": "mpi_gradient_orca_nz8_cpu"
+}

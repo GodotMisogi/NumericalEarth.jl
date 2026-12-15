@@ -20,17 +20,20 @@ traced, so it must be set before `@compile`. Returns `flag`.
 """
 roll_barotropic_substeps!(flag::Bool) = (ROLL_BAROTROPIC_SUBSTEPS[] = flag; flag)
 
-const ReactantGrid = AbstractGrid{<:Any, <:Any, <:Any, <:Any, <:ReactantState}
+const ReactantGrid = Union{AbstractGrid{<:Any, <:Any, <:Any, <:Any, <:ReactantState},
+                           AbstractGrid{<:Any, <:Any, <:Any, <:Any, <:Distributed{<:ReactantState}}}
 
 function SplitExplicitFreeSurfaces.iterate_split_explicit!(free_surface::SplitExplicitFreeSurface{ExtendedHalos},
                                                            grid::ReactantGrid, GUⁿ, GVⁿ, Δτᴮ, F, clock,
-                                                           weights, transport_weights, ::Val{N}) where N
+                                                           weights, transport_weights, ::Val{N}, start_time = clock.time) where N
     ROLL_BAROTROPIC_SUBSTEPS[] ||
         return SplitExplicitFreeSurfaces.iterate_split_explicit_in_halo!(free_surface, grid, GUⁿ, GVⁿ, Δτᴮ, F, clock,
                                                                          weights, transport_weights, Val(N))
     # Mirrors `iterate_split_explicit_in_halo!` except for the loop.
     η           = free_surface.displacement
     grid        = η.grid
+    grid isa DistributedGrid && N > grid.Hy - 2 &&
+        error("$N barotropic substeps need halos of $(N + 2) cells between ranks, got $(grid.Hy): the rolled loop fills none")
     arch        = architecture(grid)
     state       = free_surface.filtered_state
     timestepper = free_surface.timestepper
@@ -40,16 +43,17 @@ function SplitExplicitFreeSurfaces.iterate_split_explicit!(free_surface::SplitEx
     velocity_kernel!, _ = configure_kernel(arch, grid, free_surface.kernel_parameters, _split_explicit_barotropic_velocity!)
     η_kernel!, _        = configure_kernel(arch, grid, free_surface.kernel_parameters, _split_explicit_free_surface!)
 
-    U_args = convert_to_device(arch, (grid, Val(false), Δτᴮ, η, U, V, GUⁿ, GVⁿ, g, state.Ũ, state.Ṽ, timestepper))
-    η_args = convert_to_device(arch, (grid, Val(false), Δτᴮ, η, U, V, F, clock, state.η̅, state.U̅, state.V̅, timestepper))
+    U_args = convert_to_device(arch, (grid, Val(false), Δτᴮ, η, U, V, GUⁿ, GVⁿ, g, timestepper))
+    η_args = convert_to_device(arch, (grid, Val(false), Δτᴮ, η, U, V, F, clock, state.η̅, state.U̅, state.V̅,
+                                      state.Ũ, state.Ṽ, timestepper))
 
     averaging = Reactant.Ops.constant(collect(weights))
     transport = Reactant.Ops.constant(collect(transport_weights))
     # Indexing a traced array, even by the traced loop index, counts as scalar indexing; under
     # @allowscalar it lowers to a dynamic slice.
     @trace track_numbers = false for substep in 1:N
-        velocity_kernel!(@allowscalar(transport[substep]), U_args...)
-        η_kernel!(@allowscalar(averaging[substep]), η_args...)
+        velocity_kernel!(U_args...)
+        η_kernel!(@allowscalar(averaging[substep]), @allowscalar(transport[substep]), η_args...)
     end
     return nothing
 end

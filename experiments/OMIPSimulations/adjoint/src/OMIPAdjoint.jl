@@ -30,7 +30,8 @@ using Oceananigans.BoundaryConditions: fill_halo_regions!, cache_boundary_condit
 using Oceananigans.Fields: Field, CenterField, interior, interpolate!, instantiated_location
 using Oceananigans.OutputReaders: FieldTimeSeries, cpu_interpolating_time_indices
 using Oceananigans.ImmersedBoundaries: ImmersedBoundaryGrid, GridFittedBottom, ImmersedBoundaryCondition
-using Oceananigans.OrthogonalSphericalShellGrids: TripolarGrid
+using Oceananigans.OrthogonalSphericalShellGrids: TripolarGrid, distribute_tripolar_grid
+using Oceananigans.DistributedComputations: Distributed, DistributedGrid
 using Oceananigans.BuoyancyFormulations: BuoyancyFormulations, BuoyancyForce
 using Oceananigans.Coriolis: HydrostaticSphericalCoriolis, EnstrophyConserving
 using Oceananigans.TurbulenceClosures: TurbulenceClosures, ExplicitTimeDiscretization, HorizontalScalarDiffusivity,

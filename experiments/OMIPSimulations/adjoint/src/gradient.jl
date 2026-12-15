@@ -86,8 +86,12 @@ end
 function refresh_diagnostics!(model)
     update_state!(model)
     update_state!(ocean_model(model))
+    keep_messages!(ocean_model(model))
     return nothing
 end
+
+# Keeps the traced MPI messages of a model divided over ranks in the compiled program; nothing to keep otherwise.
+keep_messages!(model) = nothing
 
 function window_objective(model, obj, n_steps, Δt)
     refresh_diagnostics!(model)

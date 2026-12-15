@@ -29,6 +29,8 @@ ClimaSeaIce = {rev = "main", url = "https://github.com/CliMA/ClimaSeaIce.jl.git"
 NumericalEarth = {path = "../../../.."}
 OMIPSimulations = {path = "../.."}
 OMIPAdjoint = {path = ".."}
+# 0.119 with CliMA/Oceananigans.jl#6541 (Reactant over MPI) and two fixes for models divided over ranks.
+Oceananigans = {rev = "omip-0.119", url = "https://github.com/GodotMisogi/Oceananigans.jl.git"}
 
 [compat]
 CUDA = "5.11.0, 6"
@@ -36,6 +38,6 @@ Checkpointing = "0.13"
 Enzyme = "0.13.216"
 JSON = "0.21, 1"
 MPI = "0.20"
-Oceananigans = "0.117.2"
+Oceananigans = "0.119"
 Reactant = "=0.2.313"
 julia = "1.10"

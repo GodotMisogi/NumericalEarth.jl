@@ -1,0 +1,18 @@
+{
+  "_comment": "eORCA1 × 40, two steps of 3600 s, 150 substeps (the two ranks' 148 rows cap the rolled loop at 146 without exchanges), on one GH200 and on two (one rank per Vista node): G1 gate. Two ranks: CONFIG=adjoint/configs/mpi_gradient_orca_nz40_gpu.json SCRIPT=adjoint/mpi_gradient.jl sbatch -N 2 adjoint/calibrate_mpi.slurm; one: CONFIG=... SCRIPT=adjoint/mpi_gradient.jl sbatch adjoint/omip_adjoint.slurm; then compare_mpi_gradient.jl.",
+  "backend": "gpu",
+  "Nz": 40,
+  "dt": 3600.0,
+  "substeps": 150,
+  "steps": 2,
+  "checkpoints": 2,
+  "frozen": true,
+  "roll_barotropic_substeps": true,
+  "gpu_memory_fraction": 0.7,
+  "stages": [
+    "step",
+    "gradient"
+  ],
+  "objective": "energy_at_cut",
+  "name": "mpi_gradient_orca_nz40_gpu"
+}
