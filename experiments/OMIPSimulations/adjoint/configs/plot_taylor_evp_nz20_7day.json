@@ -1,0 +1,11 @@
+{
+  "_comment": "Taylor checks of the 7-day EVP gradient on the 2° mesh without (LS6 3684519) and with (3686346) the minimum relative speed in the ice-ocean drag, with the ratios of 7-day forward runs on the Mac CPU along each gradient (LOGBOOK 2026-12-16).",
+  "runs": [["results/sea_ice_evp_nz20_7day_unfrozen_3684519.jld2", "no drag floor, GPU check (3684519)"],
+           ["results/sea_ice_evp_nz20_7day_unfrozen_3686346.jld2", "drag floor 1e-2 m/s, GPU check (3686346)"]],
+  "scans": [["no drag floor, CPU forward runs", 1,
+             [[0.25, 0.01502], [1e-2, 0.01347], [1e-3, 0.01909], [1e-4, -0.03508], [1e-5, -0.4651], [1e-6, 0.6842]]],
+            ["drag floor 1e-2 m/s, CPU forward runs", 2,
+             [[0.1, 0.99884], [0.025, 0.93437], [1e-2, 1.0014], [1e-3, 1.0], [1e-4, 0.99993]]]],
+  "title": "2° × 20, EVP sea ice, 7 days: wind gradient of northern ice volume against finite differences",
+  "output": "papers/figures/taylor_evp_nz20_7day.png"
+}

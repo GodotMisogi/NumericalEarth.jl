@@ -1,0 +1,9 @@
+{
+  "_comment": "Sensitivity of northern ice volume after 7 days to the winds and air temperature on the 2° mesh with EVP sea ice, without (LS6 3685509) and with (3686346) the minimum relative speed in the ice-ocean drag.",
+  "runs": [["results/sea_ice_evp_nz20_7day_unfrozen_3685509.jld2", "No drag floor (3685509)"],
+           ["results/sea_ice_evp_nz20_7day_unfrozen_3686346.jld2", "Drag floor 1e-2 m/s (3686346)"]],
+  "title": "2° × 20, EVP sea ice: sensitivity of northern ice volume on 8 Jan 1993 to forcing held over the 7 days before",
+  "objective": "ice volume, km³",
+  "scale": 1000,
+  "output": "papers/figures/forcing_sensitivity_evp_nz20_7day.png"
+}

@@ -14,8 +14,8 @@
 #   steps          number of steps
 #   snapshot_days  interval between diagnostics
 #   field_depths   optional (m): every snapshot also keeps T, S, u and v on the levels nearest these depths
-#   sea_ice        optional (jra55), as in test_omip_adjoint.jl: every snapshot also keeps the ice thickness and
-#                  concentration
+#   sea_ice, sea_ice_dynamics  optional (jra55), as in test_omip_adjoint.jl: every snapshot also keeps the ice
+#                  thickness and concentration
 #   output         the diagnostics file (relative to adjoint/)
 #   initial_state  optional restart file (relative to adjoint/) whose prognostic fields the run starts from
 #   forcing_period optional (ecco4): the forcing repeats with this period in months (needs n_months > forcing_period).
@@ -116,6 +116,7 @@ setup = forcing == "ecco4" ?
                        salinity_piston_velocity = get(P, "salinity_piston_velocity", nothing),
                        climatology_months = get(P, "climatology_months", 3), start_date, dataset_kwargs...,
                        sea_ice = get(P, "sea_ice", false), Δz_top = get(P, "dz_top", nothing),
+                       sea_ice_dynamics = Symbol(get(P, "sea_ice_dynamics", "none")),
                        initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
                        κ_skew = κ_eddy, κ_symmetric = κ_eddy, advection, horizontal_diffusivity = κ_horizontal,
                        biharmonic_tracer_timescale = λ_tracer,

@@ -1,0 +1,9 @@
+{
+  "_comment": "Forward (CPU) and adjoint (LS6 3686346) of the 7-day elasto-visco-plastic sea ice window on the 2° mesh, per depth.",
+  "forward": "results/health_sea_ice_evp_nz20_7day.jld2",
+  "snapshots": "results/sea_ice_evp_nz20_7day_unfrozen_3686346_adjoint_snapshots.jld2",
+  "output": "papers/figures/sea_ice_window_evp_nz20_7day",
+  "title": "2° × 20 with elasto-visco-plastic sea ice: northern ice volume on 8 Jan 1993",
+  "objective": "ice volume, 10³ km³",
+  "start_date": "1993-01-01"
+}

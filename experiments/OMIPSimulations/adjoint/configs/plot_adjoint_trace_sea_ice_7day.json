@@ -1,0 +1,9 @@
+{
+  "_comment": "Largest prognostic adjoint in the traced 7-day sea ice sweeps with nothing frozen: EVP on the 2° mesh without and with the drag's minimum relative speed (LS6 3685509, 3686346) and free drift on eORCA1 × 40 before either fix (Vista 1232681).",
+  "runs": [["results/sea_ice_evp_nz20_7day_unfrozen_3685509.jld2", "2° EVP, no drag floor"],
+           ["results/sea_ice_evp_nz20_7day_unfrozen_3686346.jld2", "2° EVP, drag floor 1e-2 m/s"],
+           ["results/sea_ice_free_drift_orca_nz40_7day_unfrozen_1232681.jld2", "eORCA1 × 40 free drift, no drag floor"]],
+  "panels": [["Ice thickness", ["sea_ice.h"]], ["Ice concentration", ["sea_ice.ℵ"]], ["Ice velocity", ["sea_ice.u", "sea_ice.v"]],
+             ["Ocean temperature", ["tracers.T"]], ["Ocean salinity", ["tracers.S"]], ["Ocean velocity", ["velocities.u", "velocities.v"]]],
+  "output": "papers/figures/adjoint_trace_sea_ice_7day.png"
+}
