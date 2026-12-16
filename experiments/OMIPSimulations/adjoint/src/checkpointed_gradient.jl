@@ -216,10 +216,8 @@ needs about a stage's device memory instead of a step's. `at_window_end(model)` 
 when the forward sweep reaches the window's last state.
 """
 function build_checkpointed_gradient(model, state, obj; Δt, adjoint_damping = nothing, split_stages = false,
-                                     compile_options = adjoint_compile_options(), while_unroll_threshold = 0,
-                                     kwargs...)
-    thunks = compile_checkpointed_thunks(model, obj; Δt, adjoint_damping, split_stages, compile_options,
-                                         while_unroll_threshold)
+                                     compile_options = adjoint_compile_options(), kwargs...)
+    thunks = compile_checkpointed_thunks(model, obj; Δt, adjoint_damping, split_stages, compile_options)
     return checkpointed_gradient(thunks, model, state, obj; Δt, kwargs...)
 end
 
@@ -268,26 +266,24 @@ and the adjoint damping. `obj` may hold device arrays, which are inputs of the c
 overwritten between calls.
 """
 function compile_checkpointed_thunks(model, obj; Δt, adjoint_damping = nothing, split_stages = false,
-                                     compile_options = adjoint_compile_options(), while_unroll_threshold = 0)
-    return with_while_unroll_threshold(while_unroll_threshold) do
-        dmodel = make_zero(model)
-        step = timed_compile(() -> @compile(compile_options = compile_options, window_step!(model, Δt)), "step")
-        stages, reverse_stages = compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
-        (refresh = timed_compile("refresh") do
-             @compile(compile_options = compile_options, refresh_diagnostics!(model))
-         end,
-         step, stages, reverse_stages,
-         reverse_refresh = timed_compile("reverse of the refresh") do
-             @compile(compile_options = compile_options, reverse_refresh!(model, dmodel))
-         end,
-         reverse_objective = timed_compile("reverse of the objective") do
-             @compile(compile_options = compile_options, reverse_objective!(model, dmodel, obj))
-         end,
-         objective = timed_compile("objective") do
-             @compile(compile_options = compile_options, objective_value(model, obj))
-         end,
-         damp = compile_adjoint_damping(model, dmodel, adjoint_damping, compile_options))
-    end
+                                     compile_options = adjoint_compile_options())
+    dmodel = make_zero(model)
+    step = timed_compile(() -> @compile(compile_options = compile_options, window_step!(model, Δt)), "step")
+    stages, reverse_stages = compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
+    return (refresh = timed_compile("refresh") do
+                @compile(compile_options = compile_options, refresh_diagnostics!(model))
+            end,
+            step, stages, reverse_stages,
+            reverse_refresh = timed_compile("reverse of the refresh") do
+                @compile(compile_options = compile_options, reverse_refresh!(model, dmodel))
+            end,
+            reverse_objective = timed_compile("reverse of the objective") do
+                @compile(compile_options = compile_options, reverse_objective!(model, dmodel, obj))
+            end,
+            objective = timed_compile("objective") do
+                @compile(compile_options = compile_options, objective_value(model, obj))
+            end,
+            damp = compile_adjoint_damping(model, dmodel, adjoint_damping, compile_options))
 end
 
 """

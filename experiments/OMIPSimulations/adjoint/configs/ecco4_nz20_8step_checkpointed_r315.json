@@ -1,0 +1,17 @@
+{
+  "_comment": "Reactant 0.2.315 check on ajs/omip-adjoint-mpi-ranks (Oceananigans 0.119): ecco4_nz20_8step_checkpointed; also exercises the adjoint trace. The 0.2.313 references ran on Oceananigans 0.117.2, so only the checks within the run compare.",
+  "forcing": "ecco4",
+  "n_months": 2,
+  "Nz": 20,
+  "steps": 8,
+  "dt": 7200.0,
+  "substeps": 50,
+  "backend": "gpu",
+  "stages": "gradient",
+  "roll_barotropic_substeps": true,
+  "checkpoints": 3,
+  "taylor_h0": 0.1,
+  "taylor_nh": 6,
+  "output": "results/ecco4_adjoint_nz20_8step_checkpointed_r315.jld2",
+  "adjoint_trace_every": 4
+}

@@ -3008,3 +3008,28 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   five-minute samples showed at most 21.9 GB per device (pool 19.7 GiB), and at most 6634 mappings per process.
 - Open: two ranks of this model on Vista (the mapping limit on aarch64 with Julia 1.12). `calibrate_mpi.slurm` and
   `omip_adjoint.slurm` still lack the LS6 `FI_PROVIDER` override. `/work/09603/ajseth/ls6` is over 90 % of quota.
+- **Next target (user, 12-15 evening): eORCA1 with ice dynamics, 40 levels if it fits one GPU; then (user) the latest
+  Reactant and 70 levels on one GPU.** Differences from Simone's `omip_simulation(:orca)` as the adjoint model stands:
+  ice dynamics (his EVP with 150 substeps, Coriolis, surface tilt and landfast basal stress; ours none on eORCA1,
+  free drift at 2° only), ice advection (incremental remapping; first-order upwind), z-star (static z), WENO with
+  implicit vertical advection (upwind3, explicit), `:default` bulk fluxes iterated to convergence (`:ncar`, fixed
+  count), multi-year JRA55 read as the run goes (repeat-year window in memory), JRA55 runoff and river mixing
+  (none), salinity restoring and shortwave penetration (not passed on by `ocean_sea_ice_setup`), WOA initial state
+  (ECCO4 month), biharmonic friction (grid-scaled Laplacian with no-slip walls). Same: slab thermodynamics, one
+  category, no snow, CATKE, GM/Redi 800, Δt 5400 s with 300 substeps.
+- EVP under reverse mode, read from ClimaSeaIce 0.7.7, not tried: the 150 substeps are a Julia loop (unrolled when
+  traced, so they need rolling as the barotropic substeps do); `sqrt` of the strain invariants is singular at rest,
+  where a window starts; divisions by the ice mass in discarded branches; `isnan` repair of γ².
+- Free drift on the eORCA1 mesh, CPU twin (Mac, Kaimon session, `sea_ice_free_drift_orca_cpu_twin.json`, 8 levels,
+  2 steps of 5400 s): ice volume 15.7337 → 15.7481, nothing non-finite; ice speed where ℵ > 0.15 (10553 cells) 0.030,
+  0.13, 0.30, 0.79 m s⁻¹ at the 10th, 50th, 90th percentiles and maximum, as at 2° (finding 43).
+- **Reactant 0.2.315** (registered 12-15 21:15 UTC; Reactant_jll 0.0.454). It does not hold `RaiseOptions`
+  (`prefer_while_raising`, `unroll_budget`; PR 3961, which closed issue 3960): that merged half an hour after the
+  release and is on main only. Manifests moved by the 12-04 scheme from the cluster's copies: only Reactant and
+  Reactant_jll change, in both `Manifest.toml` (1.12) and `Manifest-v1.13.toml`. One change needed in our code:
+  0.2.315 makes the unroll threshold a `CompileOptions` field read when the options are built (PR 3962), so setting
+  `Reactant.Compiler.WHILE_UNROLL_THRESHOLD` around a compile no longer reaches options built before it and loops of
+  up to four iterations would have been unrolled. `adjoint_compile_options` now takes `unroll_threshold` (0 by
+  default) and `with_while_unroll_threshold` and the `while_unroll_threshold` keywords are gone; the config key keeps
+  its name. `pass_bisect.jl` sets the global before it builds its options and is unchanged. `adjoint/ifrt` still
+  pins 0.2.313 and will not resolve against this project.
