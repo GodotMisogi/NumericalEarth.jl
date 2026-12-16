@@ -3157,3 +3157,64 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   two forcing columns at 57.0°N, 270.0–270.6°E, the southwest coast of Hudson Bay, in the first slice, carry 91 % of
   ‖g‖² (one of them 70 %); the Labrador patch of the 7-day run is sixth. Not examined: what the ocean cell under
   those columns is (depth, ice, distance from freezing).
+
+### 2026-12-16
+
+- **The 2-step eORCA1 × 40 EVP gradient of 1233538 agrees with its finite differences to 3.2e-5; the 3.5e-3 was the
+  fit.** `taylor_remainder` fits Δf = c₀ + a h + b h² with a free intercept c₀; through the same three points the
+  cubic pinned at the origin (Δf = a h + b h² + c h³, exact since Δf(0) = 0) gives a = 1.51264307e-4 against gᵀd
+  1.51269193e-4, with b/a = −527 and c/a = 2.6e5 (per unit h; the largest column moves by 0.81 h m/s). The check's
+  code is unchanged and its recorded verdict stays MISMATCH. No run.
+- **What the sharp curvature is (Mac CPU, eORCA1 × 40 EVP forward runs of 2 steps, 8 s each; scripts in the session
+  scratchpad, not kept): a narrow smooth transition of CATKE's turbulent kinetic energy in one shallow convecting
+  column on the cold-start step.** The two forcing columns (481–482, 262; winds 6.1, 5.9 m/s, air −22 °C) sit over
+  ocean cell (201, 246), 270.64°E 57.01°N: a coastal cell with land west and south, 56.6 m deep (5 levels), T
+  −1.766 to −1.794 °C top to bottom at S 32.5, ice h 0.54 m at ℵ 0.49, so half open water losing 337 + 119 W m⁻²
+  (sensible + latent) while 413 W m⁻² of frazil forms in the first step (the initial state is below freezing at
+  depth). Moving the first-slice wind of column (482, 262) along the gradient by h: the cell's ice volume ℵh after
+  two steps changes by 0.0433 h at h = 1e-4 and 0.0089 h at h = 1e-2; every other cell answers equally at both
+  (largest 9.1e-5 h), and nothing has answered after one step (4.6e-9 h in the northern volume). Inside the column
+  after the first step the surface fluxes answer linearly (sensible 7.9 and 8.0 W m⁻² per unit h, u★ the same to
+  three digits) but the frazil heat by −2424 and −511, κc at 25 m by 34 and 7.0 m² s⁻¹ (of 1.53), e there by 0.033
+  and 0.0068 m² s⁻² (of 7.3e-4, from e = 0 at the start). Scan of Δe/h at 25 m for h = −1e-2, −1e-3, −1e-4, 1e-5,
+  1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 1e-1: 0.0064, 0.068, 0.035, 0.034, 0.033, 0.030, 0.024, 0.015, 0.0068, 0.00077, so
+  Δe levels off at +7.7e-5 above and −6.6e-5 below: e crosses a smooth step about 1.4e-4 high (a fifth of e) and
+  about 1e-3 m/s wide, and the unperturbed winds sit on its flank. The adjoint returns that flank's slope
+  correctly; it holds for wind changes below ~1e-4 m/s and overstates the response to a 1e-2 m/s change fivefold.
+  Not determined: which part of CATKE makes the step (candidates: the stability functions' ramp in Ri with S² ≈ 0
+  after a start from rest, the mixing length w★/N at N² ≈ 0).
+- The 7-day free-drift rows of 1232681 read the same way: Δf/(h gᵀd) is 0.0286, 0.0321, 0.0300, 0.0326 at h = 1,
+  ½, ¼, ⅛ (below that J's jumps of ~1e-5 take over), so J is linear in h there with a slope 33 times smaller than
+  the adjoint's gᵀd. A gradient dominated by flanks of such narrow steps would do this; whether the Labrador patch
+  is one is not shown (below).
+- Submitted LS6 3684519 `EVP_2deg_7d` (`sea_ice_evp_nz20_7day_unfrozen`, commit `cda6f402b`): the 7-day EVP gradient
+  on the 2° mesh, Taylor at h = 1, ½, ¼, the twin of the free-drift 1186391.
+- **3684519 `EVP_2deg_7d` (2° × 20, EVP, 84 steps, nothing frozen; A100, 39 min): gradient finite, 0 of 18 shadows
+  non-finite, adjoint bounded; finite differences give 1.6 % of its slope.** J 18.9349116, max|g| 3.048e-3 (free
+  drift 1186391: 2.53e-4), gᵀd 9.027e-3 (2.73e-3); Δf/h ÷ gᵀd 0.0163, 0.0150, 0.0162 at h = 1, ½, ¼ (remainder rates
+  2.00), so MISMATCH and FAILED. Compile 24.3 min, gradient 94.5 s, 30.8 GB. Participation number 17: five forcing
+  columns at 257–258°E, ~71°N (Canadian Archipelago) in slices 1–3 carry 93 % of ‖g‖². The daily adjoint trace does
+  not grow (sea_ice.u ≤ 0.085, sea_ice.h 0.08–0.09, T ≤ 0.04 until step 0, where T reaches 0.17 and e 5.8e5).
+- Its window on the Mac's CPU (2° × 20, 84 steps; J 18.9348561 against the GPU's 18.9349116),
+  winds moved along the GPU gradient by h: ΔJ/h ÷ gᵀd at the end is 0.026, 0.28, 0.019, −0.033, −0.46, 0.74 for h =
+  ¼, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6. After step 3 it is 0.00094 for h ≤ 1e-3 but 0.042 and 1.04 for h = ¼ and 1e-2:
+  the same jump in J (9.4e-5) at both.
+- **The jumps in J (the ~1e-5 of finding 45 and of every long finite-difference check with ice) are new ice at the
+  consolidation thickness.** ClimaSeaIce's `ProportionalEvolution` gives ice born in open water ℵ = 𝓋/hᶜ, then h =
+  𝓋/ℵ, which is hᶜ to one unit of round-off either way; on the next step NumericalEarth's `hᵢ ≥ hc` (surface
+  temperature in `interface_states.jl`, conductive coupling in `sea_ice_ocean_heat_flux_formulations.jl`) treats
+  it as consolidated or not by that last bit. Seen on the Mac (eORCA1 × 40 free drift, first day, winds moved along
+  the gradient of 1232681): two unperturbed runs are identical, but with h = 1e-7 as with 1e-5 twenty cells that
+  were ice-free at the start change their volume by up to 0.004 m (of 0.033) at step 3; at (310, 289), 64°E 70°N, h
+  is 0.049999999999999996 after step 2 and 0.05 in the perturbed run, and after step 3 0.0601 against 0.0592 with ℵ
+  0.575 against 0.528. Over 7 days ΔJ/h ÷ gᵀd at the end is 0.065, 1.7, −430 for h = ⅛, 1e-3, 1e-5 (Kara Sea,
+  Labrador coast, Okhotsk and Baffin cells changing by amounts that do not scale with h); the GPU rows of 1232681
+  below h = ⅛ are this. Session-only test, not in the package: with new ice formed at hᶜ(1 + 1e-8) the first-day
+  response scales with h (largest cell change 3.2e-8 m at h = 1e-5, 3.2e-10 at 1e-7; ΔJ/h equal to three digits)
+  and the 2° EVP jump after step 3 is gone (0.00094 at every h).
+- What that test leaves at 2° EVP: ΔJ/h ÷ gᵀd at the end 0.015, 0.013, 0.019 for h = ¼, 1e-2, 1e-3, and below that
+  a second, smaller scatter (ΔJ of ~1e-8, from step 4 on, the same with and without the test; not located). So on
+  the CPU the response along the GPU gradient is 1.3–1.9 % of the adjoint's gᵀd over h from 1e-3 to ¼. Not
+  determined: whether the adjoint's slope is that of a feature narrower than h ~ 1e-4 (as CATKE's step in the
+  2-step gradient is, and the start from e = 0 at rest makes such features) or wrong; the CPU and GPU runs are on
+  different sides of some of the new-ice tests, so the CPU cannot settle it for the GPU's gradient.
