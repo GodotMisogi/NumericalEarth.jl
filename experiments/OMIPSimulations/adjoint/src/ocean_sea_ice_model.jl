@@ -1,8 +1,9 @@
 #####
 ##### Sea ice coupled to the OMIP ocean
 #####
-# OMIPSimulations' sea ice without snow: slab thermodynamics, and either no motion (the ice grows and melts in place) or
-# free drift with first-order upwind advection (`sea_ice_free_drift.jl`). The coupling is OMIPSimulations'
+# OMIPSimulations' sea ice without snow: slab thermodynamics, and either no motion (the ice grows and melts in place),
+# free drift (`sea_ice_free_drift.jl`) or the elasto-visco-plastic rheology (`sea_ice_evp.jl`), with first-order upwind
+# advection. The coupling is OMIPSimulations'
 # `:ncar` configuration, with a fixed iteration count in the atmosphere-ice flux solver so that it traces.
 
 const OceanSeaIceAdjointModel = EarthSystemModel{<:Any, <:Any, <:Any, <:Simulation{<:SeaIceModel}}
@@ -11,19 +12,23 @@ const OceanSeaIceAdjointModel = EarthSystemModel{<:Any, <:Any, <:Any, <:Simulati
 $(TYPEDSIGNATURES)
 
 The sea ice simulation on `grid` above `ocean`, with thickness and concentration from ECCO4's monthly mean for
-`initial_date`, regridded on `cpu_grid` and copied onto `grid`. The ice is thermodynamic only, or with `free_drift` it
-also moves in free drift ([`free_drift_dynamics`](@ref)) and is advected by first-order upwinding.
+`initial_date`, regridded on `cpu_grid` and copied onto `grid`. With `dynamics = :none` the ice is thermodynamic only;
+with `:free_drift` ([`free_drift_dynamics`](@ref)) or `:evp` ([`evp_dynamics`](@ref)) it also moves and is advected by
+first-order upwinding.
 """
-function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4, free_drift = false)
+function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4, dynamics = :none)
+    dynamics in (:none, :free_drift, :evp) ||
+        throw(ArgumentError("sea ice dynamics must be :none, :free_drift or :evp, got :$dynamics"))
     FT = eltype(grid)
     itd_shape = UniformThicknessDistribution(FT; categories = 1)
     # The frazil heat flux reads the simulation's Δt, which a compiled step does not update.
     sea_ice = sea_ice_simulation(grid, ocean;
                                  Δt,
-                                 dynamics = free_drift ? free_drift_dynamics(grid, ocean) : nothing,
+                                 dynamics = dynamics == :free_drift ? free_drift_dynamics(grid, ocean) :
+                                            dynamics == :evp ? evp_dynamics(grid, ocean) : nothing,
                                  # not OMIPSimulations' incremental remapping: Reactant cannot raise the bounds-check
                                  # trap in its quadrature loop
-                                 advection = free_drift ? UpwindBiased(order = 1) : nothing,
+                                 advection = dynamics == :none ? nothing : UpwindBiased(order = 1),
                                  ice_salinity,
                                  internal_heat_flux = ConductiveFlux(FT; conductivity = 2, itd_shape),
                                  snow_thermodynamics = nothing)
@@ -196,9 +201,9 @@ initial_state_adjoint(dmodel::OceanSeaIceAdjointModel) =
        ℵ = Array(interior(dmodel.sea_ice.model.ice_concentration)))
 
 function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date,
-                             free_drift = false)
+                             dynamics = :none)
     isnothing(initial_date) && throw(ArgumentError("sea ice needs an initial_date for its ECCO4 initial state"))
-    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, free_drift)
+    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, dynamics)
     forcing = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices,
                                    sea_ice_surface = sea_ice_radiation_properties(sea_ice))
     interfaces = ocean_sea_ice_interfaces(forcing.atmosphere, ocean, sea_ice, forcing.radiation)

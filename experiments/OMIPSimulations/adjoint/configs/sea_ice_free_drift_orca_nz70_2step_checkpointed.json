@@ -11,7 +11,7 @@
   "viscous_velocity": 0.28,
   "no_slip_sides": true,
   "sea_ice": true,
-  "sea_ice_free_drift": true,
+  "sea_ice_dynamics": "free_drift",
   "initial_date": "1993-01-01",
   "objective": "sea_ice_volume",
   "backend": "gpu",

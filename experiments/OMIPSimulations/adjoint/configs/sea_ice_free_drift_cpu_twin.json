@@ -7,7 +7,7 @@
   "n_atmosphere_slices": 16,
   "advection": "upwind3",
   "sea_ice": true,
-  "sea_ice_free_drift": true,
+  "sea_ice_dynamics": "free_drift",
   "initial_date": "1993-01-01",
   "objective": "sea_ice_volume",
   "backend": "cpu",

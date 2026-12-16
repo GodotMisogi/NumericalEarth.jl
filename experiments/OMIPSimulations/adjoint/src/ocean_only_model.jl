@@ -337,7 +337,7 @@ Build the ocean-only OMIP model on `arch` and return `(; model, cpu_grid, Δt, t
 `OceanOnlyModel`, the `CPU()` twin of its grid (for host-side geometry), the time step and the forcing
 times. `arch` is `CPU()` or `ReactantState()`; keyword arguments go to [`omip_adjoint_grid`](@ref),
 [`omip_adjoint_ocean`](@ref) and [`omip_adjoint_forcing`](@ref). With `sea_ice`, the model is an `OceanSeaIceModel`
-with the sea ice of [`omip_adjoint_sea_ice`](@ref), thermodynamic only or with `sea_ice_free_drift` also in free drift,
+with the sea ice of [`omip_adjoint_sea_ice`](@ref), thermodynamic only or moving with `sea_ice_dynamics` (`:free_drift` or `:evp`),
 and `initial_date` (ECCO4's month for the ocean and ice initial state) is required.
 
 `mesh` is `:tripolar` or `:orca` ([`orca_adjoint_grid`](@ref), whose top cell is `Δz_top` meters thick when given).
@@ -353,7 +353,7 @@ function omip_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
                             laplacian_viscosity = nothing, viscous_velocity = nothing, no_slip_sides = false,
                             materialize_buoyancy_gradients = false,
                             start_date = DateTime(1990, 1, 1), n_atmosphere_slices = 16,
-                            sea_ice = false, sea_ice_free_drift = false, initial_date = nothing,
+                            sea_ice = false, sea_ice_dynamics = :none, initial_date = nothing,
                             mesh = :tripolar, Δz_top = nothing, dataset = RepeatYearJRA55(),
                             forcing_dir = default_download_directory(dataset), bulk_fluxes = :ncar,
                             shortwave_penetration = false, salinity_piston_velocity = nothing, climatology_months = 3)
@@ -377,7 +377,7 @@ function omip_adjoint_setup(arch; Nx = 180, Ny = 60, Nz = 20, depth = 5500, Δt 
                                convective_adjustment, laplacian_viscosity, viscous_velocity, no_slip_sides, materialize_buoyancy_gradients, initial_date,
                                radiative_forcing, additional_surface_fluxes)
     sea_ice && return ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date,
-                                          free_drift = sea_ice_free_drift)
+                                          dynamics = sea_ice_dynamics)
     forcing  = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices, dataset, dir = forcing_dir)
 
     # A fixed iteration count, so the flux solver traces.
