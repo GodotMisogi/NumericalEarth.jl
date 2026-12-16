@@ -2,7 +2,7 @@ using ClimaSeaIce: ClimaSeaIce, SeaIceModel, PhaseTransitions, ConductiveFlux,
                    sea_ice_slab_thermodynamics, snow_slab_thermodynamics,
                    default_sea_ice_boundary_conditions
 using ClimaSeaIce.SeaIceThermodynamics.HeatBoundaryConditions: PrescribedTemperature
-using ClimaSeaIce.SeaIceThermodynamics: IceWaterThermalEquilibrium, IceSnowConductiveFlux
+using ClimaSeaIce.SeaIceThermodynamics: IceWaterThermalEquilibrium, IceSnowConductiveFlux, ProportionalEvolution
 using ClimaSeaIce.SeaIceDynamics: SplitExplicitSolver, SemiImplicitStress, SeaIceMomentumEquation, StressBalanceFreeDrift, LandfastBasalStress, maybe_extended_grid
 using ClimaSeaIce.Rheologies: ElastoViscoPlasticRheology
 using Oceananigans.OrthogonalSphericalShellGrids: TripolarGridOfSomeKind
@@ -117,6 +117,8 @@ Keyword Arguments
 - `conductivity`: thermal conductivity for the internal heat flux (W m⁻¹ K⁻¹)
 - `internal_heat_flux`: internal heat flux formulation for the sea ice (default is a
                         `ConductiveFlux` with specified conductivity)
+- `concentration_evolution`: partition of thermodynamic volume change between lateral and vertical
+                             growth (default is `ProportionalEvolution`)
 - `snow_thermodynamics`: thermodynamics for the snow layer (default is a slab thermodynamics with
                          specified conductivity and prescribed temperature)
 - `boundary_conditions`: `NamedTuple` of boundary conditions for the sea ice prognostic fields,
@@ -144,6 +146,7 @@ function sea_ice_simulation(grid, ocean=nothing;
                                                                  density=sea_ice_density),
                             conductivity = 2, # W m⁻¹ K⁻¹
                             internal_heat_flux = ConductiveFlux(; conductivity),
+                            concentration_evolution = ProportionalEvolution(),
                             snow_thermodynamics = default_snow_thermodynamics(grid),
                             boundary_conditions = NamedTuple())
 
@@ -167,6 +170,7 @@ function sea_ice_simulation(grid, ocean=nothing;
 
     ice_thermodynamics = sea_ice_slab_thermodynamics(grid;
                                                      internal_heat_flux,
+                                                     concentration_evolution,
                                                      top_heat_boundary_condition,
                                                      bottom_heat_boundary_condition)
 
