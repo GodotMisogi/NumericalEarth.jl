@@ -10,7 +10,8 @@
 #   - the free drift of marginal ice and the ocean drag take the root of a stress and of a relative velocity.
 # And its substeps are a Julia loop, so a traced step carries one copy of the four kernels per substep.
 # So the solver here repeats ClimaSeaIce's substep with each of these written to stay finite, by dispatch on its own
-# type; the values equal ClimaSeaIce's to round-off. On `ReactantState` grids the substeps trace as one loop.
+# type; the values equal ClimaSeaIce's to round-off for a drag without a minimum speed. On `ReactantState` grids the
+# substeps trace as one loop.
 
 """
     NonsingularSplitExplicitSolver(substeps)
@@ -156,7 +157,7 @@ end
     drag = τᴮ.stress
     τˣ = explicit_τx(i, j, kᴺ, grid, τᵀ, clock, fields)
     τʸ = ℑxyᶠᶜᵃ(i, j, kᴺ, grid, explicit_τy, τᵀ, clock, fields)
-    uᶠ = @inbounds drift_velocity(drag.uₑ[i, j, kᴺ], τˣ, τʸ, drag.ρₑ * drag.Cᴰ)
+    uᶠ = @inbounds drift_velocity(drag.uₑ[i, j, kᴺ], τˣ, τʸ, drag.ρₑ * drag.Cᴰ, τᴮ.minimum_speed)
 
     # Thin or sparse ice drifts freely; where there is none the velocity is zero.
     dynamic = (m ≥ minimum_mass) & (ℵ ≥ minimum_concentration)
@@ -192,7 +193,7 @@ end
     drag = τᴮ.stress
     τˣ = ℑxyᶜᶠᵃ(i, j, kᴺ, grid, explicit_τx, τᵀ, clock, fields)
     τʸ = explicit_τy(i, j, kᴺ, grid, τᵀ, clock, fields)
-    vᶠ = @inbounds drift_velocity(drag.vₑ[i, j, kᴺ], τʸ, τˣ, drag.ρₑ * drag.Cᴰ)
+    vᶠ = @inbounds drift_velocity(drag.vₑ[i, j, kᴺ], τʸ, τˣ, drag.ρₑ * drag.Cᴰ, τᴮ.minimum_speed)
 
     dynamic = (m ≥ minimum_mass) & (ℵ ≥ minimum_concentration)
     active = !peripheral_node(i, j, kᴺ, grid, Center(), Face(), Center())
@@ -288,10 +289,10 @@ $(TYPEDSIGNATURES)
 Elasto-visco-plastic dynamics for sea ice on `grid` above `ocean`, as OMIPSimulations' `sea_ice_dynamics`: the
 rheology of ClimaSeaIce's `ElastoViscoPlasticRheology`, the Coriolis force of the ocean, the tilt of the ocean
 surface, the atmosphere stress that the coupler writes into the dynamics' top stress, the drag
-`ρₒ Cᴰ |uₒ - u| (uₒ - u)` of the ocean's top-cell velocity and the landfast basal stress, subcycled `substeps` times
-per time step by a `NonsingularSplitExplicitSolver`.
+`ρₒ Cᴰ √(|uₒ - u|² + u₀²) (uₒ - u)` of the ocean's top-cell velocity, for `u₀` the `minimum_relative_speed` (m s⁻¹),
+and the landfast basal stress, subcycled `substeps` times per time step by a `NonsingularSplitExplicitSolver`.
 """
-function evp_dynamics(grid, ocean; drag_coefficient = 5.5e-3, substeps = 150)
+function evp_dynamics(grid, ocean; drag_coefficient = 5.5e-3, minimum_relative_speed = 1e-2, substeps = 150)
     FT = eltype(grid)
     uₑ, vₑ = ocean_surface_velocities(ocean)
     drag = SemiImplicitStress(FT; uₑ, vₑ, ρₑ = reference_density(ocean), Cᴰ = drag_coefficient)
@@ -301,7 +302,7 @@ function evp_dynamics(grid, ocean; drag_coefficient = 5.5e-3, substeps = 150)
                                   rheology = ElastoViscoPlasticRheology(FT),
                                   solver = NonsingularSplitExplicitSolver(substeps),
                                   top_momentum_stress = τᵀ,
-                                  bottom_momentum_stress = NonsingularSemiImplicitStress(drag),
+                                  bottom_momentum_stress = NonsingularSemiImplicitStress(drag, FT(minimum_relative_speed)),
                                   basal_stress = LandfastBasalStress(FT),
                                   ocean_surface_height = ocean.model.free_surface.displacement)
 end
