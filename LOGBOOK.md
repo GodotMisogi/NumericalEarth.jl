@@ -3141,3 +3141,6 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - CPU comparison rerun with `evp_stress_parameters` (Mac, Kaimon, 2° × 8): one momentum step still equals
   ClimaSeaIce's in the interior (u 1.1e-16 of 0.59, v 5.6e-17, σ₁₁ 7.3e-12 of 7.1e4, σ₂₂ 2.0e-11, σ₁₂ 1.8e-12, α
   2.1e-13 of 300), and no auxiliary field holds a non-finite value, halos included (1358 NaN each in ζ and Δ before).
+- Pushed `27009f9b8`; shared TACC checkout on it. Submitted Vista 1233538 `EVP_nz40`
+  (`sea_ice_evp_orca_nz40_2step_checkpointed`: eORCA1 × 40, EVP, split stages, 2-step gradient, three Taylor steps
+  from h = 1/8192); its shadow census tests the stress range on the eORCA1 fold.
