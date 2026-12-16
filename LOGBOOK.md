@@ -3085,3 +3085,29 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   by `sea_ice_dynamics(grid, ocean)`, from the same ice state, stresses, auxiliaries and ocean: max difference over
   max value u 1.9e-16, v 1.2e-16, σ₁₁ 1.0e-16, σ₂₂ 2.3e-16, σ₁₂ 3.9e-16, α 1.2e-15, ζ 4.0e-15. (A first comparison
   without copying the auxiliaries differed by 0.65 % in u: the stresses and α carry over between steps.)
+- EVP on the Mac through the driver (2° × 8, scratch config): CPU twin built in 97 s, 2 steps in 124 s, ice volume
+  17.0848 → 17.1010. The compiled primal cannot run there (this Julia's LLVM has no NVPTX), so the Reactant checks go
+  to the clusters. At rest `plastic_Δ` returns Δm with a zero Enzyme gradient, and `relaxation_parameter` returns
+  α⁺ where there is no ice.
+- Pushed `71c274cc9`; shared TACC checkout pulled to it. Submitted: LS6 3684228 `EVP_2deg`
+  (`sea_ice_evp_nz20_2step_checkpointed`: CPU twin, primal against it, 2-step gradient, Taylor from h = 1 over ten
+  halvings; first on Vista as 1232764, cancelled to use the other queue) and Vista 1232765 `FD_nz40_h` (the 40-level
+  free-drift 2-step with Taylor from h = 1/4096). 1232681 `FD_nz40_7d` is still pending.
+- User (12-15): "Don't run so many finite-difference checks. Do it economically." Cancelled 1232765 `FD_nz40_h`
+  before it started (a job only to repeat the 40-level Taylor check); its config keeps h = 1/4096 with three step
+  sizes for the next job that compiles that model anyway. The two running jobs keep the checks they started with
+  (3684228 ten halvings at 2° × 20, 2 steps; 1232681 eight forward runs of 112 steps). From here on: three step
+  sizes, one check per new capability at the smallest mesh. The 40-level 2-step mismatch looks like one cell at a
+  switch, not checked further: the direction is g/‖g‖₂, so ‖g‖₂ = gᵀd = 1.51e-4 against max|g| 1.04e-4, and one wind
+  cell carries about half of ‖g‖².
+- **3684228 `EVP_2deg` (LS6 A100, 25 min): the EVP model traces and runs under Reactant.** CPU twin 2 steps in 365 s,
+  J 18.1949 → 18.2236; Reactant model built in 287 s, primal window compiled in 440 s, primal J 18.2236 (as the twin
+  to the four digits printed; the job stopped before the comparison line), 9.4 s then 0.1 s. FAILED on the repeat:
+  |ΔJ| 7.7e-6 between two evaluations from the restored window state. Cause: the rheology's stresses and relaxation
+  parameter carry over between steps and were not in the saved state. `sea_ice_state_fields` now includes
+  `sea_ice.dynamics` (ClimaSeaIce's `prognostic_state` of the momentum equation: all its auxiliary fields).
+- A CPU restore test cannot check this: on the CPU `snapshot_state` aliases the live arrays (ocean T is not restored
+  either), so the repeat in the next cluster job is the check. Forward sanity on the CPU (2° × 8, 12 steps of
+  7200 s): finite, max h 4.69 m steady, ice speeds below 0.85 m s⁻¹; the largest per-step changes of h (1.5 m) are
+  in cells with ℵ ~ 1e-11, where h carries no volume.
+- Resubmitted with `stages` "cpu,gradient" and Taylor at h = 1/16, 1/32, 1/64 only.
