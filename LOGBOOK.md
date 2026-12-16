@@ -3268,3 +3268,23 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   on the last day at that step size (not located), and the job's three step sizes were too large for the check's
   1e-3. No GPU rerun for the verdict; the config's Taylor steps now start from 1e-2.
 - New config `sea_ice_evp_orca_nz40_7day_unfrozen` (eORCA1 × 40, EVP, 112 steps, Taylor at h = 1e-2, 5e-3, 2.5e-3).
+- Figures of today's results, in `adjoint/papers/figures/` (not tracked), drawn in the Kaimon session with the
+  `adjoint/plots` environment stacked on it:
+  - `taylor_evp_nz20_7day.png`: Δf/(h gᵀd) against h for the 2° 7-day EVP gradient without and with the drag floor,
+    GPU checks and CPU forward runs (new `plot_taylor_check.jl`, config `plot_taylor_evp_nz20_7day`).
+  - `forcing_sensitivity_evp_nz20_7day.png`: polar maps of ∂J/∂u₁₀, ∂J/∂v₁₀, ∂J/∂T_air held over the window, summed
+    over 2.25° boxes, for 3685509 and 3686346, above each gradient's share of ‖g‖² per forcing slice (new
+    `plot_forcing_sensitivity.jl`, config `plot_forcing_evp_nz20_7day`).
+  - `adjoint_trace_sea_ice_7day.png`: largest adjoint of the ice thickness, concentration and velocity and of the
+    ocean temperature, salinity and velocity through the reverse sweep, for 3685509, 3686346 and 1232681.
+    `plot_adjoint_trace.jl` takes `panels` for this (its one panel of ocean fields is empty for an ice objective,
+    whose ocean adjoints are zero at the window's end).
+  - `sea_ice_window_evp_nz20_7day_{10m,1067m}.{png,mp4}`: the forward ice and ocean state above the adjoints, daily
+    (existing `plot_sea_ice_window.jl`). The forward trajectory is a CPU run of `forward_health.jl`, which now reads
+    `sea_ice_dynamics` (config `health_sea_ice_evp_nz20_7day`); the adjoints are 3686346's daily snapshots.
+  - `strait_response_evp_nz20.png`, `new_ice_flips_orca_nz40.png`, `catke_energy_step_hudson_bay.png`: the strait
+    cells' response with and without the floor, the cells that flip under a 1e-7 wind change before and after the
+    new-ice change (19 above 1e-6 m, then none), and the CATKE energy step. Their script and data are session
+    diagnostics kept in `adjoint/results/` (`plot_diagnosis_2026-12-16.jl`, `sea_ice_diagnosis_2026-12-16.jld2`).
+  The result files the configs read are local copies under job-numbered names in `adjoint/results/`.
+- Vista 1238722 `EVP_nz40_7d` (eORCA1 × 40, EVP, 7 days, `83954efe`) is pending.
