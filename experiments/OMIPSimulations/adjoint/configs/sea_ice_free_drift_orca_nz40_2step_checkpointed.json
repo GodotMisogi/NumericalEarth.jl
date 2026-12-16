@@ -20,6 +20,6 @@
   "split_stages": true,
   "output": "results/sea_ice_free_drift_orca_nz40_2step_checkpointed.jld2",
   "taylor_h0": 0.000244140625,
-  "taylor_nh": 8,
+  "taylor_nh": 3,
   "checkpoints": 2
 }

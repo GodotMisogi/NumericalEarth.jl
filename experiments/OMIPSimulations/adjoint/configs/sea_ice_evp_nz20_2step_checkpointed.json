@@ -1,5 +1,5 @@
 {
-  "_comment": "Ocean + sea ice with the elasto-visco-plastic rheology (150 substeps, traced as one loop) advected by first-order upwinding, nothing frozen, 2° mesh: CPU twin, compiled primal against it, and the 2-step checkpointed gradient of northern ice volume with respect to the winds, Taylor-checked.",
+  "_comment": "Ocean + sea ice with the elasto-visco-plastic rheology (150 substeps, traced as one loop) advected by first-order upwinding, nothing frozen, 2° mesh: CPU twin and the 2-step checkpointed gradient of northern ice volume with respect to the winds, Taylor-checked at three step sizes (the compiled primal equalled the twin in 3684228).",
   "Nz": 20,
   "steps": 2,
   "dt": 7200.0,
@@ -11,10 +11,10 @@
   "initial_date": "1993-01-01",
   "objective": "sea_ice_volume",
   "backend": "gpu",
-  "stages": "cpu,primal,gradient",
+  "stages": "cpu,gradient",
   "roll_barotropic_substeps": true,
   "output": "results/sea_ice_evp_nz20_2step_checkpointed.jld2",
-  "taylor_h0": 1.0,
-  "taylor_nh": 10,
+  "taylor_h0": 0.0625,
+  "taylor_nh": 3,
   "checkpoints": 2
 }

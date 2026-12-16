@@ -85,9 +85,10 @@ component_clocks(model::OceanSeaIceAdjointModel) =
     (model.clock, ocean_model(model).clock, model.atmosphere.clock, model.radiation.clock, model.sea_ice.model.clock)
 
 # The surface temperature is the flux solver's first guess, the mass fluxes drive the next ice-ocean exchange and the
-# velocities advect the ice in the next step, so all are carried from step to step with the thickness and concentration.
+# velocities advect the ice in the next step, and a rheology relaxes its stresses from the last step's, so all are
+# carried from step to step with the thickness and concentration.
 sea_ice_state_fields(sea_ice) = (; sea_ice.ice_thickness, sea_ice.ice_concentration, sea_ice.ice_thermodynamics,
-                                   sea_ice.mass_fluxes, sea_ice.velocities)
+                                   sea_ice.mass_fluxes, sea_ice.velocities, sea_ice.dynamics)
 
 sea_ice_state(model) = nothing
 sea_ice_state(model::OceanSeaIceAdjointModel) = prognostic_state(sea_ice_state_fields(model.sea_ice.model))
