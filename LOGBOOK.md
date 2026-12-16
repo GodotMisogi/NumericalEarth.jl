@@ -3033,3 +3033,55 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   default) and `with_while_unroll_threshold` and the `while_unroll_threshold` keywords are gone; the config key keeps
   its name. `pass_bisect.jl` sets the global before it builds its options and is unchanged. `adjoint/ifrt` still
   pins 0.2.313 and will not resolve against this project.
+- Local check on 0.2.315 (Mac, Kaimon session): with `adjoint_compile_options()` a three-iteration `@trace for` stays
+  one `stablehlo.while`; with `unroll_threshold = 4` it is unrolled. The Mac's `Manifest-v1.13.toml` is on 0.2.315
+  too. Pushed as `7573cfdc3`.
+- Shared TACC checkout at `7573cfdc`, both manifests on 0.2.315 (the 0.2.313 ones kept as `*.reactant-0.2.313`;
+  both queues were empty). Submitted on Vista gh-dev (Julia 1.12): 1231511 `R315_2step` (2° reference, CPU twin,
+  primal, Taylor), 1231512 `FD_nz70` (`sea_ice_free_drift_orca_nz70_2step_checkpointed`: eORCA1 × 70, free drift,
+  nothing frozen, `split_stages`, Taylor from h = 1/32), 1231513 `FD_nz40` (the same at 40 levels); on LS6
+  gpu-a100-dev (Julia 1.13): 3683937 `R315_8step_ls6` (2° 8-step reference). The 2-step reference was also submitted
+  on LS6 by mistake (3683936, same result file as the Vista job) and cancelled before it started.
+- 1231511 `R315_2step` COMPLETED in 40 min (GH200, Julia 1.12, Reactant 0.2.315): primal vs CPU twin 5.21e-12,
+  gradient vs primal objective 1.34e-14, repeat exact, shadow census clean, Taylor verified (FD mismatch 2.082e-4;
+  the 0.2.313 runs on LS6 gave 2.193e-4, another platform, so not a digit comparison). Compile: step 228 s, its
+  reverse 824 s, gradient 19.9 min in all; gradient call 27.2 s then 1.99 s.
+- 3683937 `R315_8step_ls6` (A100, Julia 1.13, Reactant 0.2.315), 36 min, FAILED only on the known 8-step Taylor
+  "MISMATCH": J 24.1396692, gᵀd 27.4972435, FD slope 27.3794102, 4.285e-3; max|g| 4.494, repeat exact, shadow census
+  clean. Compile 26.2 min (step 406 s, its reverse 1015 s), gradient call 24.2 s then 3.30 s, 31.4 GB on the device.
+  The earlier references (J 24.1308164, gᵀd 27.4971756, 4.255e-3) were all on Oceananigans 0.117.2; this is the
+  first 8-step reference on 0.119, so the shift in J (3.7e-4 relative) cannot be assigned to Reactant or to
+  Oceananigans from this run. These are the 0.119 reference numbers from here on.
+- **1231512 `FD_nz70` COMPLETED in 63 min: eORCA1 × 70 with free-drift ice, nothing frozen, differentiates on one
+  GH200** (Julia 1.12, Reactant 0.2.315, 2 steps of 5400 s, split stages, ice volume). J 16.9137625 (initial
+  16.8887), repeat exact (max|Δg| 1.3e-20), shadow census 0 of 18 fields non-finite, Taylor verified from h = 1/32
+  down to 6.1e-5: FD slope 3.73936782e-5, gᵀd 3.73934826e-5, 5.2e-6, remainder rate 4 (second order) over eight
+  halvings. Build 355 s; compile 49.7 min (step 538 s; stages 151, 139, 164 s; their reverses 615, 590, 647 s);
+  gradient call 109.7 s then 16.4 s. The pool was 0.9 of the device (88 GiB reserved at start), so the device
+  samples do not give the peak in use; this driver does not print it.
+- 1231513 `FD_nz40` (eORCA1 × 40, free drift, 2 steps; GH200, pool 0.7), 44 min, FAILED on the Taylor verdict only:
+  J 16.9143440, repeat exact (max|Δg| 2.1e-21), shadow census clean, max|g| 1.044e-4 (70 levels: 4.077e-6), gᵀd
+  1.51321700e-4, FD slope 1.49422733e-4, 1.26 %. The remainder's rate climbs 2.1 → 3.87 over the ten halvings from
+  h = 1/32 (Δf at h = 1/32 is 5.1e-7 against h gᵀd 4.7e-6), so these steps are not yet in the linear range and the
+  check is undecided, not failed; the config now starts at h = 1/4096. Compile 31.7 min (step 458 s; stages 99, 93,
+  113 s; reverses 330, 308, 359 s), gradient call 93.6 s then 10.7 s.
+- User (12-15): the 50 min compile at 70 levels is too long, 40 levels is fine, move on. Not pursued: rolled kernel
+  loops (13 min, 84 against 46 GiB; PR 3961 only forwards `prefer_while_raising`, `unroll_budget` and
+  `enable_lockstep_for` into the pass string, which `compile_pieces.jl` already edits).
+- Submitted 1232681 `FD_nz40_7d` (`sea_ice_free_drift_orca_nz40_7day_unfrozen`, `272216eb`): 112 steps, nothing
+  frozen, 10 checkpoints, Taylor from h = 1.
+- **EVP ice dynamics, first stage (12-15, after "move on").** `adjoint/src/sea_ice_evp.jl`: a `SeaIceMomentumEquation`
+  with ClimaSeaIce's `ElastoViscoPlasticRheology` and our `NonsingularSplitExplicitSolver`, which repeats
+  ClimaSeaIce's split-explicit substep (viscosities, stresses, alternating u and v with halo fills) with the singular
+  spots rewritten: Δ = √max(δ² + s²/e², Δ_min²) with the shear never rooted; the relaxation parameter, tendency and
+  implicit coefficients divided by a positive stand-in for the mass and masked by `ifelse`; the landfast drag on
+  `nonsingular_norm(u, v)`; marginal ice on our `drift_velocity`; the ocean drag as `NonsingularSemiImplicitStress`
+  (now with its explicit part). `evp_dynamics` builds it as OMIPSimulations' `sea_ice_dynamics`: ocean Coriolis,
+  surface tilt, drag 5.5e-3, `LandfastBasalStress`, 150 substeps. On `ReactantState` grids the substeps are one
+  `@trace` loop of 75 pairs (v, u then u, v). Ice advection stays first-order upwind. The config key is now
+  `sea_ice_dynamics` (`"free_drift"`, `"evp"`), replacing `sea_ice_free_drift` in 36 configs and the setup functions.
+- CPU check (Mac, Kaimon; scratch script, 2° × 8, after one coupled step of 7200 s, 653 cells above the dynamic mass
+  threshold, ice speeds to 0.59 m s⁻¹): one momentum step of ours against ClimaSeaIce's `SplitExplicitSolver` built
+  by `sea_ice_dynamics(grid, ocean)`, from the same ice state, stresses, auxiliaries and ocean: max difference over
+  max value u 1.9e-16, v 1.2e-16, σ₁₁ 1.0e-16, σ₂₂ 2.3e-16, σ₁₂ 3.9e-16, α 1.2e-15, ζ 4.0e-15. (A first comparison
+  without copying the auxiliaries differed by 0.65 % in u: the stresses and α carry over between steps.)

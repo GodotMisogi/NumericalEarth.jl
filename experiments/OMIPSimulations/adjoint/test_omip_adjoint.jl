@@ -67,8 +67,8 @@
 # constant (`freeze_convective_flux!`); the forward model is unchanged.
 # Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
 # the ocean and the ice initialized from ECCO4's month `initial_date` (ISO date, required then).
-# Optional `sea_ice_free_drift` (default false; needs `sea_ice`): the ice also moves, in free drift, advected by
-# first-order upwinding.
+# Optional `sea_ice_dynamics` (default "none"; needs `sea_ice`): with "free_drift" or "evp" (elasto-visco-plastic
+# rheology) the ice also moves, advected by first-order upwinding.
 # Optional `objective` (default "amoc"): "sea_ice_volume" and "sea_ice_area" are the ice volume and area (`SeaIceVolume`,
 # `SeaIceArea`, need `sea_ice`) over `objective_boxes` (list of [[λ₁, λ₂], [φ₁, φ₂]] in degrees; default the northern
 # hemisphere). "heat_content" is the heat content in ZJ above `heat_content_depth` (m; default 700) over
@@ -136,8 +136,8 @@ dataset_kwargs = get(P, "multi_year", false) ? (; dataset = MultiYearJRA55(), fo
 eddy_fields = get(P, "eddy_diffusivity_fields", false)   # GM/Redi diffusivities as fields, with a gradient
 section_width = get(P, "section_width", 0)   # AMOC averaged over a latitude band this wide (degrees); 0 is the staircase
 with_sea_ice = get(P, "sea_ice", false)
-sea_ice_free_drift = get(P, "sea_ice_free_drift", false)
-sea_ice_free_drift && !with_sea_ice && error("sea_ice_free_drift needs sea_ice")
+sea_ice_dynamics = Symbol(get(P, "sea_ice_dynamics", "none"))
+sea_ice_dynamics != :none && !with_sea_ice && error("sea_ice_dynamics needs sea_ice")
 objective_kind = get(P, "objective", "amoc")
 objective_name, objective_units = objective_kind == "sea_ice_volume" ? ("ice volume", "10³ km³") :
                                   objective_kind == "sea_ice_area"   ? ("ice area", "10⁶ km²")   :
@@ -183,7 +183,7 @@ elseif forcing == "jra55"
                                              convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian, viscous_velocity, no_slip_sides,
                                              materialize_buoyancy_gradients = frozen_gradients,
                                              sea_ice = with_sea_ice,
-                                             sea_ice_free_drift,
+                                             sea_ice_dynamics,
                                              initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
                                              mesh = Symbol(get(P, "mesh", "tripolar")), Δz_top = get(P, "dz_top", nothing),
                                              bulk_fluxes = Symbol(get(P, "bulk_fluxes", "ncar")),

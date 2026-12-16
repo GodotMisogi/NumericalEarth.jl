@@ -1,5 +1,5 @@
 {
-  "_comment": "eORCA1 × 40 with free-drift sea ice advected by first-order upwinding, nothing frozen, with split_stages on one GPU: 2-step checkpointed gradient of northern ice volume with respect to the winds, Taylor-checked from h = 1/32 (from h = 1 the 40-level finite differences were not in the linear range, 1213425).",
+  "_comment": "eORCA1 × 40 with free-drift sea ice advected by first-order upwinding, nothing frozen, with split_stages on one GPU: 2-step checkpointed gradient of northern ice volume with respect to the winds, Taylor-checked from h = 1/4096 (from h = 1/32 down to 6e-5 the remainder was still falling to second order and the slopes differed by 1.3 %, 1231513).",
   "mesh": "orca",
   "Nz": 40,
   "steps": 2,
@@ -10,7 +10,7 @@
   "viscous_velocity": 0.28,
   "no_slip_sides": true,
   "sea_ice": true,
-  "sea_ice_free_drift": true,
+  "sea_ice_dynamics": "free_drift",
   "initial_date": "1993-01-01",
   "objective": "sea_ice_volume",
   "backend": "gpu",
@@ -19,7 +19,7 @@
   "gpu_memory_fraction": 0.7,
   "split_stages": true,
   "output": "results/sea_ice_free_drift_orca_nz40_2step_checkpointed.jld2",
-  "taylor_h0": 0.03125,
-  "taylor_nh": 10,
+  "taylor_h0": 0.000244140625,
+  "taylor_nh": 8,
   "checkpoints": 2
 }

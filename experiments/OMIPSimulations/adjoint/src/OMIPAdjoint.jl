@@ -24,7 +24,7 @@ using Oceananigans.Grids: AbstractGrid, ExponentialDiscretization, LatitudeLongi
                           λnode, φnode, znode, Center, Face, Periodic, Bounded, Flat, volume_kernel_parameters,
                           OrthogonalSphericalShellGrid, topology
 using Oceananigans.Operators: Δxᶜᶠᶜ, Δzᶜᶠᶜ, Δyᶠᶜᶜ, Δzᶠᶜᶜ, Azᶜᶜᶜ, Azᶠᶜᶜ, Azᶜᶠᶜ, ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, intrinsic_vector,
-                              Δxᶜᶜᶜ, Δyᶜᶜᶜ, Δxᶠᶜᶜ, Δyᶜᶠᶜ, ℑxyᶠᶜᵃ, ℑxyᶜᶠᵃ
+                              Δxᶜᶜᶜ, Δyᶜᶜᶜ, Δxᶠᶜᶜ, Δyᶜᶠᶜ, ℑxyᶠᶜᵃ, ℑxyᶜᶠᵃ, ℑxyᶠᶠᵃ, ℑxyᶜᶜᵃ, Azᶠᶠᶜ, ∂xᶠᶜᶜ, ∂yᶜᶠᶜ
 using Oceananigans.BoundaryConditions: fill_halo_regions!, cache_boundary_conditions!,
                                        FieldBoundaryConditions, FluxBoundaryCondition
 using Oceananigans.Fields: Field, CenterField, interior, interpolate!, instantiated_location
@@ -70,7 +70,13 @@ using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_adve
 using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, compute_tendencies!,
                    dynamic_time_step!, ice_mass, default_sea_ice_boundary_conditions
 using ClimaSeaIce.SeaIceDynamics: SeaIceDynamics, SeaIceMomentumEquation, SemiImplicitStress, time_step_momentum!,
-                                  materialize_stress, update_external_stress!, explicit_τx, explicit_τy
+                                  materialize_stress, update_external_stress!, explicit_τx, explicit_τy,
+                                  implicit_τx_coefficient, implicit_τy_coefficient, x_f_cross_U_2D, y_f_cross_U_2D,
+                                  LandfastBasalStress, basal_stress_magnitude, update_free_surface!
+using ClimaSeaIce.Rheologies: ElastoViscoPlasticRheology, strain_rate_xx, strain_rate_yy, strain_rate_xy, ice_pressure,
+                              lateral_boundary_condition, initialize_rheology!, finalize_rheology!,
+                              evp_kernel_parameters, ∂ⱼ_σ₁ⱼ, ∂ⱼ_σ₂ⱼ, immersed_∂ⱼ_σ₁ⱼ, immersed_∂ⱼ_σ₂ⱼ, sum_of_forcing_u,
+                              sum_of_forcing_v, compute_substep_Δtᶠᶜᶜ, compute_substep_Δtᶜᶠᶜ
 using ClimaSeaIce.SeaIceThermodynamics: thermodynamic_time_step!, UniformThicknessDistribution
 
 using Adapt: Adapt
@@ -98,6 +104,7 @@ include("checkpointed_gradient.jl")
 include("step_jacobian.jl")
 include("calibration.jl")
 include("sea_ice_free_drift.jl")
+include("sea_ice_evp.jl")
 include("ocean_sea_ice_model.jl")
 
 end # module OMIPAdjoint
