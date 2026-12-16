@@ -3288,3 +3288,33 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     diagnostics kept in `adjoint/results/` (`plot_diagnosis_2026-12-16.jl`, `sea_ice_diagnosis_2026-12-16.jld2`).
   The result files the configs read are local copies under job-numbered names in `adjoint/results/`.
 - Vista 1238722 `EVP_nz40_7d` (eORCA1 × 40, EVP, 7 days, `83954efe`) is pending.
+- **Vista 1238722 `EVP_nz40_7d` (eORCA1 × 40, EVP, 112 steps, nothing frozen, new-ice change and drag floor; GH200,
+  63 min, compile 31.6 min, gradient 316.5 s, 70.2 GB): the reverse sweep overflows.** J 17.9007 (initial 16.8887),
+  shadow census clean, max|g| 2.645e284; the Taylor table is all zeros (the direction g/‖g‖ underflows), exit FAILED.
+  Largest ice-velocity adjoint at the traced steps 111, 96, 80, 64, 48, 32, 16, 0: 1e-5, 1e76, 1e168, 1e245, 1e275,
+  1e282, 1e286, 1e286, so about five decades per step over days 4–7 and less than one before; at step 96 more than
+  5000 Arctic ice cells hold adjoints above Float32's range (the daily snapshots are Float32, so they do not locate
+  it further). Free drift on the same mesh (1232681) stays near 1 through the sweep
+  (`adjoint_trace_orca_nz40_7day.png`, config `plot_adjoint_trace_orca_nz40_7day`). Results copied to the Mac as
+  `sea_ice_evp_orca_nz40_7day_unfrozen_1238722{,_adjoint_snapshots}.jld2`.
+- **The forward EVP is itself unstable at 1°; the adjoint reports it faithfully** (CPU, Kaimon, eORCA1 × 40 EVP from
+  the same config; numbers kept in `adjoint/results/evp_perturbation_growth_2026-12-16.jld2`):
+  - The substep's relaxation parameter is α = clamp(√(ζ π² Δt / (m Az)), 50, 300) (ClimaSeaIce's defaults, repeated
+    in `relaxation_parameter`), and the subcycle is stable only for α at or above the unclamped root. At 2° the root
+    never exceeds 99 over the first four steps; at 1° it reaches 400–650 and exceeds the cap of 300 in 30, 64, 43, 25
+    cells at steps 1–4 and in 88, 179, 270, 358, 486, 460 cells at steps 16, 32, …, 96 (of ~11 000 ice cells), which
+    is also when the sweep grows fastest.
+  - Twin runs from the state at step 96, one with its ice velocity changed by 4e-12 m/s (random, where there is
+    ice): the largest difference in ice velocity after one step is 2.4e-4 m/s (a factor 6e7, then it saturates at
+    2.6e-4 and 2.9e-4). At 2° the same change decays (3e-12 to 3e-13 m/s in one step).
+  - With the cap lifted (session-only method, α up to 2000) the same change reads 6.9e-12, 1.0e-11, 1.9e-11 after
+    steps 1–3 and 9.2e-9 after ten: the violent growth is the cap, and a slow growth of about 2.2 per step remains.
+    With the root's constant four times larger as well (α doubled above the minimum) it is 4.4e-10 after ten steps,
+    about 1.6 per step. That remainder is local: the eight largest differences after ten steps sit at 99–103°W,
+    68–70.5°N (the channels south of Victoria Island and M'Clintock Channel), compact ice (ℵ 0.99, h 0.6–1.8 m)
+    moving at 1–3 mm/s; the median difference over the ice is 5e-14 m/s. The landfast basal stress is zero there
+    (it acts in 18 cells of the mesh), so the remainder is the rheology itself in slow compact ice between coasts.
+  - The session's method was put back as the package has it (α(ζ = 1e13) = 300, α(ζ = 1e9) = 50 checked).
+  Not tried: more substeps, and a 7-day sweep with the cap lifted. Next step is the user's choice between lifting
+  the cap (and a larger constant) in the forward model, an approximate reverse sweep for the ice momentum, and free
+  drift at 1°.

@@ -1,0 +1,7 @@
+{
+  "_comment": "Largest adjoint in the traced 7-day sea ice sweeps on eORCA1 × 40 with nothing frozen: free drift (Vista 1232681) and EVP (Vista 1238722), whose sweep grows by about five decades per step.",
+  "runs": [["results/sea_ice_free_drift_orca_nz40_7day_unfrozen_1232681.jld2", "eORCA1 × 40 free drift"],
+           ["results/sea_ice_evp_orca_nz40_7day_unfrozen_1238722.jld2", "eORCA1 × 40 EVP"]],
+  "panels": [["Ice thickness", ["sea_ice.h"]], ["Ice velocity", ["sea_ice.u", "sea_ice.v"]], ["Ocean temperature", ["tracers.T"]]],
+  "output": "papers/figures/adjoint_trace_orca_nz40_7day.png"
+}
