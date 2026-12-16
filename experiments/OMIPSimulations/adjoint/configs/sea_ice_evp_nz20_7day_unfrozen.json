@@ -19,6 +19,6 @@
   "frozen_mixing": false,
   "frozen_buoyancy_gradients": false,
   "output": "results/sea_ice_evp_nz20_7day_unfrozen.jld2",
-  "taylor_h0": 0.1,
+  "taylor_h0": 0.01,
   "taylor_nh": 3
 }

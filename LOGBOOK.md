@@ -3251,3 +3251,20 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   speed the model responds linearly over three decades of h. The free-drift solver's closed form,
   u = uₑ − τ/√(ρₑ Cᴰ |τ|), has the same unbounded derivative at zero stress (the 1° free-drift rows of 1232681).
   Not done: a gradient of the floored model; the floor is a change to the forward model and is the user's call.
+- Minimum relative speed in the ice–ocean drag, in the package (user, 12-16; `96b4ff130`): the drag coefficient is
+  ρₑ Cᴰ √(|uₑ − u|² + u₀²) with u₀ = 1e-2 m/s (`minimum_relative_speed` on `evp_dynamics` and `free_drift_dynamics`),
+  in the EVP substep and in the free-drift balance, whose closed form becomes s² (s² − u₀²) = |τ|²/(ρₑ Cᴰ)² for
+  s = √(|uₑ − u|² + u₀²) (balance satisfied to round-off, the old formula at u₀ = 0). Mac CPU, 2° EVP: the strait
+  cells respond the same at h = 1e-5 and 1e-7 to three digits; J over three steps differs from the session-only
+  test by 3.6e-7, because marginal ice's free drift carries the floor too. 2° free drift: three steps, finite.
+- **LS6 3686346 `EVP_2deg_7d_floor` (2° × 20, EVP, 84 steps, nothing frozen, with the floor; 40.5 min, compile 24.9
+  min, 31.7 GB): the adjoint and finite differences agree within 2–7 % at h = 0.1–0.025, and to 1e-4 on the CPU at
+  h = 1e-3 and 1e-4.** Gradient finite, shadow census 0 of 18, J 18.9348871, max|g| 9.134e-5 (4.231e-3 without the
+  floor), gᵀd 9.82147e-4; Δf 1.015676e-4, 4.811639e-5, 2.294012e-5 at h = 0.1, 0.05, 0.025, which is 1.034, 0.980,
+  0.934 of h gᵀd; fitted slope 8.608e-4, rel_err 0.12, verdict MISMATCH, exit FAILED. Participation number 1410
+  (13 without the floor), 78 % of ‖g‖² in forcing slices 7 and later. Mac CPU, the same model (J 18.9348456), winds
+  along this gradient: ΔJ/h ÷ gᵀd at the end is 0.9988, 0.9344, 1.001, 1.0000, 0.9999 for h = 0.1, 0.025, 1e-2,
+  1e-3, 1e-4. So the gradient is right; the 0.934 at h = 0.025, the same on GPU and CPU, is a jump of ~1.6e-6 in J
+  on the last day at that step size (not located), and the job's three step sizes were too large for the check's
+  1e-3. No GPU rerun for the verdict; the config's Taylor steps now start from 1e-2.
+- New config `sea_ice_evp_orca_nz40_7day_unfrozen` (eORCA1 × 40, EVP, 112 steps, Taylor at h = 1e-2, 5e-3, 2.5e-3).
