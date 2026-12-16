@@ -211,6 +211,14 @@ function evp_velocity_step!(arch, grid, step!, velocity, args, halo_args)
     return nothing
 end
 
+# The viscosities and stresses are computed into the periodic and folded halos, as ClimaSeaIce does, but not south of
+# the closed boundary: the grid's metrics vanish there, the strain rates are 0/0 and their derivatives NaN.
+function evp_stress_parameters(grid)
+    Nx, Ny, _ = size(grid)
+    Hx, Hy, _ = halo_size(grid)
+    return KernelParameters(-Hx+2:Nx+Hx-1, 1:Ny+Hy-1)
+end
+
 # An odd and an even substep: v then u, and u then v (alternating leap-frog).
 function evp_substep_pair!(arch, grid, parameters, viscosity_args, stress_args, u, v, u_args, v_args, halo_args)
     evp_stresses!(arch, grid, parameters, viscosity_args, stress_args)
@@ -267,7 +275,7 @@ function SeaIceDynamics.time_step_momentum!(model, dynamics::NonsingularEVPMomen
     v_args = (common..., v_immersed_bc, τᵀ, τᴮ, dynamics.basal_stress, model.forcing.v)
 
     evp_substep_pairs!(grid, dynamics.solver.substeps ÷ 2,
-                       (arch, grid, evp_kernel_parameters(grid), viscosity_args, stress_args, u, v, u_args, v_args, halo_args))
+                       (arch, grid, evp_stress_parameters(grid), viscosity_args, stress_args, u, v, u_args, v_args, halo_args))
 
     finalize_rheology!(fields, rheology)
 
