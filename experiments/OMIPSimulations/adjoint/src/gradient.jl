@@ -392,12 +392,12 @@ $(TYPEDSIGNATURES)
 
 Taylor-remainder check of the compiled gradient `evaluate!` (from [`build_gradient`](@ref)) along
 the gradient direction: for `h = h0 / 2ⁱ`, `i = 0:nh-1`, compares `Δf = f(x₀ + h d) − f(x₀)` with
-`h gᵀd`. The slope `g` of `Δf = a + g h + q h²` through the three smallest `h` (free of a constant
-offset in `Δf` and of the curvature `q`) must match a non-zero `gᵀd` to `tolerance` ("GRADIENT VERIFIED").
+`h gᵀd`. The slope `g` of the cubic `Δf = g h + q h² + c h³` through the three smallest `h` must match a
+non-zero `gᵀd` to `tolerance` ("GRADIENT VERIFIED").
 Returns the rows and the verdict.
 """
 function taylor_remainder_check(model, evaluate!; h0 = 1.0, nh = 6, tolerance = 1e-3)
-    nh >= 3 || throw(ArgumentError("the quadratic fit needs nh ≥ 3 step sizes, got nh = $nh"))
+    nh >= 3 || throw(ArgumentError("the cubic fit needs nh ≥ 3 step sizes, got nh = $nh"))
     winds = wind_fields(model)
     x0 = control_vector(winds)
     set_control!(winds, x0)
@@ -423,7 +423,7 @@ Taylor-remainder check of the compiled gradient `evaluate!` with respect to the 
 [`taylor_remainder_check`](@ref) does along the wind gradient. Restores κ₀ and returns the rows and the verdict.
 """
 function eddy_diffusivity_taylor_check(model, evaluate!, name; h0, nh = 6, tolerance = 1e-3)
-    nh >= 3 || throw(ArgumentError("the quadratic fit needs nh ≥ 3 step sizes, got nh = $nh"))
+    nh >= 3 || throw(ArgumentError("the cubic fit needs nh ≥ 3 step sizes, got nh = $nh"))
     κ₀ = eddy_diffusivity(model, name)
     f0, g, _ = evaluate!()
     haskey(g, name) || throw(ArgumentError("the gradient has no $name; build the ocean with eddy_diffusivity_fields = true"))
@@ -451,10 +451,10 @@ function taylor_remainder(objective_at, f0, gd; h0, nh, tolerance)
         push!(rows, (; h, Δf, R1, rate))
         previous = R1
     end
-    # Only the smallest h: over a wide range of h the cubic and higher terms of the largest h dominate a fit.
+    # Only the smallest h: over a wide range of h the higher-order terms of the largest h dominate a fit.
     smallest = rows[end-2:end]
     hs = [r.h for r in smallest]
-    _, slope, _ = [ones(3) hs hs .^ 2] \ [r.Δf for r in smallest]
+    slope, _, _ = [hs hs .^ 2 hs .^ 3] \ [r.Δf for r in smallest]
     relative_error = abs(slope - gd) / max(abs(gd), eps())
     verified = gd != 0 && relative_error < tolerance   # a zero gradient gives d = 0, so Δf = 0 proves nothing
     @printf("  FD slope = %+.8e   adjoint gᵀd = %+.8e   rel_err = %.3e\n", slope, gd, relative_error)

@@ -77,7 +77,8 @@ using ClimaSeaIce.Rheologies: ElastoViscoPlasticRheology, strain_rate_xx, strain
                               lateral_boundary_condition, initialize_rheology!, finalize_rheology!,
                               ∂ⱼ_σ₁ⱼ, ∂ⱼ_σ₂ⱼ, immersed_∂ⱼ_σ₁ⱼ, immersed_∂ⱼ_σ₂ⱼ, sum_of_forcing_u, sum_of_forcing_v,
                               compute_substep_Δtᶠᶜᶜ, compute_substep_Δtᶜᶠᶜ
-using ClimaSeaIce.SeaIceThermodynamics: thermodynamic_time_step!, UniformThicknessDistribution
+using ClimaSeaIce.SeaIceThermodynamics: SeaIceThermodynamics, thermodynamic_time_step!, UniformThicknessDistribution,
+                                        ProportionalEvolution, concentration_thermodynamic_step
 
 using Adapt: Adapt
 using KernelAbstractions: @kernel, @index

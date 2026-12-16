@@ -9,6 +9,20 @@
 const OceanSeaIceAdjointModel = EarthSystemModel{<:Any, <:Any, <:Any, <:Simulation{<:SeaIceModel}}
 
 """
+    ConsolidatedNewIce(margin)
+
+ClimaSeaIce's `ProportionalEvolution` of the ice concentration, with ice that freezes over open water forming at the
+thickness `hᶜ (1 + margin)`, for `hᶜ` the consolidation thickness.
+"""
+struct ConsolidatedNewIce{FT}
+    margin :: FT
+end
+
+# New ice at hᶜ itself has h = hᶜ to round-off, which then decides every `h ≥ hᶜ`.
+@inline SeaIceThermodynamics.concentration_thermodynamic_step(evolution::ConsolidatedNewIce, ∂t_𝓋, ℵⁿ, hⁿ, hᶜ, Δt) =
+    concentration_thermodynamic_step(ProportionalEvolution(), ∂t_𝓋, ℵⁿ, hⁿ, hᶜ * (1 + evolution.margin), Δt)
+
+"""
 $(TYPEDSIGNATURES)
 
 The sea ice simulation on `grid` above `ocean`, with thickness and concentration from ECCO4's monthly mean for
@@ -31,6 +45,7 @@ function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_sali
                                  advection = dynamics == :none ? nothing : UpwindBiased(order = 1),
                                  ice_salinity,
                                  internal_heat_flux = ConductiveFlux(FT; conductivity = 2, itd_shape),
+                                 concentration_evolution = ConsolidatedNewIce(FT(1e-8)),
                                  snow_thermodynamics = nothing)
 
     for (field, name) in ((sea_ice.model.ice_thickness, :sea_ice_thickness),
