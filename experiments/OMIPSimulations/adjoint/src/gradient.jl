@@ -12,24 +12,15 @@
 $(TYPEDSIGNATURES)
 
 Compile options for the gradient: kernel raising on, `reshape_propagate = :none` and
-`transpose_propagate = :up` by default. At least one propagation option must be `:up`. Other keywords,
-such as `excluded_passes`, go to `Reactant.CompileOptions`.
+`transpose_propagate = :up` by default. At least one propagation option must be `:up`. Traced loops of at most
+`unroll_threshold` iterations are unrolled; by default every loop stays rolled. Other keywords, such as
+`excluded_passes`, go to `Reactant.CompileOptions`.
 """
-function adjoint_compile_options(; reshape_propagate = :none, transpose_propagate = :up, kw...)
+function adjoint_compile_options(; reshape_propagate = :none, transpose_propagate = :up, unroll_threshold = 0, kw...)
     transpose_propagate == :up || reshape_propagate == :up ||
         throw(ArgumentError("one of transpose_propagate and reshape_propagate must be :up"))
-    return Reactant.CompileOptions(; raise = true, raise_first = true, transpose_propagate, reshape_propagate, kw...)
-end
-
-# Keep every traced loop rolled while compiling (Reactant unrolls loops shorter than its threshold).
-function with_while_unroll_threshold(f, threshold)
-    old = Reactant.Compiler.WHILE_UNROLL_THRESHOLD[]
-    Reactant.Compiler.WHILE_UNROLL_THRESHOLD[] = threshold
-    try
-        return f()
-    finally
-        Reactant.Compiler.WHILE_UNROLL_THRESHOLD[] = old
-    end
+    return Reactant.CompileOptions(; raise = true, raise_first = true, transpose_propagate, reshape_propagate,
+                                   unroll_threshold, kw...)
 end
 
 host_number(x::Number) = x
@@ -240,11 +231,9 @@ the snapshot `state` and returns the objective as a host number. `unroll_steps` 
 trace time instead of tracing one loop.
 """
 function build_primal(model, state, obj; n_steps, Δt, compile_options = adjoint_compile_options(),
-                      while_unroll_threshold = 0, unroll_steps = false)
+                      unroll_steps = false)
     window = window_function(unroll_steps)
-    compiled = with_while_unroll_threshold(while_unroll_threshold) do
-        @compile compile_options = compile_options window(model, obj, n_steps, Δt)
-    end
+    compiled = @compile compile_options = compile_options window(model, obj, n_steps, Δt)
     return () -> (restore_state!(model, state); host_number(compiled(model, obj, n_steps, Δt)))
 end
 
@@ -257,12 +246,10 @@ the wind gradient from [`wind_gradient`](@ref) and the full shadow model (for [`
 `unroll_steps` unrolls the steps at trace time instead of tracing one loop.
 """
 function build_gradient(model, state, obj; n_steps, Δt, compile_options = adjoint_compile_options(),
-                        while_unroll_threshold = 0, unroll_steps = false)
+                        unroll_steps = false)
     window = window_function(unroll_steps)
-    compiled = with_while_unroll_threshold(while_unroll_threshold) do
-        dmodel = make_zero(model)
-        @compile compile_options = compile_options gradient_core!(window, model, dmodel, obj, n_steps, Δt)
-    end
+    compiled = @compile(compile_options = compile_options,
+                        gradient_core!(window, model, make_zero(model), obj, n_steps, Δt))
     function evaluate!()
         restore_state!(model, state)
         dmodel = make_zero(model)      # fresh zero shadows each call; `make_zero!` does not trace

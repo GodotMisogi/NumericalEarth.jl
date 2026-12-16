@@ -30,8 +30,7 @@
 # ==============================================================================
 
 using OMIPAdjoint
-using OMIPAdjoint: omip_adjoint_grid, omip_adjoint_ocean, omip_adjoint_forcing, ocean_model,
-                   window_function, with_while_unroll_threshold
+using OMIPAdjoint: omip_adjoint_grid, omip_adjoint_ocean, omip_adjoint_forcing, ocean_model, window_function
 using NumericalEarth: OceanOnlyModel
 using NumericalEarth.EarthSystemModels: default_sea_ice
 using NumericalEarth.EarthSystemModels.InterfaceComputations: ComponentInterfaces
@@ -87,7 +86,8 @@ if haskey(P, "xla_debug_options")
     haskey(debug, :xla_dump_to) && (debug[:xla_dump_to] = joinpath(@__DIR__, debug[:xla_dump_to]))
     option_overrides[:xla_debug_options] = (; debug...)
 end
-compile_options = adjoint_compile_options(; option_overrides...)
+unroll_threshold = get(P, "while_unroll_threshold", 0)
+compile_options = adjoint_compile_options(; unroll_threshold, option_overrides...)
 
 build = Dict{String, Any}()
 function timed_build(f, name)
@@ -155,7 +155,6 @@ end
 
 include("mlir_diagnostics.jl")
 time_passes[] = get(P, "pass_timing", false)
-unroll_threshold = get(P, "while_unroll_threshold", 0)
 
 # XLA code generation of an optimized module, as in `Reactant.Compiler.compile_xla`.
 function xla_compile(mod, fn, compile_options)
@@ -188,10 +187,9 @@ function attribute(variant, mode)
         MLIR.IR.DUMP_MLIR_ALWAYS[] = true
     end
     MLIR.IR.@dispose ctx = Reactant.ReactantContext() begin
-        (mod, fn), mlir_seconds, mlir_julia = with_while_unroll_threshold(unroll_threshold) do
+        (mod, fn), mlir_seconds, mlir_julia =
             timed_stage(() -> Reactant.Compiler.compile_mlir(ctx, f, args; compile_options,
                                                              drop_unsupported_attributes = true))
-        end
         MLIR.IR.DUMP_MLIR_ALWAYS[] = false
         stamp(@sprintf("%-7s %-8s mlir %8.1f s (Julia compile %7.1f s)", variant, mode, mlir_seconds, mlir_julia))
         passes = print_pipeline_times(stdout, mlir_seconds)

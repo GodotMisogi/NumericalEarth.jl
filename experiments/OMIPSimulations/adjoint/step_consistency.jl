@@ -12,8 +12,7 @@
 # ==============================================================================
 
 using OMIPAdjoint
-using OMIPAdjoint: device_arrays, refresh_diagnostics!, restore_state!, host_number, with_while_unroll_threshold,
-                   skip_in_checkpoint
+using OMIPAdjoint: device_arrays, refresh_diagnostics!, restore_state!, host_number, skip_in_checkpoint
 using Oceananigans
 using Oceananigans.Architectures: ReactantState
 using Oceananigans.TimeSteppers: time_step!
@@ -107,10 +106,8 @@ windows = Dict(n => build_primal(model, state, obj; n_steps = n, Δt, compile_op
 numbers_windows = model_paths(model).numbers
 print_number_changes("after compiling the windows", numbers_built, numbers_windows)
 
-thunks = with_while_unroll_threshold(0) do
-    (refresh = @compile(compile_options = options, refresh_diagnostics!(model)),
-     step = @compile(compile_options = options, time_step!(model, Δt)))
-end
+thunks = (refresh = @compile(compile_options = options, refresh_diagnostics!(model)),
+          step = @compile(compile_options = options, time_step!(model, Δt)))
 numbers_thunks = model_paths(model).numbers
 print_number_changes("after compiling refresh and step", numbers_windows, numbers_thunks)
 stamp("compiled")

@@ -293,9 +293,10 @@ if any(in(stages), reactant_stages)
     freeze_buoyancy_gradients!(frozen_gradients)
     freeze_convective_flux!(get(P, "frozen_convective_flux", false))
     freeze_small_tke!(get(P, "small_tke_gradient_threshold", 0.0))
-    options = haskey(P, "excluded_passes") ? adjoint_compile_options(; excluded_passes = String.(P["excluded_passes"])) :
-                                             adjoint_compile_options()
-    while_unroll_threshold = get(P, "while_unroll_threshold", 0)
+    unroll_threshold = get(P, "while_unroll_threshold", 0)
+    options = haskey(P, "excluded_passes") ?
+        adjoint_compile_options(; unroll_threshold, excluded_passes = String.(P["excluded_passes"])) :
+        adjoint_compile_options(; unroll_threshold)
     unroll_steps = get(P, "unroll_steps", false)
 
     t0 = time()
@@ -316,7 +317,7 @@ end
 
 if :primal in stages
     t0 = time()
-    primal! = build_primal(model, state, obj; n_steps, Δt, compile_options = options, while_unroll_threshold, unroll_steps)
+    primal! = build_primal(model, state, obj; n_steps, Δt, compile_options = options, unroll_steps)
     stamp("primal window compiled in ", elapsed(t0))
     t1 = time(); J1 = primal!(); stamp(@sprintf("primal 1: %s %.4f %s in %s", objective_name, J1, objective_units, elapsed(t1)))
     t2 = time(); J2 = primal!(); stamp(@sprintf("primal 2: %s %.4f %s in %s, repeat |ΔJ| %.2e", objective_name, J2, objective_units, elapsed(t2), abs(J2 - J1)))
@@ -334,7 +335,7 @@ end
 if :fd_scan in stages
     if average_steps > 1
         t0 = time()
-        thunks = compile_checkpointed_thunks(model, obj; Δt, compile_options = options, while_unroll_threshold)
+        thunks = compile_checkpointed_thunks(model, obj; Δt, compile_options = options)
         stamp("checkpointed steps compiled in ", elapsed(t0))
         objective! = () -> window_average_objective!(thunks, model, state, obj; n_steps, Δt, average_steps)
     else
@@ -389,11 +390,10 @@ if :gradient in stages
     save_final_state(model) = (results["final_state"] = forward_state(model, rows); nothing)
     adjoint_trace = build_adjoint_trace(setup.cpu_grid)
     evaluate! = checkpoints === nothing ?
-        build_gradient(model, state, obj; n_steps, Δt, compile_options = options, while_unroll_threshold, unroll_steps) :
+        build_gradient(model, state, obj; n_steps, Δt, compile_options = options, unroll_steps) :
         build_checkpointed_gradient(model, state, obj; n_steps, Δt, checkpoints, average_steps, adjoint_damping,
                                     adjoint_trace, split_stages = get(P, "split_stages", false),
-                                    compile_options = options, while_unroll_threshold,
-                                    at_window_end = save_final_state)
+                                    compile_options = options, at_window_end = save_final_state)
     compile_seconds = time() - t0
     stamp(@sprintf("COMPILED %d-step gradient in %.1f min", n_steps, compile_seconds / 60))
 
@@ -469,8 +469,7 @@ end
 if :step_jacobian in stages
     t0 = time()
     jacobian = step_adjoint_growth(model, state; steps = P["jacobian_steps"], iterations = P["jacobian_iterations"], Δt,
-                                   compile_options = options, while_unroll_threshold,
-                                   split_stages = get(P, "split_stages", false))
+                                   compile_options = options, split_stages = get(P, "split_stages", false))
     for r in jacobian
         n = length(r.growth)
         stamp(@sprintf("step %d: growth per step %.4g after %d iterations (previous %.4g)", r.step, r.growth[n], n,
@@ -486,8 +485,7 @@ if :step_dot in stages
     scales = Dict(Symbol(k) => Float64(v) for (k, v) in P["dot_scales"])
     epsilons = Tuple(Float64.(P["dot_epsilons"]))
     results["step_dot"] = step_dot_products(model, state; steps = P["dot_steps"], Δt, scales, names = Tuple(keys(scales)),
-                                            epsilons, gc_every = get(P, "dot_gc_every", 20), compile_options = options,
-                                            while_unroll_threshold)
+                                            epsilons, gc_every = get(P, "dot_gc_every", 20), compile_options = options)
     stamp("step dot-product stage in ", elapsed(t0))
     save_results()
 end

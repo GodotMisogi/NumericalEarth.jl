@@ -135,10 +135,8 @@ MPI.Barrier(comm)
 if "step" in P["stages"]
     options = adjoint_compile_options()
     global start = time()
-    refresh, step = OMIPAdjoint.with_while_unroll_threshold(0) do
-        (Reactant.@compile(compile_options = options, OMIPAdjoint.refresh_diagnostics!(model)),
-         Reactant.@compile(compile_options = options, OMIPAdjoint.window_step!(model, Δt)))
-    end
+    refresh = Reactant.@compile(compile_options = options, OMIPAdjoint.refresh_diagnostics!(model))
+    step = Reactant.@compile(compile_options = options, OMIPAdjoint.window_step!(model, Δt))
     say(@sprintf("refresh and step compiled in %.0f s", time() - start))
     check_messages("step")
     refresh(model)

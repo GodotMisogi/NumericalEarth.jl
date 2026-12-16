@@ -45,13 +45,12 @@ function power_iteration!(apply!, dmodel, arrays, iterations)
 end
 
 # The diagnostic refresh, one time step, and the pieces the step is reversed in with their reverse passes, compiled.
-function compile_step_thunks(model; Δt, compile_options, while_unroll_threshold, split_stages = false)
-    return with_while_unroll_threshold(while_unroll_threshold) do
-        dmodel = make_zero(model)
-        step = @compile(compile_options = compile_options, time_step!(model, Δt))
-        stages, reverse_stages = compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
-        (; refresh = @compile(compile_options = compile_options, refresh_diagnostics!(model)), step, stages, reverse_stages)
-    end
+function compile_step_thunks(model; Δt, compile_options, split_stages = false)
+    dmodel = make_zero(model)
+    step = @compile(compile_options = compile_options, time_step!(model, Δt))
+    stages, reverse_stages = compile_step_pieces(model, dmodel, step; Δt, split_stages, compile_options)
+    refresh = @compile(compile_options = compile_options, refresh_diagnostics!(model))
+    return (; refresh, step, stages, reverse_stages)
 end
 
 # The reverse pass of one step from the state `x`, piece by piece; each piece is reversed from its own input.
@@ -82,10 +81,10 @@ its own, which needs less device memory. Returns one named tuple per step: the s
 the per-field summaries and the final shadow velocities and tracers (arrays with halos).
 """
 function step_adjoint_growth(model, state; steps, iterations, Δt, compile_options = adjoint_compile_options(),
-                             while_unroll_threshold = 0, split_stages = false)
+                             split_stages = false)
     (!isempty(steps) && issorted(steps) && first(steps) >= 0) ||
         throw(ArgumentError("steps must be nonnegative and ascending, got $steps"))
-    thunks = compile_step_thunks(model; Δt, compile_options, while_unroll_threshold, split_stages)
+    thunks = compile_step_thunks(model; Δt, compile_options, split_stages)
     arrays = device_arrays(model)
     restore_state!(model, state)
     thunks.refresh(model)
@@ -145,10 +144,10 @@ on the way. Returns the rows, one named tuple per step, input field and `ε`, an
 state xₛ and of λ̄ in the fields `names`.
 """
 function step_dot_products(model, state; steps, Δt, scales, names = (:u, :v, :T, :S, :e), epsilons = (1, 1/4, 1/16),
-                           gc_every = 20, compile_options = adjoint_compile_options(), while_unroll_threshold = 0)
+                           gc_every = 20, compile_options = adjoint_compile_options())
     (!isempty(steps) && issorted(steps) && first(steps) >= 0) ||
         throw(ArgumentError("steps must be nonnegative and ascending, got $steps"))
-    thunks = compile_step_thunks(model; Δt, compile_options, while_unroll_threshold)
+    thunks = compile_step_thunks(model; Δt, compile_options)
     arrays = device_arrays(model)
     restore_state!(model, state)
     thunks.refresh(model)

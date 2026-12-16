@@ -103,9 +103,9 @@ reusing the forward window of the last `misfit!` at the same `x`; `means!(x)` re
 `n_steps`, `checkpoints` and `average_steps` are those of [`checkpointed_gradient`](@ref).
 """
 function build_eddy_calibration(model, state, observations; Δt, n_steps, average_steps, checkpoints,
-                                compile_options = adjoint_compile_options(), while_unroll_threshold = 0)
+                                compile_options = adjoint_compile_options())
     weights = TracerWeights(model)
-    thunks = compile_checkpointed_thunks(model, weights; Δt, compile_options, while_unroll_threshold)
+    thunks = compile_checkpointed_thunks(model, weights; Δt, compile_options)
     sz = size(ocean_model(model).grid)
     sums = (T = Reactant.to_rarray(zeros(sz)), S = Reactant.to_rarray(zeros(sz)))
     accumulate = @compile compile_options = compile_options accumulate_tracers!(sums, model)
