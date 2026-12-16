@@ -3218,3 +3218,36 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   determined: whether the adjoint's slope is that of a feature narrower than h ~ 1e-4 (as CATKE's step in the
   2-step gradient is, and the start from e = 0 at rest makes such features) or wrong; the CPU and GPU runs are on
   different sides of some of the new-ice tests, so the CPU cannot settle it for the GPU's gradient.
+- New ice above the consolidation thickness, in the package (`29fce2e39`, `81b4d2924`): `sea_ice_simulation` takes
+  `concentration_evolution` and forwards it to the slab thermodynamics (default unchanged), and OMIPAdjoint's sea
+  ice uses `ConsolidatedNewIce(1e-8)`, ClimaSeaIce's proportional evolution with new ice at hᶜ(1 + 1e-8). On the
+  Mac CPU the 2° EVP model built by the package equals the session-only test bit for bit over three steps.
+- Taylor fit pinned at the origin (`81b4d2924`): the slope is that of the cubic through Δf(0) = 0 and the three
+  smallest h, in place of the quadratic with a free intercept. Exact on a synthetic cubic. Earlier verdicts in this
+  logbook are from the old fit.
+- LS6 3685509 `EVP_2deg_7d_newice` (the 2° × 20 seven-day EVP gradient again with both changes, Taylor steps from
+  1e-2; 39 min, compile 24.0 min, 30.8 GB): gradient finite, shadow census 0 of 18, J 18.9348933, max|g| 4.231e-3,
+  gᵀd 1.24843e-2; Δf 9.196e-7, 5.339e-7, 1.280e-7 at h = 1e-2, 5e-3, 2.5e-3, which is 0.0074, 0.0086, 0.0041 of
+  h gᵀd. MISMATCH, as before. The gradient is the same one: cosine 0.9995 with 3684519's, the same five forcing
+  columns, slices 1–3 with 93 % of ‖g‖².
+- Why the adjoint's slope is far above the finite response (Mac CPU, 2° EVP with the new-ice change, winds along
+  3684519's gradient): two cells of a one-cell-wide strait in the Canadian Archipelago, (120, 59) at 257.5°E 71.3°N
+  (153 m deep, ice 1.9 m at ℵ 0.97) and (121, 59) (19 m deep, ice 0.12 m at ℵ 0.56), exchange ice. The ice velocity
+  on the face between them is 1.5e-4 m/s after step 3 and 7.6e-4 after step 4, and it changes by −0.55 and −1.39
+  m/s per unit h (the wind changes by at most ~0.5 m/s per unit h; the usual ice response is ~2 % of the wind).
+  From step 4 the two cells' ℵh change by +0.06 and −0.06 m per unit h, then ±0.22, ±0.16, the same at h = 1e-5
+  and 1e-7 to 1.5 % (step 4), 0.2 % (step 5), 20 % (step 6). The ice–ocean drag is quadratic, coefficient
+  ρₑ Cᴰ |uₑ − u| with no floor, so the velocity's response to a stress change is ~1/(ρₑ Cᴰ |uₑ − u|): at 1.5e-4
+  m/s that is ~600 m/s per N m⁻², the size seen. The linearization holds while the velocity change is small
+  against 1.5e-4 m/s, i.e. for h below ~1e-4; the ocean starts from rest, so |uₑ − u| is small wherever the ice
+  is slow. This is the "second scatter" of the previous entry: a real response of order gᵀd with a sign that
+  depends on h, not noise.
+- Session-only test, not in the package: the drag coefficient as ρₑ Cᴰ √(|uₑ − u|² + (1e-2 m/s)²). The two cells'
+  response drops to ±0.005–0.014 m per unit h and is the same at h = 1e-5 and 1e-7 to three digits at each of the
+  first eight steps; over 7 days ΔJ/h (in units of 3684519's gᵀd) at the end is 0.0122, 0.0124, 0.0132 for h =
+  1e-2, 1e-3, 1e-5, against 0.0135, 0.0191, −0.465 without the floor. J at the end changes by 1.3e-5 (7e-7 of J).
+  The session's methods were put back (J over six steps equal to before, bit for bit). So the seven-day adjoint
+  slope is the exact derivative of a response that holds only for h below ~1e-4, and with a floor on the relative
+  speed the model responds linearly over three decades of h. The free-drift solver's closed form,
+  u = uₑ − τ/√(ρₑ Cᴰ |τ|), has the same unbounded derivative at zero stress (the 1° free-drift rows of 1232681).
+  Not done: a gradient of the floored model; the floor is a change to the forward model and is the user's call.
