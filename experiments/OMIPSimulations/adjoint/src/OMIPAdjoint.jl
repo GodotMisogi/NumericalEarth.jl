@@ -22,7 +22,7 @@ using Oceananigans.Architectures: CPU, ReactantState, architecture, child_archit
                                   convert_to_device, AbstractArchitecture
 using Oceananigans.Grids: AbstractGrid, ExponentialDiscretization, LatitudeLongitudeGrid, inactive_node, peripheral_node,
                           λnode, φnode, znode, Center, Face, Periodic, Bounded, Flat, volume_kernel_parameters,
-                          OrthogonalSphericalShellGrid, topology
+                          OrthogonalSphericalShellGrid, topology, halo_size
 using Oceananigans.Operators: Δxᶜᶠᶜ, Δzᶜᶠᶜ, Δyᶠᶜᶜ, Δzᶠᶜᶜ, Azᶜᶜᶜ, Azᶠᶜᶜ, Azᶜᶠᶜ, ℑxᶠᵃᵃ, ℑyᵃᶠᵃ, intrinsic_vector,
                               Δxᶜᶜᶜ, Δyᶜᶜᶜ, Δxᶠᶜᶜ, Δyᶜᶠᶜ, ℑxyᶠᶜᵃ, ℑxyᶜᶠᵃ, ℑxyᶠᶠᵃ, ℑxyᶜᶜᵃ, Azᶠᶠᶜ, ∂xᶠᶜᶜ, ∂yᶜᶠᶜ
 using Oceananigans.BoundaryConditions: fill_halo_regions!, cache_boundary_conditions!,
@@ -41,7 +41,7 @@ using Oceananigans.TurbulenceClosures: TurbulenceClosures, ExplicitTimeDiscretiz
 using Oceananigans.TurbulenceClosures.TKEBasedVerticalDiffusivities: FlavorOfCATKE
 using Oceananigans.Models.HydrostaticFreeSurfaceModels: HydrostaticFreeSurfaceModel
 using Oceananigans.TimeSteppers: TimeSteppers, Clock, time_step!, update_state!, tick!, rk_substep!, cache_current_fields!
-using Oceananigans.Utils: configure_kernel, launch!
+using Oceananigans.Utils: configure_kernel, launch!, KernelParameters
 using Oceananigans.Models.HydrostaticFreeSurfaceModels.SplitExplicitFreeSurfaces:
     SplitExplicitFreeSurfaces, SplitExplicitFreeSurface, ExtendedHalos,
     _split_explicit_barotropic_velocity!, _split_explicit_free_surface!
@@ -75,8 +75,8 @@ using ClimaSeaIce.SeaIceDynamics: SeaIceDynamics, SeaIceMomentumEquation, SemiIm
                                   LandfastBasalStress, basal_stress_magnitude, update_free_surface!
 using ClimaSeaIce.Rheologies: ElastoViscoPlasticRheology, strain_rate_xx, strain_rate_yy, strain_rate_xy, ice_pressure,
                               lateral_boundary_condition, initialize_rheology!, finalize_rheology!,
-                              evp_kernel_parameters, ∂ⱼ_σ₁ⱼ, ∂ⱼ_σ₂ⱼ, immersed_∂ⱼ_σ₁ⱼ, immersed_∂ⱼ_σ₂ⱼ, sum_of_forcing_u,
-                              sum_of_forcing_v, compute_substep_Δtᶠᶜᶜ, compute_substep_Δtᶜᶠᶜ
+                              ∂ⱼ_σ₁ⱼ, ∂ⱼ_σ₂ⱼ, immersed_∂ⱼ_σ₁ⱼ, immersed_∂ⱼ_σ₂ⱼ, sum_of_forcing_u, sum_of_forcing_v,
+                              compute_substep_Δtᶠᶜᶜ, compute_substep_Δtᶜᶠᶜ
 using ClimaSeaIce.SeaIceThermodynamics: thermodynamic_time_step!, UniformThicknessDistribution
 
 using Adapt: Adapt

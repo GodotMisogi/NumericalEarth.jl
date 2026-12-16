@@ -3111,3 +3111,33 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   7200 s): finite, max h 4.69 m steady, ice speeds below 0.85 m s⁻¹; the largest per-step changes of h (1.5 m) are
   in cells with ℵ ~ 1e-11, where h carries no volume.
 - Resubmitted with `stages` "cpu,gradient" and Taylor at h = 1/16, 1/32, 1/64 only.
+- **1232681 `FD_nz40_7d` (eORCA1 × 40, free drift, 112 steps, nothing frozen; GH200, 73 min): the gradient is finite
+  but finite differences along it do not follow it.** J 17.9720923 (initial 16.8887), shadow census clean, max|g|
+  6.986e-4, gᵀd = ‖g‖₂ = 2.5528e-3. Δf / (h gᵀd) is 0.03 at h = 1, 0.03–0.07 down to 1/16, 0.13 at 1/32, negative
+  at 1/64 and 0.10 at 1/128; Δf sits near 1e-5 from h = 1/8 to 1/32 whatever h is. Verdict MISMATCH (the fitted FD
+  slope has the wrong sign), exit FAILED. Compile 29.7 min, gradient 279 s (2.5 s per step with 10 checkpoints),
+  eight forward runs about 3.7 min each.
+- Where the gradient is (result file copied to the Mac's scratchpad, read in Kaimon): of 13.1 M wind entries
+  (640 × 320 × 64 slices, u and v) the participation number Σg²)²/Σg⁴ is 66; 10 entries carry 32 % of ‖g‖², 100
+  carry 61 %, and 10 JRA55 columns carry 60 %. The patch is off Labrador, 56–57°N, 298–300°E, slices 33–39 (hours
+  96–117 of 168); at the peak column the magnitude climbs 1.2e-4 → 7.0e-4 over slices 33–38 and drops to 3.4e-6 at
+  slice 40. The wind there is 5–6 m s⁻¹ (median of the band 4.6), so this is not the free-drift balance's
+  1/√|τ| at calm wind. Not determined: whether this is the true derivative next to a switch that happens there near
+  hour 117 (finite changes then saturate, as in findings 38–39) or an adjoint error. At 2° the same check was within
+  1 % (finding 45). No further finite differences run (user's instruction); the cheap next look is the forward
+  state at that place and time.
+- **3684267 `EVP_2deg` COMPLETED (LS6 A100, 44 min): the EVP gradient passes its Taylor check at 2°.** 2° × 20, 2 steps
+  of 7200 s, 150 EVP substeps as one loop of 75 pairs, nothing frozen, unsplit reverse step. J 18.2236384 (CPU twin
+  18.2236 to the digits printed), repeat exact (|ΔJ| 0, max|Δg| 1.7e-21: the stresses in the window state fix the
+  7.7e-6 of 3684228), max|g| 4.687e-5, gᵀd 1.56006467e-4, FD slope 1.56006761e-4, 1.9e-6, remainder rates 3.95 and
+  3.99 at h = 1/16, 1/32, 1/64. Compile 24.6 min (step 408 s, its reverse 856 s; the free-drift 2° reference on a
+  GH200 took 228 and 824 s), gradient call 64.9 s then 2.6 s, 30.8 GB on the device.
+- Its shadow census is not clean: `sea_ice.h`, `ℵ`, `u` hold 1260 NaN and `v` 1620, all at dry points, none at wet
+  ones. Cause (Mac CPU model): the metrics (Az, Δx, Δy) are zero in the six southernmost halo rows of the tripolar
+  grid, and ClimaSeaIce's halo-inclusive range `evp_kernel_parameters` computes the strain rates there as 0/0, so ζ
+  and Δ are NaN in 7 halo rows × 194 (1358 values each) in the forward too, in ClimaSeaIce's solver as in ours;
+  nothing in the interior reads them, but their derivatives are NaN. Our stress kernels now run over
+  `evp_stress_parameters`: the same range in x and to the folded north, from row 1 in y.
+- CPU comparison rerun with `evp_stress_parameters` (Mac, Kaimon, 2° × 8): one momentum step still equals
+  ClimaSeaIce's in the interior (u 1.1e-16 of 0.59, v 5.6e-17, σ₁₁ 7.3e-12 of 7.1e4, σ₂₂ 2.0e-11, σ₁₂ 1.8e-12, α
+  2.1e-13 of 300), and no auxiliary field holds a non-finite value, halos included (1358 NaN each in ζ and Δ before).
