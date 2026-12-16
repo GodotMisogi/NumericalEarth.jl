@@ -3144,3 +3144,16 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - Pushed `27009f9b8`; shared TACC checkout on it. Submitted Vista 1233538 `EVP_nz40`
   (`sea_ice_evp_orca_nz40_2step_checkpointed`: eORCA1 × 40, EVP, split stages, 2-step gradient, three Taylor steps
   from h = 1/8192); its shadow census tests the stress range on the eORCA1 fold.
+- **1233538 `EVP_nz40` (eORCA1 × 40, EVP, 2 steps, split stages; GH200, 42 min): runs, repeats exactly, shadow census
+  clean (0 of 18: the stress range fixes the NaN on the eORCA1 fold too); Taylor short of the tolerance.** J
+  16.9144293 (free drift 16.9143440), max|g| 1.044e-4, gᵀd 1.51269193e-4, FD slope 1.50743173e-4, 3.5e-3 against the
+  1e-3 tolerance, so marked MISMATCH and FAILED; remainder rates 3.87 and 3.93 at h = 1/8192, 1/16384, 1/32768.
+  The fitted slope's error falls as the steps do (1.26 % with the three smallest of 1231513 down to 6.1e-5, 0.35 %
+  here down to 3.1e-5), about fourfold per halving, which is what a third-order term leaves in the quadratic fit; not
+  run further. Compile 30.7 min (step 383 s; stages 97, 92, 114 s; reverses 321, 302, 402 s: the free-drift ones
+  were 330, 308, 359 s), gradient call 110 s then 12.4 s (free drift 10.7 s).
+- The 2-step gradient at 40 levels is the same with EVP and free drift (max|g|, gᵀd to three digits, the remainders
+  at equal h to four), so its sharp curvature is not from the ice dynamics. Where it is (EVP result read on the Mac):
+  two forcing columns at 57.0°N, 270.0–270.6°E, the southwest coast of Hudson Bay, in the first slice, carry 91 % of
+  ‖g‖² (one of them 70 %); the Labrador patch of the 7-day run is sixth. Not examined: what the ocean cell under
+  those columns is (depth, ice, distance from freezing).
