@@ -3352,3 +3352,17 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   `sea_ice_free_drift_orca_nz40_7day_frozen_mixing`, `2223faebc`): as 1241774 with `frozen_mixing` true, to test
   whether CATKE's sensitivity off Labrador is what breaks the unfrozen gradient. Its Taylor check measures the
   frozen-mixing approximation against the full forward model.
+- **Vista 1244984 `FD_nz40_7d_frozenmix` (as 1241774 with `frozen_mixing` true, `2223faebc`; 58 min, compile
+  30.4 min, gradient 282.6 s): the growth is gone, the Taylor check is undecided.** J 17.9720508, census clean,
+  max|g| 1.399e-3 (unfrozen 5.7e-2), gᵀd 1.596e-3 (unfrozen 0.407). Δf at h = 1e-2, 5e-3, 2.5e-3 is 2.46e-6,
+  3.02e-6, 4.05e-6 against h gᵀd of 1.6e-5, 8.0e-6, 4.0e-6: within a factor 1–6 but rising as h falls, so J is
+  not linear along this direction at these steps. Verdict MISMATCH, exit FAILED.
+  - Sweep trace, log10 of the largest adjoint at steps 96, 64, 32, 16, 0: ice thickness -2.3, -1.9, -2.0, -2.1,
+    -2.2; ice concentration -1.7, -0.9, -0.2, -1.1, -1.9; ocean temperature -3.1 throughout; CATKE's energy zero.
+    Nothing grows backward in time.
+  - The gradient is nearly a point: participation number 1.3, 90 % of ‖g‖² in ten wind entries; the largest are
+    forcing columns 342–343, rows 296–297, slice 34 (about 168°W, 76°N, hour 102) and column 530, rows 295–296,
+    slice 19 (about 62°W, 76°N, hour 57). Not located on the model mesh or explained yet.
+  - Reading: CATKE's sensitivity is what made the unfrozen gradient a thousand times too large off Labrador.
+    Whether the frozen-mixing gradient is right is open; both runs' Δf are 2–6e-6 whatever the step.
+  Results copied to the Mac as `sea_ice_free_drift_orca_nz40_7day_frozen_mixing_1244984{,_adjoint_snapshots}.jld2`.
