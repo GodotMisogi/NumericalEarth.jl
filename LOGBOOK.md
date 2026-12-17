@@ -3348,3 +3348,7 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     ocean temperature -1.3, -1.3, 0.3, 1.2, 1.2; CATKE's energy 2.0, 2.9, 3.0, 5.6, 9.6. The growth is in the ocean's
     mixing over the first two days, not in the ice momentum.
   Results copied to the Mac as `sea_ice_free_drift_orca_nz40_7day_unfrozen_1241774{,_adjoint_snapshots}.jld2`.
+- **Vista 1244984 `FD_nz40_7d_frozenmix` submitted** (user approved; config
+  `sea_ice_free_drift_orca_nz40_7day_frozen_mixing`, `2223faebc`): as 1241774 with `frozen_mixing` true, to test
+  whether CATKE's sensitivity off Labrador is what breaks the unfrozen gradient. Its Taylor check measures the
+  frozen-mixing approximation against the full forward model.
