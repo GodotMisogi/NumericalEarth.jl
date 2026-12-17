@@ -3366,3 +3366,20 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   - Reading: CATKE's sensitivity is what made the unfrozen gradient a thousand times too large off Labrador.
     Whether the frozen-mixing gradient is right is open; both runs' Δf are 2–6e-6 whatever the step.
   Results copied to the Mac as `sea_ice_free_drift_orca_nz40_7day_frozen_mixing_1244984{,_adjoint_snapshots}.jld2`.
+- **CPU localization of 1244984's dominant wind entry (Mac, eORCA1 × 40 free drift, same config; no cluster job):
+  the frozen-mixing gradient is wrong there by about 2000 and in sign.**
+  - The entry (forcing column 342, row 296, slice 34 = hour 99) maps to model cell (109, 270), 169.1°W, 76.1°N.
+    The sweep trace's largest ice-thickness and temperature adjoints sit in that same cell from step 64 back to 0.
+    The second entry (column 530, row 296, slice 19) maps nearest to a land cell at 61.9°W, 76.3°N; not examined.
+  - The cell is ordinary pack ice over the window: h 1.40 m, ℵ 0.97, ice speed 0.05–0.16 m/s (above the drag
+    floor), ocean surface −1.70 °C; no change of regime in h, ℵ or drift near hour 99.
+  - Finite differences on that one entry of v from the hour-97.5 state: after three steps northern ice volume
+    changes by 1.2–1.5e4 m³ per m/s, linear over δ = 0.01, 0.1, 1 m/s. Run on to day 7 with δ = ±1 m/s: ΔJ =
+    −7.8e5 and +4.8e5 m³, so about −6e5 m³ per m/s. The adjoint's entry is +1.4e-3 × 10³ km³ = +1.4e9 m³ per m/s.
+    (CPU J at day 7 is 17.97201, the GPU's 17.97205.)
+  - What coincides with it: the air–ice sensible heat flux in the cell passes through zero at hour 99 (−0.36 W m⁻²,
+    temperature scale 1.2e-3 K; −1.9, −3.3, −10.5 W m⁻² over the next three steps) and the skin temperature turns
+    from warming to cooling there. So the reverse sweep takes a very steep derivative of the flux solve at the
+    neutral crossing (stability functions switch there, and the convective gustiness is `cbrt(max(0, Jᵇ) h)`).
+    Which term is not identified: no pointwise derivative of the flux solve has been taken.
+  Session-only work; nothing in the package changed.
