@@ -3324,3 +3324,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   the eORCA1 × 40 model built from `sea_ice_evp_orca_nz40_7day_uncapped` (maximum 2000, constant 4π²) carries those
   two values in its rheology, the default model still 300 and π², and two steps are finite (largest ice speed
   0.91 m/s). Submitted Vista 1240819 `EVP_nz40_7d_uncapped` on `140867985`: does the reverse sweep stay bounded?
+- **Vista 1240819 `EVP_nz40_7d_uncapped` (eORCA1 × 40, EVP, 112 steps, relaxation maximum 2000 and constant 4π²;
+  GH200, 64 min, compile 32.2 min, gradient 315.9 s): the sweep no longer overflows but the gradient is still
+  wrong.** J 17.9007076, shadow census clean, max|g| 1.488e5 (was 2.6e284; the 2° gradient is 9e-5), gᵀd 9.29e5.
+  Finite differences at h = 1e-2, 5e-3, 2.5e-3 give Δf = -1.14e-7, +1.72e-7, -1.98e-8: no slope, thirteen decades
+  below h gᵀd. Verdict MISMATCH, exit FAILED. So lifting the cap removes the violent growth and the remaining slow
+  one (the Archipelago channels on the CPU) still swamps the week. Results copied to the Mac as
+  `sea_ice_evp_orca_nz40_7day_uncapped_1240819{,_adjoint_snapshots}.jld2`. Not yet read: the sweep's trace.
