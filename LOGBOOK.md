@@ -3383,3 +3383,19 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     neutral crossing (stability functions switch there, and the convective gustiness is `cbrt(max(0, Jᵇ) h)`).
     Which term is not identified: no pointwise derivative of the flux solve has been taken.
   Session-only work; nothing in the package changed.
+- **Single-cell check of the air–ice flux solve (Mac, cell (109, 270) at hour 99, inputs read from the CPU model):
+  the solve is smooth and Enzyme differentiates the Julia code correctly, so the neutral crossing does not explain
+  the wrong entry.**
+  - Inputs: wind (−3.28, 3.92) m/s, air 256.88 K, carried skin temperature −16.41 °C, five fixed iterations from
+    u★ = 1e-4. The pointwise loop reproduces the model's skin temperature (−16.20196 °C), u★ 0.2072, θ★ 1.22e-3.
+    Five iterations are not converged (−14.3, −14.5, −16.8, −16.25, −16.20; limit −16.251) and θ★ changes sign
+    on the way, but the fifth iterate is smooth in its inputs.
+  - ∂(skin temperature)/∂v = −0.0944 K per m/s by central differences for δ from 1e-7 to 0.1 (−0.0937 at δ = 1);
+    ∂u★/∂v = 0.0300; ∂θ★/∂v = 3.80e-3. Enzyme forward and reverse on the same loop give −0.09445, 0.03001, 3.803e-3.
+    ∂(skin temperature)/∂(carried skin temperature) = −5.1e-5 (Enzyme the same): no memory between steps.
+  - The adjoint snapshots show the thickness adjoint in that cell at 0.0027 (its neighbours' value) at days 5 and 6
+    and 0.014 at day 4, so the reverse sweep adds a one-cell contribution between steps 80 and 64; the wind entry at
+    hour 99 is four decades above its neighbours in time.
+  - Not reproduced locally: the derivative Reactant takes of the raised kernel (a scalar trace of the loop fails on a
+    `Float64` conversion). The wrong sensitivity is therefore in the compiled reverse of some term in that cell
+    over steps 64–80, or in another wind path; not located.
