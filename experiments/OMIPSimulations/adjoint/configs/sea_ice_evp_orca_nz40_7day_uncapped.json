@@ -1,0 +1,33 @@
+{
+  "_comment": "As sea_ice_evp_orca_nz40_7day_unfrozen with the EVP relaxation parameter never cut (maximum 2000, where the stability bound needs up to 650) and its constant four times larger (4π²): does the reverse sweep stay bounded?",
+  "mesh": "orca",
+  "Nz": 40,
+  "steps": 112,
+  "dt": 5400.0,
+  "substeps": 300,
+  "n_atmosphere_slices": 64,
+  "advection": "upwind3",
+  "viscous_velocity": 0.28,
+  "no_slip_sides": true,
+  "sea_ice": true,
+  "sea_ice_dynamics": "evp",
+  "sea_ice_dynamics_keywords": {
+    "maximum_relaxation_parameter": 2000,
+    "relaxation_strength": 39.47841760435743
+  },
+  "initial_date": "1993-01-01",
+  "objective": "sea_ice_volume",
+  "backend": "gpu",
+  "stages": "gradient",
+  "roll_barotropic_substeps": true,
+  "gpu_memory_fraction": 0.7,
+  "split_stages": true,
+  "frozen_mixing": false,
+  "frozen_buoyancy_gradients": false,
+  "checkpoints": 10,
+  "adjoint_trace_every": 16,
+  "repeat_evaluation": false,
+  "output": "results/sea_ice_evp_orca_nz40_7day_uncapped.jld2",
+  "taylor_h0": 0.01,
+  "taylor_nh": 3
+}

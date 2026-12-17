@@ -27,10 +27,11 @@ $(TYPEDSIGNATURES)
 
 The sea ice simulation on `grid` above `ocean`, with thickness and concentration from ECCO4's monthly mean for
 `initial_date`, regridded on `cpu_grid` and copied onto `grid`. With `dynamics = :none` the ice is thermodynamic only;
-with `:free_drift` ([`free_drift_dynamics`](@ref)) or `:evp` ([`evp_dynamics`](@ref)) it also moves and is advected by
-first-order upwinding.
+with `:free_drift` ([`free_drift_dynamics`](@ref)) or `:evp` ([`evp_dynamics`](@ref)), built with `dynamics_keywords`,
+it also moves and is advected by first-order upwinding.
 """
-function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4, dynamics = :none)
+function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_salinity = 4, dynamics = :none,
+                              dynamics_keywords = (;))
     dynamics in (:none, :free_drift, :evp) ||
         throw(ArgumentError("sea ice dynamics must be :none, :free_drift or :evp, got :$dynamics"))
     FT = eltype(grid)
@@ -38,8 +39,8 @@ function omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, ice_sali
     # The frazil heat flux reads the simulation's Δt, which a compiled step does not update.
     sea_ice = sea_ice_simulation(grid, ocean;
                                  Δt,
-                                 dynamics = dynamics == :free_drift ? free_drift_dynamics(grid, ocean) :
-                                            dynamics == :evp ? evp_dynamics(grid, ocean) : nothing,
+                                 dynamics = dynamics == :free_drift ? free_drift_dynamics(grid, ocean; dynamics_keywords...) :
+                                            dynamics == :evp ? evp_dynamics(grid, ocean; dynamics_keywords...) : nothing,
                                  # not OMIPSimulations' incremental remapping: Reactant cannot raise the bounds-check
                                  # trap in its quadrature loop
                                  advection = dynamics == :none ? nothing : UpwindBiased(order = 1),
@@ -217,9 +218,9 @@ initial_state_adjoint(dmodel::OceanSeaIceAdjointModel) =
        ℵ = Array(interior(dmodel.sea_ice.model.ice_concentration)))
 
 function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date,
-                             dynamics = :none)
+                             dynamics = :none, dynamics_keywords = (;))
     isnothing(initial_date) && throw(ArgumentError("sea ice needs an initial_date for its ECCO4 initial state"))
-    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, dynamics)
+    sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, dynamics, dynamics_keywords)
     forcing = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices,
                                    sea_ice_surface = sea_ice_radiation_properties(sea_ice))
     interfaces = ocean_sea_ice_interfaces(forcing.atmosphere, ocean, sea_ice, forcing.radiation)

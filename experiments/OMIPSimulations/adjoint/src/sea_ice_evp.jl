@@ -291,15 +291,19 @@ rheology of ClimaSeaIce's `ElastoViscoPlasticRheology`, the Coriolis force of th
 surface, the atmosphere stress that the coupler writes into the dynamics' top stress, the drag
 `ρₒ Cᴰ √(|uₒ - u|² + u₀²) (uₒ - u)` of the ocean's top-cell velocity, for `u₀` the `minimum_relative_speed` (m s⁻¹),
 and the landfast basal stress, subcycled `substeps` times per time step by a `NonsingularSplitExplicitSolver`.
+The substep's relaxation parameter is `√(relaxation_strength ζ Δt / (m Az))`, at most `maximum_relaxation_parameter`;
+where that bound cuts it the subcycle amplifies small changes of the ice velocity.
 """
-function evp_dynamics(grid, ocean; drag_coefficient = 5.5e-3, minimum_relative_speed = 1e-2, substeps = 150)
+function evp_dynamics(grid, ocean; drag_coefficient = 5.5e-3, minimum_relative_speed = 1e-2, substeps = 150,
+                      maximum_relaxation_parameter = 300, relaxation_strength = π^2)
     FT = eltype(grid)
     uₑ, vₑ = ocean_surface_velocities(ocean)
     drag = SemiImplicitStress(FT; uₑ, vₑ, ρₑ = reference_density(ocean), Cᴰ = drag_coefficient)
     τᵀ = (u = Field{Face, Center, Nothing}(grid; boundary_conditions = default_sea_ice_boundary_conditions(grid, :u)),
           v = Field{Center, Face, Nothing}(grid; boundary_conditions = default_sea_ice_boundary_conditions(grid, :v)))
     return SeaIceMomentumEquation(grid; coriolis = ocean.model.coriolis,
-                                  rheology = ElastoViscoPlasticRheology(FT),
+                                  rheology = ElastoViscoPlasticRheology(FT; relaxation_strength,
+                                                                        max_relaxation_parameter = maximum_relaxation_parameter),
                                   solver = NonsingularSplitExplicitSolver(substeps),
                                   top_momentum_stress = τᵀ,
                                   bottom_momentum_stress = NonsingularSemiImplicitStress(drag, FT(minimum_relative_speed)),
