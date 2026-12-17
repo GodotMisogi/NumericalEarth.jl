@@ -1,0 +1,7 @@
+{
+  "_comment": "Largest adjoint in the traced 7-day free-drift sweeps on eORCA1 × 40 with the drag floor: nothing frozen (Vista 1241774) and CATKE's coefficients constant in derivatives (Vista 1244984).",
+  "runs": [["results/sea_ice_free_drift_orca_nz40_7day_unfrozen_1241774.jld2", "Nothing frozen"],
+           ["results/sea_ice_free_drift_orca_nz40_7day_frozen_mixing_1244984.jld2", "CATKE coefficients frozen"]],
+  "panels": [["Ice thickness", ["sea_ice.h"]], ["Ocean temperature", ["tracers.T"]], ["Turbulent kinetic energy", ["tracers.e"]]],
+  "output": "papers/figures/adjoint_trace_orca_nz40_7day_frozen_mixing.png"
+}
