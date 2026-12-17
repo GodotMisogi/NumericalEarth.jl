@@ -3318,3 +3318,9 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   Not tried: more substeps, and a 7-day sweep with the cap lifted. Next step is the user's choice between lifting
   the cap (and a larger constant) in the forward model, an approximate reverse sweep for the ice momentum, and free
   drift at 1°.
+- User approved lifting the cap in the forward EVP and one 7-day job. `evp_dynamics` takes
+  `maximum_relaxation_parameter` (300) and `relaxation_strength` (π²) and hands them to the rheology; the config key
+  `sea_ice_dynamics_keywords` (object) reaches it through `omip_adjoint_setup` (`140867985`; defaults unchanged). CPU:
+  the eORCA1 × 40 model built from `sea_ice_evp_orca_nz40_7day_uncapped` (maximum 2000, constant 4π²) carries those
+  two values in its rheology, the default model still 300 and π², and two steps are finite (largest ice speed
+  0.91 m/s). Submitted Vista 1240819 `EVP_nz40_7d_uncapped` on `140867985`: does the reverse sweep stay bounded?
