@@ -3399,3 +3399,8 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   - Not reproduced locally: the derivative Reactant takes of the raised kernel (a scalar trace of the loop fails on a
     `Float64` conversion). The wrong sensitivity is therefore in the compiled reverse of some term in that cell
     over steps 64–80, or in another wind path; not located.
+- **Vista 1246045 `FD_nz40_7d_frozenmix_trace1` submitted** (user approved; config
+  `sea_ice_free_drift_orca_nz40_7day_frozen_mixing_trace1`, `b20610d75`): 1244984 again with the adjoint summary
+  every step and no Taylor check, to find the step between 80 and 64 at which the one-cell spike appears.
+  Figures of the day (git-ignored): `adjoint/papers/figures/frozen_mixing_orca_nz40_7day_localization.png` (drawn
+  in the plotting session) and `adjoint_trace_orca_nz40_7day_frozen_mixing.png` (config `66d211252`).
