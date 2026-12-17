@@ -24,6 +24,6 @@
   "adjoint_trace_every": 16,
   "repeat_evaluation": false,
   "output": "results/sea_ice_free_drift_orca_nz40_7day_unfrozen.jld2",
-  "taylor_h0": 1.0,
-  "taylor_nh": 8
+  "taylor_h0": 0.01,
+  "taylor_nh": 3
 }
