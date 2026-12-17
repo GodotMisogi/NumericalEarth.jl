@@ -3331,3 +3331,5 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   below h gᵀd. Verdict MISMATCH, exit FAILED. So lifting the cap removes the violent growth and the remaining slow
   one (the Archipelago channels on the CPU) still swamps the week. Results copied to the Mac as
   `sea_ice_evp_orca_nz40_7day_uncapped_1240819{,_adjoint_snapshots}.jld2`. Not yet read: the sweep's trace.
+- User approved one 7-day free-drift gradient on eORCA1 × 40 with the drag floor and new-ice change (neither was in
+  1232681). `sea_ice_free_drift_orca_nz40_7day_unfrozen` now checks three Taylor steps from h = 1e-2.
