@@ -3333,3 +3333,18 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   `sea_ice_evp_orca_nz40_7day_uncapped_1240819{,_adjoint_snapshots}.jld2`. Not yet read: the sweep's trace.
 - User approved one 7-day free-drift gradient on eORCA1 × 40 with the drag floor and new-ice change (neither was in
   1232681). `sea_ice_free_drift_orca_nz40_7day_unfrozen` now checks three Taylor steps from h = 1e-2.
+
+### 2026-12-17
+
+- **Vista 1241774 `FD_nz40_7d_floor` (eORCA1 × 40, free drift with the drag floor and new-ice change, 112 steps,
+  nothing frozen, `b81f10675`; GH200, 57 min, compile 29.4 min, gradient 285.9 s): bounded sweep, gradient still
+  fails finite differences.** J 17.9720508, shadow census clean, max|g| 5.728e-2 (1232681, before the two changes:
+  7.0e-4), gᵀd 0.407. Δf at h = 1e-2, 5e-3, 2.5e-3 is 6.2e-6, 3.9e-6, 5.0e-6: it does not scale with h and is
+  0.15–0.5 % of h gᵀd. Verdict MISMATCH, exit FAILED.
+  - Where the gradient is (result file read on the Mac): participation number 87–90 of 13.1 M wind entries, largest
+    entries in forcing columns 540–542, rows 265–266 (about 56°W, 59°N, the Labrador Sea), slices 3–12 (hours 9–36);
+    the same patch as 1232681's.
+  - Sweep trace, log10 of the largest adjoint at steps 96, 64, 32, 16, 0: ice thickness -2.3, -1.7, -1.1, 0.6, 0.9;
+    ocean temperature -1.3, -1.3, 0.3, 1.2, 1.2; CATKE's energy 2.0, 2.9, 3.0, 5.6, 9.6. The growth is in the ocean's
+    mixing over the first two days, not in the ice momentum.
+  Results copied to the Mac as `sea_ice_free_drift_orca_nz40_7day_unfrozen_1241774{,_adjoint_snapshots}.jld2`.
