@@ -3429,3 +3429,12 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   the package's method is the one dispatched and a step from the hour-97.5 state is identical with the flag on and
   off. Restraint check: clean. **Vista 1246480 `FD_nz40_7d_skin_guess` submitted** (config
   `sea_ice_free_drift_orca_nz40_7day_frozen_mixing_skin_guess`): 1244984 with the option on, Taylor at three steps.
+- **Vista 1246480 result** (FAILED on the Taylor check, 58 min, gradient 280.8 s): J 17.9720508, census clean,
+  max|g| 1.405e-4 (was 1.399e-3). The spike at forcing (342–343, 296–297, slice 34) is gone (1.4e-3 → 9e-8); elsewhere
+  the gradient changed by at most 1e-5. Participation number 114 (was 1.3), ten largest entries hold 20 % of ‖g‖²
+  (was 90 %). Largest entries now: u at (530–531, 295–296, slice 19), 1.4e-4, unchanged from 1244984 (the second
+  point, 62°W, 76°N, not yet examined); v at (83, 279–280, slices 37–38), 6.8e-5.
+  Taylor along the new gradient, gᵀd 5.46e-4: Δf at h = 1e-2, 5e-3, 2.5e-3 = 8.56e-6, 7.96e-6, 4.50e-6
+  (Δf/h 8.6e-4, 1.6e-3, 1.8e-3) → MISMATCH, undecided: Δf is not linear in h at these steps, as in 1244984, so the
+  three points do not fix a slope. Adjoint and finite differences now agree in sign and within a factor 1.6–3.3.
+  Not swept further (economy rule).
