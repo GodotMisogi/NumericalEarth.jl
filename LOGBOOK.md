@@ -3404,3 +3404,22 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   every step and no Taylor check, to find the step between 80 and 64 at which the one-cell spike appears.
   Figures of the day (git-ignored): `adjoint/papers/figures/frozen_mixing_orca_nz40_7day_localization.png` (drawn
   in the plotting session) and `adjoint_trace_orca_nz40_7day_frozen_mixing.png` (config `66d211252`).
+- **Vista 1246045 (trace every step; 51 min, gradient 526.8 s, COMPLETED) and the CPU follow-up: the spike is
+  the exact derivative of the air–ice flux solve with respect to the skin temperature it carries over as its
+  first guess, at a step where that guess makes the first iterate neutral.**
+  - Trace: the adjoint of `sea_ice.top_surface_temperature` is 2e-7–8e-7 at every step except step 66, where it is
+    1.47e-2 in cell (109, 270); the thickness adjoint's maximum moves into that cell at step 65 (4.7e-3 → 1.42e-2).
+    1.47e-2 × ∂(skin temperature)/∂v at step 66 (−0.0944) = 1.39e-3, the wind entry. Smaller spikes of the same
+    kind at step 68 (cell (86, 275), 4.7e-5) and step 79 (cell (101, 262), 2.4e-6).
+  - CPU, the step-67 solve in that cell (it starts from step 66's skin temperature, −16.20196 °C): the air's surface
+    temperature minus the carried skin temperature is 5.9e-6 K. The first iterate (from u★ = 1e-4) has a pole there:
+    it moves from −15.1 °C to −11.8 °C for a 1e-5 K change of the guess. After five iterations the output is
+    −16.35584 °C for any guess more than 1e-3 K away and −16.35697 °C at the actual one.
+  - ∂(output)/∂(carried guess) by Enzyme, by iteration count: 1: −5.6e4, 2: 1.0e3, 3: 3.7e3, 5: −155, 8: −5.1,
+    12: −2.8e-3, 20: 5e-7, 30: 1e-12. At step 66 the same derivative is −5.1e-5. Central differences agree at
+    δ = 1e-7 (−155) and see nothing at δ ≥ 1e-2.
+  - So the gradient entry is exact for the model as written, about 1e-5 K wide in the guess, and invisible to the
+    7-day finite difference on the wind (−6e5 against +1.4e9 m³ per m/s). The guess only matters because five
+    fixed iterations from a cold start are not converged. With ~11 000 ice cells × 112 steps a hit this close is
+    expected about once per window.
+  Result copied to the Mac as `sea_ice_free_drift_orca_nz40_7day_frozen_mixing_trace1_1246045.jld2`.
