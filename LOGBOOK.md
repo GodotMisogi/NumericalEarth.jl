@@ -3438,3 +3438,15 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   (Δf/h 8.6e-4, 1.6e-3, 1.8e-3) → MISMATCH, undecided: Δf is not linear in h at these steps, as in 1244984, so the
   three points do not fix a slope. Adjoint and finite differences now agree in sign and within a factor 1.6–3.3.
   Not swept further (economy rule).
+
+### 2026-12-18
+
+- **CPU central differences along the 1246480 gradient** (Mac, eORCA1 × 40 free drift, 112 steps from t = 0, five
+  evaluations of ~7 min, d = g/‖g‖ over u and v; J = northern ice volume, CPU 17.9720089 against GPU 17.9720508).
+  ΔJ at +h, −h: h = 0.01: +3.15e-6, −4.59e-6 (central slope 3.87e-4); h = 0.1: +4.157e-5, −3.984e-5 (central slope
+  4.07e-4). Adjoint gᵀd = 5.46e-4, so finite differences are 71–75 % of it: right sign, right size, 1.35 times too
+  large. J is smooth along d on the CPU at h = 0.1 (one-sided slopes within 4 %); at h = 0.01 the one-sided slopes
+  differ by 40 %, i.e. roughness of ~1e-6 in J. The GPU Taylor differences at h ≤ 1e-2 (8.6e-6 where the CPU gives
+  3.2e-6) are therefore dominated by ~5e-6 of noise in J, not by slope: Taylor checks of 7-day 1° windows need
+  h ≥ 0.1 along the normalized gradient. Not separated: how much of the 25–29 % is the two stop-gradients (CATKE
+  coefficients, skin-temperature guess) and how much CPU–GPU difference.
