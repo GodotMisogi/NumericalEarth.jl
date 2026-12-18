@@ -3456,3 +3456,8 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   is now decided: the adjoint is 11 % above the fitted finite-difference slope (18 % above Δf/h at h = 0.1). The CPU
   one-sided value at h = 0.1 was 4.16e-4, so CPU and GPU differ by ~10 % in this slope. The residual is the size
   expected of the two stop-gradients; not separated further.
+- **Reports consolidated** (user, 12-18): the 13 report sources of 11-23 to 12-09 moved to
+  `adjoint/papers/archive/` with their PDFs (they read `figures/` relative to `papers/`, so build them from there);
+  their other build files deleted. New short report on what the manuscript lacks (JRA55 + sea ice, the two
+  stop-gradients, eORCA1 7-day results, MPI ranks): `adjoint/papers/omip_adjoint_sea_ice_mpi_report_20261218.tex`,
+  3 pages, builds.

@@ -1,0 +1,201 @@
+% Report on what differentiable_ocean_manuscript.tex does not cover: sea ice under JRA55 bulk fluxes (thermodynamic,
+% free drift, EVP), the gradient over MPI ranks, and the eORCA1 seven-day results; 18 December 2026.
+% Earlier reports are in archive/. Build with `latexmk -pdf omip_adjoint_sea_ice_mpi_report_20261218.tex` in this
+% directory. Detail: the 12-12 to 12-18 entries of the repository-root LOGBOOK.md and the rows of STATUS.md.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-2em}\textbf{The OMIP adjoint with sea ice and over MPI ranks}\\[2pt]
+       \large What the manuscript does not cover, as of 18 December 2026\vspace{-0.4em}}
+\date{18 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The manuscript (\texttt{differentiable\_ocean\_manuscript.tex}) covers the ocean-only adjoint under prescribed
+fluxes. This report covers the rest: the atmosphere as JRA55 bulk fluxes, sea ice, and one window over several GPUs.
+The objective throughout is the northern ice volume $J$ (in $10^3\,\mathrm{km^3}$) and the controls are the 10-m
+winds.
+
+\begin{enumerate}
+  \item \textbf{At \ang{2} the seven-day gradient with full ice dynamics (EVP) is right}: within 2 to
+        \SI{7}{\percent} of finite differences on the GPU and to $10^{-4}$ on the CPU.
+  \item \textbf{On eORCA1 with 40 levels and free drift the seven-day gradient is \SI{11}{\percent} above finite
+        differences}, with two quantities held constant in derivatives: CATKE's diffusivities, and the skin
+        temperature the air--ice flux solver starts from. With nothing held constant it is wrong by a factor of
+        several hundred.
+  \item \textbf{EVP on eORCA1 over seven days is not verified.} The forward EVP is unstable there with
+        ClimaSeaIce's default cap on the relaxation parameter. With the cap raised the reverse sweep is bounded, but
+        its gradient was checked only at step sizes that have since been shown to be noise.
+  \item \textbf{The gradient over two MPI ranks, one GPU each, equals the one-GPU gradient to round-off}, with
+        JRA55 bulk fluxes and thermodynamic ice. More than two ranks, and ice dynamics over ranks, are not done.
+\end{enumerate}
+
+\section{Configuration}
+
+The model is Simone's forward OMIP configuration, reduced: JRA55 atmosphere with similarity-theory bulk fluxes,
+ClimaSeaIce with one thickness category and no snow, static $z$ levels, 40 levels on eORCA1 ($360\times296$). Ice
+dynamics is chosen by the configuration key \texttt{sea\_ice\_dynamics}: \texttt{none}, \texttt{free\_drift} or
+\texttt{evp}. Ice advection is first-order upwind, because incremental remapping does not compile under Reactant.
+Seventy levels run (two-step gradients verified, with and without thermodynamic ice) but compile for 50 minutes,
+so 40 levels is the working resolution. At 40 levels on one GH200 the compile takes 30 minutes and a seven-day
+gradient 280 seconds.
+
+Four changes to the model were needed before any ice gradient matched finite differences:
+
+\begin{itemize}
+  \item \emph{A floor on the ice--ocean relative speed.} The quadratic drag responds to stress as
+        $1/|u_i - u_o|$, so slow ice made the gradient valid only for wind changes of $10^{-4}$ of the direction.
+        The drag now uses $\sqrt{|u_i - u_o|^2 + u_0^2}$ with $u_0 = \SI{e-2}{m/s}$.
+  \item \emph{New ice just above the consolidation thickness.} New ice formed at exactly $h^c$, where the
+        interface fluxes test $h \ge h^c$, and $J$ jumped under any perturbation. New ice now forms at
+        $h^c(1 + 10^{-8})$.
+  \item \emph{An EVP substep with finite derivatives} (\texttt{adjoint/src/sea\_ice\_evp.jl}): ClimaSeaIce's
+        split-explicit substep repeated as one traced loop of 150 substeps, equal to ClimaSeaIce's on the CPU to
+        round-off.
+  \item \emph{The Taylor fit pinned at the origin.} With a free intercept the check misread correct two-step
+        gradients.
+\end{itemize}
+
+\section{Results by configuration}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}llllp{0.44\textwidth}@{}}
+\toprule
+Mesh & Ice & Window & Verdict & Evidence (job) \\
+\midrule
+\ang{2} & EVP & 2 steps & exact & Taylor \num{1.9e-6}, repeat exact (LS6 3684267) \\
+\ang{2} & EVP & 7 days & right & 2--\SI{7}{\percent} of finite differences at $h = 0.1$ to $0.025$ (3686346) \\
+eORCA1 $\times$ 70 & thermodynamic & 2 steps & exact & relative error \num{3.1e-6} (Vista 1213426) \\
+eORCA1 $\times$ 70 & free drift & 2 steps & exact & \num{5.2e-6} (1231512) \\
+eORCA1 $\times$ 40 & EVP & 2 steps & exact & \num{3.2e-5}, equal to free drift's (1233538) \\
+eORCA1 $\times$ 40 & free drift & 7 days & \SI{11}{\percent} high & both stop-gradients on (1247924) \\
+eORCA1 $\times$ 40 & free drift & 7 days & wrong & nothing held constant: finite differences 0.15--\SI{0.5}{\percent}
+     of the prediction (1241774) \\
+eORCA1 $\times$ 40 & EVP & 7 days & unverified & default cap: overflow (1238722); cap 2000: bounded (1240819) \\
+\bottomrule
+\end{tabular}
+\caption{Wind gradients of the northern ice volume against finite differences.}
+\end{table}
+
+\section{eORCA1, seven days, free drift}
+
+Three separate things stood between the first seven-day run and a usable gradient.
+
+\textbf{1. The adjoint of CATKE grows.} With nothing held constant the adjoint of the turbulent kinetic energy
+reaches \num{4e9} over the first two days, off Labrador, while the ice adjoints stay below 10. With CATKE's
+diffusivities held constant in derivatives (\texttt{frozen\_mixing}) every adjoint is flat over the window
+(Figure~\ref{fig:trace}). The forward model is unchanged. The manuscript reaches the same conclusion for the
+ocean-only model.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/adjoint_trace_orca_nz40_7day_frozen_mixing.png}
+\caption{Largest adjoint of ice thickness, ocean temperature and turbulent kinetic energy during the reverse sweep,
+with nothing held constant (1241774) and with CATKE's diffusivities held constant (1244984).}
+\label{fig:trace}
+\end{figure}
+
+\textbf{2. The air--ice flux solve has a needle in its derivative.} With frozen mixing, \SI{90}{\percent} of
+$\lVert g\rVert^2$ sat in ten wind entries at two isolated Arctic points (Figure~\ref{fig:spike}). The larger one,
+at \ang{169}W \ang{76}N, is an exact derivative. The flux solver runs five fixed iterations from a cold start and
+takes the previous step's skin temperature as its first guess. Five iterations are not converged, so the result
+depends on the guess; where the air temperature and the guess agree to \SI{6e-6}{K} the first iterate is near
+neutral and the derivative with respect to the guess is $-155$, over a width of about \SI{e-5}{K}. Finite
+differences cannot see a feature that narrow, and one such cell is expected about once per week of eORCA1. The
+derivative falls to \num{-5} after 8 iterations and to $10^{-12}$ after 30. The remedy chosen is to hold the carried
+guess constant in derivatives (\texttt{frozen\_skin\_temperature\_guess}); the forward model is unchanged. With
+it the entry falls from \num{1.4e-3} to \num{9e-8}, the rest of the gradient moves by at most $10^{-5}$, and the
+participation number of the gradient rises from 1.3 to 114.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/frozen_mixing_orca_nz40_7day_localization.png}
+\caption{Before the skin-temperature remedy. Top: the wind gradient with nothing held constant (1241774) and with
+CATKE's diffusivities held constant (1244984), where the two isolated points are circled. Bottom: the gradient at the
+largest entry against time, and the Taylor checks at the small steps.}
+\label{fig:spike}
+\end{figure}
+
+\textbf{3. The Taylor steps were too small.} $J \approx 18$ carries about \num{5e-6} of noise on the GPU, and the
+checks at $h \le 10^{-2}$ along the normalized gradient produced differences of that size. On the CPU the central
+difference is \num{3.9e-4} at $h = 0.01$ and \num{4.1e-4} at $h = 0.1$. On the GPU with $h = 0.4$, $0.2$, $0.1$:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+$h$ & $\Delta J$ & $\Delta J / h$ \\
+\midrule
+0.4 & \num{1.609e-4} & \num{4.02e-4} \\
+0.2 & \num{8.820e-5} & \num{4.41e-4} \\
+0.1 & \num{4.636e-5} & \num{4.64e-4} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The slope fitted at the origin is \num{4.88e-4} and the adjoint gives \num{5.46e-4}, \SI{11}{\percent} above it. The
+residual is the size expected of the two stop-gradients, but no run separates their contributions, and the CPU and
+GPU slopes differ by about \SI{10}{\percent} at $h = 0.1$. Seven-day checks on eORCA1 need $h \ge 0.1$.
+
+\section{EVP on eORCA1}
+
+The seven-day EVP reverse sweep overflows (largest gradient \num{2.6e284}) because the forward EVP is unstable: the
+stability bound on the substep's relaxation parameter needs 400 to 650 in up to 486 Arctic cells, ClimaSeaIce caps it
+at 300, and at \ang{2} it never exceeds 99. A \SI{4e-12}{m/s} change in ice velocity at day 6 becomes
+\SI{2.4e-4}{m/s} after one step on the CPU. The cap and the constant are now keywords
+(\texttt{sea\_ice\_dynamics\_keywords}, defaults unchanged). With cap 2000 and constant $4\pi^2$ the sweep is
+bounded (largest gradient \num{1.5e5}), with growth confined to the channels of the Canadian Archipelago. That
+gradient was checked only at $h \le 10^{-2}$, so it is neither confirmed nor refuted, and it was computed without
+the two stop-gradients of the previous section.
+
+\section{MPI ranks}
+
+Each GPU runs one MPI process and Reactant compiles each process's piece, with the halo exchanges inside the
+compiled step (\texttt{adjoint/mpi\_gradient.jl}); the two ranks split the domain in $y$ and every rank holds the
+whole atmosphere.
+
+\begin{itemize}
+  \item \emph{Ocean only, eORCA1 $\times$ 40, 2 steps, two GH200 nodes against one} (Vista 1224291, 1224290): $J$
+        equal to \num{9e-16}, forcing gradients within \num{3e-14} and state gradients within \num{6e-13}. The
+        gradient call takes 3.0 s against 3.2 s and 22.6 GiB a GPU against 40.7.
+  \item \emph{JRA55 bulk fluxes and thermodynamic ice, eORCA1 $\times$ 20, two A100s against one} (LS6 3683549,
+        3683550): $J$ equal to 16 digits for both objectives, wind and air-temperature gradients within $10^{-16}$,
+        initial-state gradients within \num{1.5e-12}.
+  \item \emph{Not on Vista}: with Julia 1.12 on aarch64 the two-rank compile of the ice model hits the limit of
+        65530 memory mappings.
+\end{itemize}
+
+\section{Open}
+
+\begin{itemize}
+  \item The second isolated point of the free-drift gradient (\ang{62}W \ang{76}N, hour 57) is not examined; it
+        holds about \SI{7}{\percent} of $\lVert g\rVert^2$.
+  \item EVP on eORCA1 over seven days, with both stop-gradients and Taylor steps from 0.4.
+  \item The contribution of each stop-gradient to the \SI{11}{\percent}.
+  \item Ice dynamics over MPI ranks, and more than two ranks.
+  \item The remaining differences from Simone's forward model: incremental-remapping ice advection, $z^\star$,
+        WENO with implicit vertical advection, his bulk-flux defaults, multi-year JRA55, runoff, salinity
+        restoring, shortwave penetration, the WOA initial state and biharmonic friction.
+  \item The half-degree mesh.
+\end{itemize}
+
+\end{document}
