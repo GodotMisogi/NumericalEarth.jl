@@ -3450,3 +3450,9 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   3.2e-6) are therefore dominated by ~5e-6 of noise in J, not by slope: Taylor checks of 7-day 1° windows need
   h ≥ 0.1 along the normalized gradient. Not separated: how much of the 25–29 % is the two stop-gradients (CATKE
   coefficients, skin-temperature guess) and how much CPU–GPU difference.
+- **Vista 1247924** (`FD_nz40_7d_skin_h04`, config `…_frozen_mixing_skin_guess_h04`: 1246480 with Taylor steps 0.4,
+  0.2, 0.1; exit FAILED on the 1e-3 tolerance, 63 min, gradient 280.0 s, same gradient, gᵀd 5.46e-4): Δf = 1.609e-4,
+  8.820e-5, 4.636e-5, i.e. Δf/h = 4.02e-4, 4.41e-4, 4.64e-4, monotone, fitted slope at the origin 4.88e-4. The check
+  is now decided: the adjoint is 11 % above the fitted finite-difference slope (18 % above Δf/h at h = 0.1). The CPU
+  one-sided value at h = 0.1 was 4.16e-4, so CPU and GPU differ by ~10 % in this slope. The residual is the size
+  expected of the two stop-gradients; not separated further.
