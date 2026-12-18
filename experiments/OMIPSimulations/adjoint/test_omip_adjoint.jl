@@ -37,6 +37,8 @@
 # `frozen_mixing` may instead list the CATKE fields to freeze (e.g. ["κc", "κe"]); the rest are differentiated.
 # Optional `small_tke_gradient_threshold` (default 0): CATKE's TKE enters the gradient as a constant in cells where it
 # is below this value (`freeze_small_tke!`); the forward model is unchanged.
+# Optional `frozen_skin_temperature_guess` (default false; with `sea_ice`): the skin temperature the atmosphere–sea ice
+# flux solver starts from enters the gradient as a constant (`freeze_skin_temperature_guess!`); the forward model is unchanged.
 # Optional `unroll_steps` (default false): unroll the time-step loop at trace time instead of tracing
 # it, so Enzyme's reverse pass is straight-line too (no loop-carried shadow state).
 # Optional `checkpoints`: compile one step and its reverse pass instead of the whole window, and run them on
@@ -295,6 +297,7 @@ if any(in(stages), reactant_stages)
     freeze_buoyancy_gradients!(frozen_gradients)
     freeze_convective_flux!(get(P, "frozen_convective_flux", false))
     freeze_small_tke!(get(P, "small_tke_gradient_threshold", 0.0))
+    freeze_skin_temperature_guess!(get(P, "frozen_skin_temperature_guess", false))
     unroll_threshold = get(P, "while_unroll_threshold", 0)
     options = haskey(P, "excluded_passes") ?
         adjoint_compile_options(; unroll_threshold, excluded_passes = String.(P["excluded_passes"])) :

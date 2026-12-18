@@ -8,6 +8,26 @@
 
 const OceanSeaIceAdjointModel = EarthSystemModel{<:Any, <:Any, <:Any, <:Simulation{<:SeaIceModel}}
 
+const FREEZE_SKIN_TEMPERATURE_GUESS = Ref(false)
+
+"""
+$(TYPEDSIGNATURES)
+
+Choose whether the skin temperature the atmosphere–sea ice flux solver starts from, the previous step's, is held
+constant in derivatives (`true`) or differentiated (`false`). The converged skin temperature does not depend on its
+first guess; after a fixed number of iterations it does, steeply where the first iterate is near neutral. The forward
+model is unchanged. The choice is read when a model step is traced, so it must be set before `@compile`. Returns `flag`.
+"""
+freeze_skin_temperature_guess!(flag::Bool) = (FREEZE_SKIN_TEMPERATURE_GUESS[] = flag; flag)
+
+function InterfaceComputations.compute_atmosphere_sea_ice_fluxes!(model::OceanSeaIceAdjointModel)
+    if FREEZE_SKIN_TEMPERATURE_GUESS[]
+        guess = parent(model.interfaces.atmosphere_sea_ice_interface.temperature)
+        guess .= ignore_derivatives(guess)
+    end
+    return invoke(InterfaceComputations.compute_atmosphere_sea_ice_fluxes!, Tuple{Any}, model)
+end
+
 """
     ConsolidatedNewIce(margin)
 
