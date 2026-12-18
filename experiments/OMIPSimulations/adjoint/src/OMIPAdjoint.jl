@@ -6,7 +6,7 @@ export omip_adjoint_setup, ecco_adjoint_setup, PrescribedFluxOcean,
        overturning_profile, row_overturning_geometry, forward_state,
        initial_state_adjoint, wind_speed_direction,
        roll_barotropic_substeps!, freeze_mixing!, freeze_buoyancy_gradients!, freeze_convective_flux!,
-       freeze_small_tke!,
+       freeze_small_tke!, freeze_skin_temperature_guess!,
        adjoint_compile_options, snapshot_state, build_primal, build_gradient, build_checkpointed_gradient,
        AdjointDamping, AdjointTrace, step_adjoint_growth, step_dot_products,
        wind_gradient, forcing_gradient, surface_geometry, shadow_census, print_shadow_census,
@@ -60,7 +60,8 @@ using NumericalEarth.DataWrangling.ECCO: ECCO4Monthly
 using NumericalEarth.DataWrangling: default_download_directory
 using NumericalEarth.DataWrangling.JRA55: RepeatYearJRA55, JRA55PrescribedAtmosphere, JRA55PrescribedRadiation
 using NumericalEarth.EarthSystemModels: default_sea_ice, reference_density, heat_capacity, ocean_surface_velocities
-using NumericalEarth.EarthSystemModels.InterfaceComputations: ComponentInterfaces, net_fluxes, FixedIterations,
+using NumericalEarth.EarthSystemModels.InterfaceComputations: InterfaceComputations, ComponentInterfaces, net_fluxes,
+                                                              FixedIterations,
                                                               InterfaceTemperatureMeltwater
 
 using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_advection, exponential_scale, νhb,
