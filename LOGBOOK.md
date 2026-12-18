@@ -3461,3 +3461,8 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   their other build files deleted. New short report on what the manuscript lacks (JRA55 + sea ice, the two
   stop-gradients, eORCA1 7-day results, MPI ranks): `adjoint/papers/omip_adjoint_sea_ice_mpi_report_20261218.tex`,
   3 pages, builds.
+- **Equations and continuous adjoint** (user, 12-18): `adjoint/papers/omip_adjoint_equations_20261218.tex`, 7 pages:
+  forward equations (ocean, GM/Redi, CATKE, bulk-flux iteration, ice thermodynamics, free drift, EVP), their
+  continuous adjoint derived by hand as a naming device (the code's adjoint is the discrete one), and the terms behind
+  artifacts tagged A1–A12 (shown in our runs, with job numbers) and C1–C9 (candidates, not tested), in four kinds:
+  real grid-scale structure, growth, needles, switches.

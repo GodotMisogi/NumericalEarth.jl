@@ -1,0 +1,459 @@
+% The equations of the OMIP model, their continuous adjoint, and the terms of that adjoint that can produce
+% checkerboarding and other artifacts in the gradients; 18 December 2026.
+% Companion to differentiable_ocean_manuscript.tex and omip_adjoint_sea_ice_mpi_report_20261218.tex.
+% Build with `latexmk -pdf omip_adjoint_equations_20261218.tex` in this directory.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath, amssymb, bm}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{10pt}{3pt}
+\titlespacing*{\subsection}{0pt}{7pt}{2pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+% A highlighted term with its tag: \art{tag}{term}. Red: shown in our runs. Orange: candidate, not tested.
+\newcommand{\art}[2]{{\color{BrickRed}\underbrace{#2}_{\textbf{\scriptsize #1}}}}
+\newcommand{\cand}[2]{{\color{BurntOrange}\underbrace{#2}_{\textbf{\scriptsize #1}}}}
+\newcommand{\tagr}[1]{\textcolor{BrickRed}{\textbf{#1}}}
+\newcommand{\tago}[1]{\textcolor{BurntOrange}{\textbf{#1}}}
+
+\newcommand{\uu}{\bm{u}}
+\newcommand{\vv}{\bm{v}}
+\newcommand{\lu}{\bm{\lambda}^{u}}
+\newcommand{\lc}{\lambda^{c}}
+\newcommand{\dd}{\partial}
+\newcommand{\nh}{\nabla_{\!h}}
+\newcommand{\zhat}{\hat{\bm z}}
+\newcommand{\Sl}{\bm{S}}
+
+\title{\vspace{-2em}\textbf{The OMIP model, its continuous adjoint,\\ and the terms behind the artifacts}\vspace{-0.4em}}
+\date{18 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Purpose and reading guide}
+
+The gradients in this project are \emph{discrete} adjoints: Enzyme differentiates the compiled time step, so the
+result is the exact derivative of the code. Nobody wrote an adjoint equation. This document writes down the
+continuous equations the code discretizes and derives their adjoint by hand, for one reason: to give each term of
+the reverse sweep a name, so that an artifact in a gradient can be traced to the term that produces it.
+
+The continuous adjoint is therefore an interpretive device here, not what is computed. Section~\ref{sec:discrete}
+lists where the discrete adjoint differs from it, which is where several artifacts come from.
+
+Terms are marked by the evidence for them:
+\begin{itemize}
+  \item \tagr{Red, tags A1--A12}: the term was shown to produce an artifact in our runs. The evidence is cited in
+        Table~\ref{tab:terms}.
+  \item \tago{Orange, tags C1--C9}: a candidate. The term has the mathematical property that produces artifacts
+        (a pole, a kink, a switch, a null mode), but we have not tested it.
+\end{itemize}
+
+``Artifact'' covers four different things, and the remedy depends on which:
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{Real grid-scale structure}: the forward model has it, finite differences confirm it, and the adjoint
+        is right. Checkerboarding of the heat and freshwater sensitivities is of this kind.
+  \item \emph{Growth}: a term of the linearized step amplifies the adjoint backward in time although the forward
+        model is bounded.
+  \item \emph{Needles}: an exact derivative that is large over a range of the input too narrow for any finite
+        perturbation to see.
+  \item \emph{Switches}: a branch of the forward model whose derivative is zero or undefined, so the objective
+        jumps where the adjoint predicts a slope.
+\end{enumerate}
+
+\section{The forward equations}
+
+\subsection{Ocean}
+
+The ocean is hydrostatic and Boussinesq, on fixed levels with a linear free surface. With horizontal velocity
+$\uu$, three-dimensional velocity $\vv = (\uu, w)$, tracers $c \in \{T, S\}$, free surface $\eta$ and buoyancy $b$:
+\begin{align}
+\dd_t \uu + (\vv\cdot\nabla)\uu + f\,\zhat\times\uu
+   &= -\nh\varphi - g\,\nh\eta + \dd_z\!\left(\nu\,\dd_z\uu\right) + \mathcal{D}\uu, \label{eq:mom}\\
+\dd_z\varphi &= b, \qquad \varphi(0) = 0, \label{eq:hydro}\\
+\nh\cdot\uu + \dd_z w &= 0, \qquad w(-H) = 0, \label{eq:cont}\\
+\dd_t\eta + \nh\cdot\!\int_{-H}^{0}\!\uu\,dz &= 0, \label{eq:eta}\\
+\dd_t c + \nabla\cdot(\vv c) &= \nabla\cdot\!\left(\mathsf{K}\,\nabla c\right) + \dd_z\!\left(\kappa_c\,\dd_z c\right) + F_c, \label{eq:tracer}\\
+b &= -g\,\frac{\rho(T, S, z) - \rho_0}{\rho_0}. \label{eq:eos}
+\end{align}
+$\mathcal{D}$ is the lateral friction (biharmonic, in some runs also Laplacian), $\rho$ the TEOS-10 polynomial, and
+$F_c$ holds penetrating shortwave radiation and salinity restoring. At the surface
+\begin{equation}
+\nu\,\dd_z\uu\big|_{0} = \frac{\bm\tau}{\rho_0}, \qquad
+\kappa_c\,\dd_z T\big|_{0} = \frac{Q}{\rho_0 c_p}, \qquad
+\kappa_c\,\dd_z S\big|_{0} = F_S, \label{eq:bc}
+\end{equation}
+and at the bottom a quadratic drag.
+
+\paragraph{Mesoscale closure.} With the isopycnal slope
+\begin{equation}
+\Sl = -\frac{\nh b}{\dd_z b} = -\frac{\nh b}{N^2}, \label{eq:slope}
+\end{equation}
+the Redi and Gent--McWilliams tensors, for one diffusivity $\kappa$ and a taper $\epsilon(|\Sl|)$, are
+\begin{equation}
+\mathsf{K} = \kappa\,\epsilon
+\begin{pmatrix} 1 & 0 & S_x \\ 0 & 1 & S_y \\ S_x & S_y & |\Sl|^2 \end{pmatrix}
++ \kappa\,\epsilon
+\begin{pmatrix} 0 & 0 & -S_x \\ 0 & 0 & -S_y \\ S_x & S_y & 0 \end{pmatrix}. \label{eq:K}
+\end{equation}
+The first matrix is symmetric (diffusion along isopycnals), the second antisymmetric (advection by the bolus
+velocity).
+
+\paragraph{Vertical mixing.} CATKE carries a turbulent kinetic energy $e$:
+\begin{equation}
+\dd_t e = \dd_z\!\left(\kappa_e\,\dd_z e\right) + \kappa_u\,|\dd_z\uu|^2 - \kappa_c\,N^2 - \frac{e^{3/2}}{\ell_D},
+\qquad \kappa_{u,c,e} = \ell_{u,c,e}\,\sqrt{e}, \label{eq:catke}
+\end{equation}
+where $\nu = \kappa_u$ in Equation~\ref{eq:mom}. In stable stratification the mixing lengths scale as
+$\ell \sim \sqrt{e}/N$, limited by the distance to the boundaries; in unstable stratification a convective length
+takes over. The diffusivities therefore depend on the state as
+\begin{equation}
+\kappa \sim \frac{e}{N} \ \ (\text{stable}), \qquad \kappa \sim d\,\sqrt{e} \ \ (\text{boundary-limited}),
+\qquad\text{with a switch at } N^2 = 0. \label{eq:kappa}
+\end{equation}
+
+\subsection{Surface fluxes}
+
+With a prescribed atmosphere at height $z_a$ (wind $\bm U_a$, temperature $\theta_a$, humidity $q_a$), surface
+state $(\uu_s, T_s, q_s)$ and differences $\Delta\bm U = \bm U_a - \uu_s$, $\Delta\theta = \theta_a - T_s$, the
+similarity scales $X = (u_\star, \theta_\star, q_\star)$ satisfy
+\begin{equation}
+u_\star = \frac{k\,\sqrt{|\Delta\bm U|^2 + U_g^2}}{\ln(z_a/z_0) - \psi_m(\zeta) + \psi_m(z_0/L)}, \qquad
+\theta_\star = \frac{k\,\Delta\theta}{\ln(z_a/z_\theta) - \psi_h(\zeta) + \psi_h(z_\theta/L)}, \qquad
+\zeta = \frac{z_a}{L}, \quad L = \frac{u_\star^2}{k\,b_\star}, \label{eq:similarity}
+\end{equation}
+with $b_\star$ the buoyancy scale built from $\theta_\star$ and $q_\star$, stability functions $\psi$ that change
+form at $\zeta = 0$, and a gustiness $U_g = \max\!\left(U_0,\ \beta\,(\max(0, J^b)\,h_{b\ell})^{1/3}\right)$ with
+$J^b = -u_\star b_\star$. The fluxes are $\bm\tau = \rho_a u_\star^2\,\Delta\bm U/|\Delta\bm U|$,
+$Q_s = -\rho_a c_{p,a}\,u_\star\theta_\star$ and the latent flux likewise.
+
+Equation~\ref{eq:similarity} is implicit in $X$. The code does not solve it; it applies a fixed number $n$ of
+iterations of a map $G$ from a cold start $X_0 = (10^{-4}, 10^{-4}, 10^{-4})$:
+\begin{equation}
+X_{k+1} = G\!\left(X_k;\ \bm U_a, \theta_a, q_a, \uu_s, T_s^{(k)}\right), \qquad k = 0, \dots, n-1, \qquad n = 5. \label{eq:iteration}
+\end{equation}
+Over ice the surface temperature is itself part of the iteration: $T_s$ balances the atmospheric fluxes against
+conduction through the ice,
+\begin{equation}
+Q_{\text{atm}}(T_s, X) = \frac{k_i\,(T_b - T_s)}{h}, \label{eq:skin}
+\end{equation}
+and the iteration starts from the previous time step's $T_s$.
+
+\subsection{Sea ice}
+
+With thickness $h$, concentration $\aleph$ and ice velocity $\uu_i$:
+\begin{align}
+\dd_t h + \nh\cdot(\uu_i h) &= G_h(T_s, T_o, S_o, h, \aleph), \label{eq:h}\\
+\dd_t \aleph + \nh\cdot(\uu_i \aleph) &= G_\aleph, \qquad 0 \le \aleph \le 1, \label{eq:aleph}
+\end{align}
+where $G$ holds growth and melt at the top and bottom, and frazil formation where the ocean would cool below
+freezing; new ice forms at the consolidation thickness $h^c$.
+
+\emph{Free drift} sets the ice velocity by the balance of the air stress and the ocean drag, with no inertia,
+Coriolis force or rheology:
+\begin{equation}
+\bm\tau_a + \rho_o C^D \sqrt{|\uu_o - \uu_i|^2 + u_0^2}\,(\uu_o - \uu_i) = 0. \label{eq:freedrift}
+\end{equation}
+
+\emph{EVP} solves the momentum equation with an elastic--viscous--plastic rheology by subcycling:
+\begin{align}
+m\,\dd_t\uu_i &= -m f\,\zhat\times\uu_i + \bm\tau_a + \bm\tau_o - m g\,\nh\eta + \nh\cdot\bm\sigma + \bm\tau_b, \label{eq:icemom}\\
+\bm\sigma &= 2\eta_v\,\dot{\bm\epsilon} + (\zeta_v - \eta_v)\,\mathrm{tr}(\dot{\bm\epsilon})\,\mathsf{I} - \tfrac{1}{2} P\,\mathsf{I},
+\qquad \zeta_v = \frac{P}{2\Delta}, \quad \eta_v = \frac{\zeta_v}{e_c^2}, \label{eq:sigma}\\
+\Delta &= \sqrt{\max\!\left(\dot\epsilon_D^2 + (\dot\epsilon_T^2 + \dot\epsilon_S^2)/e_c^2,\ \Delta_m^2\right)},
+\qquad P = P^\star h\,\aleph\,e^{-C(1 - \aleph)}, \label{eq:delta}
+\end{align}
+with $m = \rho_i h \aleph$ and landfast basal stress $\bm\tau_b$. Each of 150 substeps relaxes the stress and
+velocity toward Equations~\ref{eq:icemom}--\ref{eq:sigma} with a relaxation parameter
+\begin{equation}
+\alpha = \min\!\left(\sqrt{\frac{c_\alpha\,\zeta_v\,\Delta t}{m\,A}},\ \alpha_{\max}\right), \label{eq:alpha}
+\end{equation}
+for cell area $A$; the defaults are $c_\alpha = \pi^2$ and $\alpha_{\max} = 300$.
+
+\section{The continuous adjoint}
+
+\subsection{General form}
+
+Write the model as $\dd_t x = \mathcal{N}(x, m)$ with state $x$, controls $m$ and objective
+$J = \int_0^{T} j(x)\,dt + J_T(x(T))$. With the inner product
+$\langle a, b\rangle = \int a\,b\,dV$ and the Lagrangian $\mathcal{L} = J - \int_0^T\langle\lambda, \dd_t x - \mathcal{N}\rangle\,dt$,
+stationarity in $x$ gives
+\begin{equation}
+-\dd_t\lambda = \left(\frac{\dd\mathcal{N}}{\dd x}\right)^{\!\dagger}\lambda + \frac{\dd j}{\dd x}, \qquad
+\lambda(T) = \frac{\dd J_T}{\dd x}, \qquad
+\frac{dJ}{dm} = \int_0^T \left(\frac{\dd\mathcal{N}}{\dd m}\right)^{\!\dagger}\lambda\,dt. \label{eq:general}
+\end{equation}
+The adjoint is integrated from $T$ back to $0$. Every term below is one piece of
+$(\dd\mathcal{N}/\dd x)^\dagger\lambda$. A diagnostic relation $y = \mathcal{Y}(x)$ (the slope, a diffusivity, the
+flux iteration) contributes by the chain rule: the sensitivity $\lambda^y$ to $y$ is collected from every term that
+uses $y$, and $(\dd\mathcal{Y}/\dd x)^\dagger\lambda^y$ is added to the adjoint of $x$. A \emph{stop-gradient} on
+$y$ sets $\lambda^y = 0$.
+
+\subsection{Ocean}
+
+Two auxiliary fields appear, the adjoints of the two diagnostic relations \ref{eq:hydro} and \ref{eq:cont}:
+\begin{equation}
+\chi(z) = -\int_{-H}^{z}\nh\cdot\lu\,dz', \qquad
+\Omega(z) = \int_{z}^{0}\omega\,dz', \quad \omega = -\lu\cdot\dd_z\uu - \sum_c \lc\,\dd_z c. \label{eq:aux}
+\end{equation}
+$\chi$ is to $\lu$ what $w$ is to $\uu$: it carries the adjoint velocity's divergence to the buoyancy. $\Omega$
+carries the sensitivity to $w$ back to the horizontal velocity.
+
+\paragraph{Adjoint momentum.}
+\begin{equation}
+\begin{aligned}
+-\dd_t\lu ={}& \underbrace{(\vv\cdot\nabla)\lu}_{\text{advection, reversed}}
+ \;-\; \underbrace{(\nh\uu)^{\mathsf T}\lu}_{\text{shear and strain}}
+ \;-\; \art{A1}{\sum_c \lc\,\nh c}
+ \;+\; \nh\Omega
+ \;+\; \cand{C1}{f\,\zhat\times\lu}
+ \;+\; \nh\lambda^\eta \\
+ &+ \dd_z\!\left(\nu\,\dd_z\lu\right) + \mathcal{D}^\dagger\lu
+ \;-\; \art{A5}{\dd_z\!\left(2\,\lambda^e\,\kappa_u\,\dd_z\uu\right)}
+ \;+\; \frac{\dd j}{\dd\uu}.
+\end{aligned}
+\label{eq:adjmom}
+\end{equation}
+
+\paragraph{Adjoint free surface.}
+\begin{equation}
+-\dd_t\lambda^\eta = g\,\nh\cdot\!\int_{-H}^{0}\!\lu\,dz. \label{eq:adjeta}
+\end{equation}
+Together with $\nh\lambda^\eta$ in Equation~\ref{eq:adjmom} this is a gravity wave, running backward; the code
+reverses the barotropic substeps one by one.
+
+\paragraph{Adjoint tracers.}
+\begin{equation}
+\begin{aligned}
+-\dd_t\lc ={}& \vv\cdot\nabla\lc
+ + \nabla\cdot\!\left(\mathsf{K}^{\mathsf T}\nabla\lc\right)
+ + \dd_z\!\left(\kappa_c\,\dd_z\lc\right)
+ + \frac{\dd F_c}{\dd c}\lc \\
+ &+ \frac{\dd b}{\dd c}\left[\ \chi \;+\; \art{A2}{\nh\cdot\!\left(\frac{\bm\lambda^{S}}{N^2}\right)
+      + \dd_z\!\left(\frac{\Sl\cdot\bm\lambda^{S}}{N^2}\right)}
+      \;-\; \art{A4}{\dd_z\!\left(\lambda^{N^2}\right)}\ \right]
+ + \frac{\dd j}{\dd c}.
+\end{aligned}
+\label{eq:adjtracer}
+\end{equation}
+The bracket is the sensitivity to buoyancy, converted to each tracer by the equation of state
+($\cand{C2}{\dd b/\dd c}$ depends on $T$, $S$ and depth, so the two tracer adjoints are coupled wherever the
+density is nonlinear). Its three parts are the pressure gradient ($\chi$), the slope and the stratification.
+
+\paragraph{The slope.} The sensitivity to $\Sl$ is collected from the mesoscale flux of every tracer:
+\begin{equation}
+\bm\lambda^{S} = -\sum_c \nabla\lc\cdot\frac{\dd\mathsf{K}}{\dd\Sl}\,\nabla c, \qquad
+\delta\Sl = -\frac{\nh\delta b + \Sl\,\dd_z\delta b}{N^2}. \label{eq:adjslope}
+\end{equation}
+The second relation, the variation of Equation~\ref{eq:slope}, gives the term \tagr{A2} in
+Equation~\ref{eq:adjtracer}. It carries a factor $1/N^2$, and through $\dd\mathsf{K}/\dd\Sl$ a factor $|\Sl|$ and
+the derivative $\epsilon'$ of the taper. A tracer perturbation thus changes its own tendency through the slope with
+a gain that grows as the stratification vanishes. The forward flux is bounded by the taper; its derivative is not.
+In $\mathsf{K}^{\mathsf T}$ the antisymmetric part of Equation~\ref{eq:K} changes sign: the adjoint tracer is
+advected by the reversed bolus velocity, as it is by the reversed resolved velocity.
+
+\paragraph{The diffusivities.} Each diffusivity collects a sensitivity from the term it multiplies,
+\begin{equation}
+\lambda^{\kappa_c} = -\sum_c \dd_z c\,\dd_z\lc - \lambda^e N^2, \qquad
+\lambda^{\kappa_u} = -\dd_z\uu\cdot\dd_z\lu + \lambda^e\,|\dd_z\uu|^2, \qquad
+\lambda^{\kappa_e} = -\dd_z e\,\dd_z\lambda^e, \label{eq:adjkappa}
+\end{equation}
+and passes it to $e$ and to $N^2$ through Equation~\ref{eq:kappa}:
+\begin{equation}
+-\dd_t\lambda^e = \dd_z\!\left(\kappa_e\,\dd_z\lambda^e\right) - \frac{3\sqrt{e}}{2\,\ell_D}\lambda^e
+ + \art{A3}{\sum_{a\in\{u,c,e\}}\frac{\dd\kappa_a}{\dd e}\,\lambda^{\kappa_a}}, \qquad
+\lambda^{N^2} = -\kappa_c\,\lambda^e + \art{A4}{\sum_a \frac{\dd\kappa_a}{\dd N^2}\,\lambda^{\kappa_a}}. \label{eq:adje}
+\end{equation}
+From Equation~\ref{eq:kappa}, $\dd\kappa/\dd e \sim 1/N$ or $d/(2\sqrt{e})$, and
+$\dd\kappa/\dd N^2 \sim -e/(2N^3)$. The first is unbounded as $e \to 0$ in the boundary-limited regime, the second
+as $N \to 0$, and the convective switch at $N^2 = 0$ has no derivative. The loop
+$\lc \to \lambda^{\kappa_c} \to \lambda^e \to \lambda^{\kappa_c}$ in Equations~\ref{eq:adjkappa}--\ref{eq:adje} is
+the feedback that makes $\lambda^e$ grow. \emph{Frozen mixing} sets
+$\lambda^{\kappa_u} = \lambda^{\kappa_c} = \lambda^{\kappa_e} = 0$, which removes \tagr{A3} and the second part of
+\tagr{A4}; \emph{frozen buoyancy gradients} set $\bm\lambda^S = 0$ and $\lambda^{N^2} = 0$, which removes \tagr{A2}
+and \tagr{A4}.
+
+\paragraph{Gradients.} From Equation~\ref{eq:bc}, the sensitivities to prescribed surface fluxes are the surface
+values of the adjoints,
+\begin{equation}
+\frac{\dd J}{\dd\bm\tau} = \frac{\lu(0)}{\rho_0}, \qquad
+\frac{\dd J}{\dd Q} = \art{A6}{\frac{\lambda^T(0)}{\rho_0 c_p}}, \qquad
+\frac{\dd J}{\dd F_S} = \art{A6}{\lambda^S(0)}, \label{eq:grad}
+\end{equation}
+at each time, before the map from the model grid to the forcing grid and times.
+
+\subsection{Surface fluxes}
+
+With bulk fluxes the controls are the winds, and the gradient passes through the flux computation. Let
+$\bm\lambda^{\tau}$, $\lambda^{Q}$ be the right sides of Equation~\ref{eq:grad}, extended by the ice terms below.
+The adjoint of the iteration \ref{eq:iteration} runs it backward:
+\begin{equation}
+\lambda^{X}_{k} = \left(\frac{\dd G}{\dd X}\right)^{\!\mathsf T}_{k}\lambda^{X}_{k+1}, \qquad
+\frac{\dd J}{\dd\bm U_a} = \sum_{k}\left(\frac{\dd G}{\dd\bm U_a}\right)^{\!\mathsf T}_{k}\lambda^X_{k+1}, \qquad
+\lambda^{T_s^{(0)}} = \art{A7}{\prod_{k=0}^{n-1}\left(\frac{\dd G}{\dd(X, T_s)}\right)^{\!\mathsf T}_{k}}\lambda_n. \label{eq:adjiter}
+\end{equation}
+For the converged solution of Equation~\ref{eq:similarity} the implicit function theorem gives a sensitivity to
+the first guess of exactly zero. After $n$ iterations it is the product \tagr{A7}, which is small only if every
+factor is a contraction. The first factor is not: at the cold start $u_\star = 10^{-4}$, so
+$\zeta = z_a k\,b_\star/u_\star^2$ is about $10^{6}$ times more sensitive to $\Delta\theta$ than at a typical
+$u_\star$ of \SI{0.2}{m/s}, and $\psi$ changes branch at $\zeta = 0$, that is at $\Delta\theta = 0$. Where the air temperature and
+the carried $T_s$ agree, the first iterate has a pole in the guess. Other terms of the same computation with the
+same character are the gustiness, $\cand{C3}{(\max(0, J^b))^{1/3}}$, whose derivative is infinite as $J^b \to 0^+$,
+and the branch of $\psi$ itself (\tago{C4}).
+
+\subsection{Sea ice}
+
+\paragraph{Thickness and concentration.}
+\begin{equation}
+-\dd_t\lambda^h = \uu_i\cdot\nh\lambda^h + \frac{\dd G_h}{\dd h}\lambda^h + \frac{\dd G_\aleph}{\dd h}\lambda^\aleph
+  + \art{A8}{\frac{\dd T_s}{\dd h}\lambda^{T_s}} + \frac{\dd\uu_i}{\dd h}\cdot\bm\lambda^{u_i} + \frac{\dd j}{\dd h},
+\label{eq:adjh}
+\end{equation}
+and likewise for $\lambda^\aleph$. From Equation~\ref{eq:skin}, $\dd T_s/\dd h \propto (T_b - T_s)/h$: thin ice
+responds steeply. The source terms $G$ contain the switches of the thermodynamics:
+\begin{itemize}
+  \item \tagr{A9}: new ice forms at exactly $h^c$, and the coupler tests $h \ge h^c$ to decide whether a cell has a
+        consolidated ice surface. At equality the test flips under any perturbation.
+  \item \tago{C5}: the bounds $0 \le \aleph \le 1$, frazil formation at the freezing point and complete melt are
+        clamps, with zero derivative on one side.
+\end{itemize}
+The ice adjoints force the ocean and atmosphere adjoints through the fluxes they share: the bottom heat flux and
+drag add to $\lambda^T(0)$ and $\lu(0)$, and $\lambda^{T_s}$ enters Equation~\ref{eq:adjiter}.
+
+\paragraph{Free drift.} Equation~\ref{eq:freedrift} is algebraic, so its adjoint is a local linear map. With
+$s = \sqrt{|\uu_o - \uu_i|^2 + u_0^2}$,
+\begin{equation}
+\frac{\dd\uu_i}{\dd\bm\tau_a} \le \art{A10}{\frac{1}{\rho_o C^D s}} \le \frac{1}{\rho_o C^D u_0}. \label{eq:adjdrift}
+\end{equation}
+Without the floor ($u_0 = 0$) this is $1/(\rho_o C^D|\uu_o - \uu_i|)$, unbounded for ice moving with the water.
+
+\paragraph{EVP.} The adjoint of Equation~\ref{eq:icemom} carries $\nh\cdot\bm\sigma$ into a term with the
+derivative of the viscosities:
+\begin{equation}
+\frac{\dd\zeta_v}{\dd\dot{\bm\epsilon}} = \cand{C6}{-\frac{P}{2\Delta^2}\frac{\dd\Delta}{\dd\dot{\bm\epsilon}}}
+\ \ (\Delta > \Delta_m), \qquad
+\frac{\dd P}{\dd\aleph} = \cand{C7}{P\left(\frac{1}{\aleph} + C\right)}, \quad C = 20, \label{eq:adjevp}
+\end{equation}
+with a kink at $\Delta = \Delta_m$. More important in our runs is the subcycle. Its adjoint is 150 reverse
+substeps, each the transpose of a forward substep. Where the stable relaxation parameter of
+Equation~\ref{eq:alpha} exceeds $\alpha_{\max}$ the forward subcycle is itself unstable, and the reverse one
+amplifies by the same factor (\tagr{A11}). The parameter also divides by the ice mass $m$, zero over open water.
+
+\section{The discrete adjoint is not a discretization of the continuous one}
+\label{sec:discrete}
+
+The code computes the transpose of the discrete step. That is the exact gradient of the discrete model, and it is
+what finite differences of the model verify. It is generally \emph{not} a consistent discretization of
+Equations~\ref{eq:adjmom}--\ref{eq:adjtracer} (Sirkes and Tziperman, 1997; Thuburn and Haine, 2001). The
+differences that matter here:
+
+\begin{itemize}
+  \item \tagr{A12} \emph{State-dependent advection stencils.} WENO's weights depend on the advected field. The
+        transpose of the linearized scheme contains the derivative of the weights, a term with no counterpart in
+        $\vv\cdot\nabla\lc$. A linear upwind scheme has none.
+  \item \tagr{A1} \emph{Staircase boundaries.} Along a coast that runs obliquely to the grid, the forward velocity
+        alternates in sign from cell to cell. The terms $\lc\,\nh c$ and $\vv\cdot\nabla\lc$ then imprint that
+        pattern on the tracer adjoints: the adjoint is advected by a velocity that has grid-scale structure.
+  \item \tagr{A6} \emph{Point sampling of the tracer adjoint.} The flux gradients of Equation~\ref{eq:grad} are
+        the top-cell adjoint, cell by cell, with nothing between them and the gradient. The stress gradient
+        passes through the interpolation from cell centers to faces, which averages neighbors and removes a
+        two-cell wave. That is why the stress sensitivities are smooth where the heat and freshwater
+        sensitivities are not.
+  \item \tagr{A6} \emph{The terminal condition.} $\dd J_T/\dd x$ for a section transport is a row of signed face
+        areas, one cell wide, on a staircase. The adjoint starts as a grid-scale object, and only the model's own
+        dissipation smooths it.
+  \item \tago{C1} \emph{Coriolis on the C-grid.} The discrete Coriolis term averages four neighboring velocity
+        points. That average annihilates a checkerboard in the velocity, so the discrete operator has a
+        grid-scale null mode that the continuous $f\,\zhat\times\lu$ does not; it is known to matter where the
+        deformation radius is not resolved.
+  \item \tago{C8} \emph{Nothing damps the grid scale of the tracer adjoints.} Biharmonic friction is self-adjoint
+        and damps $\lu$ at the grid scale. The tracers have no lateral diffusion other than the mesoscale tensor
+        and the upwind scheme's implicit one.
+  \item \tago{C9} \emph{Time stepping.} The adjoint of the split Runge--Kutta step and of the averaged barotropic
+        subcycle is the transpose of each stage, not a Runge--Kutta discretization of the adjoint equations.
+\end{itemize}
+
+\section{Summary of the terms}
+
+\begin{longtable}{@{}l>{\raggedright\arraybackslash}p{0.21\textwidth}l>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.22\textwidth}@{}}
+\caption{Terms of the adjoint that produce artifacts. Kind: (i) real grid-scale structure, (ii) growth, (iii)
+needle, (iv) switch. Job numbers are Vista's unless marked; ``ms.'' is the manuscript.\label{tab:terms}}\\
+\toprule
+Tag & Term & Kind & Evidence & Remedy used \\
+\midrule
+\endhead
+\tagr{A1} & $\lc\,\nh c$ and advection of $\lc$ by a velocity that alternates along staircase coasts & (i) &
+  Grid-scale share of the heat-flux sensitivity 0.19; \SI{52}{\percent} of it where the section meets northwest
+  Africa; finite differences follow it (ms.) & Laplacian viscosity and no-slip walls in the forward model: share
+  0.088 \\
+\tagr{A2} & Derivative of the isopycnal slope, gain $1/N^2$ & (ii) & One-step growth 16.2 at \ang{2}, 1.0 with
+  buoyancy gradients frozen; single cells in weak winter stratification (ms.) & Frozen buoyancy gradients \\
+\tagr{A3} & $\dd\kappa/\dd e$ in CATKE & (ii) & $\lambda^e$ reaches \num{4e9} in two days off Labrador (1241774);
+  flat with frozen mixing (1244984). Holding $e$ constant in derivatives only below \num{e-5} does not bound the
+  90-day gradient (1241698) & Frozen mixing \\
+\tagr{A4} & $\dd\kappa/\dd N^2$ and the convective switch & (ii) & CATKE-differentiated adjoint wrong from
+  about 120 steps at \ang{2}; not separated from A3 & Frozen mixing \\
+\tagr{A5} & Shear production in the momentum adjoint & (ii) & Part of the same loop as A3; not separated & Frozen
+  mixing \\
+\tagr{A6} & Point sampling of $\lambda^T(0)$, $\lambda^S(0)$; one-row terminal condition & (i) & Stripes beside
+  the section; a \ang{4} band objective lowers their norm by \SI{27}{\percent} (ms.). Also a row-to-row stripe in
+  convecting columns, present with frozen mixing, cause not shown & Two passes of a smoother on
+  the flux controls \\
+\tagr{A7} & Flux iteration's derivative in its first guess & (iii) & Derivative $-155$ over \SI{e-5}{K} in one
+  cell; one wind entry \num{1.4e-3}, \num{9e-8} with the guess held constant (1246045, 1246480) & Guess held
+  constant in derivatives \\
+\tagr{A8} & $\dd T_s/\dd h$ for thin ice & (iii) & $\lambda^h$ triples in the cell of A7's spike at the same step
+  (1246045); seen only together with A7 & None \\
+\tagr{A9} & New ice at exactly $h^c$ & (iv) & $J$ jumps under any perturbation at \ang{2} (CPU, LOGBOOK 12-16) &
+  New ice at $h^c(1 + 10^{-8})$ \\
+\tagr{A10} & Drag derivative $1/|\uu_o - \uu_i|$ & (iii) & \ang{2} seven-day EVP gradient valid only below
+  $10^{-4}$ of the direction; right with the floor (LS6 3686346) & Floor $u_0 = \SI{e-2}{m/s}$ \\
+\tagr{A11} & EVP subcycle beyond its stable relaxation parameter & (ii) & Reverse sweep reaches \num{2.6e284} on
+  eORCA1 (1238722); bounded with the cap raised (1240819) & Cap 2000, constant $4\pi^2$; gradient unverified \\
+\tagr{A12} & Derivative of WENO's weights & (ii) & One-step growth 62 and 41 on eORCA1, 0.988 with linear upwind
+  (ms.) & Linear third-order upwind advection \\
+\midrule
+\tago{C1} & C-grid Coriolis averaging & (i) & Not tested & \\
+\tago{C2} & Nonlinear equation of state & (ii) & Not tested; salinity leads the growth of A2 & \\
+\tago{C3} & Cube root in the gustiness & (iii) & Not tested & \\
+\tago{C4} & Branch of the stability functions at $\zeta = 0$ & (iv) & Not tested separately from A7 & \\
+\tago{C5} & Clamps on $\aleph$, frazil, complete melt & (iv) & Not tested & \\
+\tago{C6} & $\dd\zeta_v/\dd\dot{\bm\epsilon}$ and the kink at $\Delta_m$ & (iii), (iv) & Not tested & \\
+\tago{C7} & $\dd P/\dd\aleph$, factor 20 & (ii) & Not tested & \\
+\tago{C8} & No grid-scale damping of the tracer adjoints & (i) & Indirect: diffusion applied to the tracer
+  adjoints removes the pattern (ms.), but the result is then not the gradient & \\
+\tago{C9} & Transposed time stepping & (i), (ii) & Not tested & \\
+\bottomrule
+\end{longtable}
+
+\section{What this implies}
+
+\begin{itemize}
+  \item \emph{The checkerboard in the flux sensitivities is of kind (i).} It is a correct gradient of a forward
+        model whose velocity alternates along staircase coasts, sampled cell by cell at the surface. Remedies act
+        on the forward model (viscosity, no-slip walls), on the objective (a wider section), or on the control
+        (smoothing); filtering the adjoint itself gives something that is no longer the gradient.
+  \item \emph{The growth terms (ii) all have the same form}: a closure whose forward value is bounded by a limiter
+        or a taper, and whose derivative is not. A2, A3, A4 and A12 are each a diagnostic quantity divided by, or
+        switched on, something that goes to zero ($N^2$, $e$, a smoothness indicator). Each was removed by holding
+        that quantity constant in derivatives or by replacing the scheme; none by damping.
+  \item \emph{The needles (iii) are exact and useless.} A7 and A10 are true derivatives over a range of the input
+        far narrower than any perturbation of interest. They show up as isolated entries that dominate
+        $\lVert g\rVert^2$, and the test for them is the participation number of the gradient, not a Taylor check.
+  \item \emph{The untested candidates} most likely to matter next are C6 and C7 for EVP on eORCA1, and C5 as
+        windows lengthen and more cells cross the melt and freeze thresholds.
+\end{itemize}
+
+\end{document}
