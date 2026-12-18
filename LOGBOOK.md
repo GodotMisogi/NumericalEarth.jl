@@ -3423,3 +3423,9 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     fixed iterations from a cold start are not converged. With ~11 000 ice cells × 112 steps a hit this close is
     expected about once per window.
   Result copied to the Mac as `sea_ice_free_drift_orca_nz40_7day_frozen_mixing_trace1_1246045.jld2`.
+- **Option to hold the flux solver's carried skin temperature constant in derivatives** (user chose this over more
+  iterations; `f77d64381`): `freeze_skin_temperature_guess!`, config key `frozen_skin_temperature_guess` (default
+  false), a stop-gradient on the interface temperature just before `compute_atmosphere_sea_ice_fluxes!`. CPU check:
+  the package's method is the one dispatched and a step from the hour-97.5 state is identical with the flag on and
+  off. Restraint check: clean. **Vista 1246480 `FD_nz40_7d_skin_guess` submitted** (config
+  `sea_ice_free_drift_orca_nz40_7day_frozen_mixing_skin_guess`): 1244984 with the option on, Taylor at three steps.
