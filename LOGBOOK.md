@@ -3513,3 +3513,6 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     the replacement pressure P Δ/(Δ + Δm), still differentiated through Δ, has a derivative of the size of the
     frozen viscosity term. At 38°E 83°N the ice moves at 6–10 cm/s with Δ = 45–180 Δm and the relaxation
     parameter at its minimum (50): no cause identified there.
+- User approved holding Δ constant too and one 1° job. `freeze_ice_viscosities!` now also passes Δ through
+  `ignore_derivatives` (`af3d6c962`), so the replacement pressure is frozen with the viscosities. Submitted Vista
+  1251017 `EVP_nz40_7d_frozen_delta` (config `sea_ice_evp_orca_nz40_7day_uncapped_frozen_viscosities_delta_h04`).
