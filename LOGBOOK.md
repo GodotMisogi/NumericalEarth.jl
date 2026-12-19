@@ -3475,3 +3475,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   gradient.** J 17.9007, census clean, max|g| 1.553e5 (1240819 without them: 1.488e5), gᵀd 9.69e5. Δf at
   h = 0.4, 0.2, 0.1: -2.2e-7, -6.8e-8, -3.3e-7, no slope; MISMATCH, exit FAILED. So the growth is in the EVP
   reverse sweep itself, not in CATKE or the flux solve. Not rechecked; next step is a fix, not another check.
+  - Result read on the Mac (copies `…_h04_1249450{,_adjoint_snapshots}.jld2`). Sweep trace, largest ice-velocity
+    adjoint at steps 111, 96, 80, 64, 48, 32, 16, 0: 8e-4, 1e-2, 7.6, 1.3e5, 3.7e7, 1.5e7, 1.6e6, 1.3e6: about
+    1000× per day (1.5 per step) between steps 96 and 48, then no further growth. The ice thickness and
+    concentration adjoints and the ocean's follow it. All maxima sit at model (211–222, 285–294): 99–106°W,
+    68–73°N, channels 4–8 cells wide (M'Clintock Channel, Larsen Sound), the patch of the 12-16 CPU twin. The
+    adjoint there alternates in sign cell to cell. Wind gradient: largest at forcing (463, 283–284), slices
+    20–22 (hours 57–66), which hold 83 % of ‖g‖²; participation 151.
