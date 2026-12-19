@@ -205,9 +205,10 @@ const FREEZE_ICE_VISCOSITIES = Ref(false)
 """
 $(TYPEDSIGNATURES)
 
-Choose whether the viscosities of the elasto-visco-plastic rheology are held constant in derivatives (`true`) or
-differentiated (`false`). They are the ice strength over twice the deformation rate Δ, so their derivative grows
-without bound as the deformation of compact ice slows, and the subcycle's reverse sweep amplifies it. The forward
+Choose whether the viscosities of the elasto-visco-plastic rheology and its deformation rate Δ, which sets the
+replacement pressure, are held constant in derivatives (`true`) or differentiated (`false`). The viscosities are the
+ice strength over 2Δ, so their derivative grows without bound as the deformation of compact ice slows, and the
+subcycle's reverse sweep amplifies it. The forward
 model is unchanged. The choice is read when a model step is traced, so it must be set before `@compile`. Returns `flag`.
 """
 freeze_ice_viscosities!(flag::Bool) = (FREEZE_ICE_VISCOSITIES[] = flag; flag)
@@ -216,7 +217,7 @@ function evp_stresses!(arch, grid, parameters, viscosity_args, stress_args)
     launch!(arch, grid, parameters, _nonsingular_evp_viscosities!, viscosity_args...)
     if FREEZE_ICE_VISCOSITIES[]
         fields = first(viscosity_args)
-        for ζ in (parent(fields.ζᶜᶜᶜ), parent(fields.ζᶠᶠᶜ))
+        for ζ in (parent(fields.ζᶜᶜᶜ), parent(fields.ζᶠᶠᶜ), parent(fields.Δ))
             ζ .= ignore_derivatives(ζ)
         end
     end
