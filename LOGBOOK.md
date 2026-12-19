@@ -3482,3 +3482,9 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     68–73°N, channels 4–8 cells wide (M'Clintock Channel, Larsen Sound), the patch of the 12-16 CPU twin. The
     adjoint there alternates in sign cell to cell. Wind gradient: largest at forcing (463, 283–284), slices
     20–22 (hours 57–66), which hold 83 % of ‖g‖²; participation 151.
+- User approved holding the EVP viscosities constant in derivatives and one 1° job. `freeze_ice_viscosities!`
+  (`adjoint/src/sea_ice_evp.jl`, config key `frozen_ice_viscosities`, `96673ff52`): after each viscosity kernel
+  of the subcycle ζ at centers and corners passes through `ignore_derivatives`; the forward model is unchanged.
+  Only loading and the switch were checked on the Mac; whether the stop-gradient traces inside the substep loop
+  is tested by the job. Submitted Vista 1249669 `EVP_nz40_7d_frozen_visc` (config
+  `sea_ice_evp_orca_nz40_7day_uncapped_frozen_viscosities_h04`, as 1249450 plus the key).
