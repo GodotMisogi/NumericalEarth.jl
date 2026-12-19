@@ -3471,3 +3471,7 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   of 1240819 (relaxation maximum 2000, constant 4π²; the capped default overflowed), `frozen_mixing` and
   `frozen_skin_temperature_guess` on, Taylor steps 0.4, 0.2, 0.1. Submitted Vista 1249450
   `EVP_nz40_7d_skin_h04`.
+- **Vista 1249450 (63 min, compile 31.8 min, gradient 313.0 s): the two stop-gradients do not fix the 1° EVP
+  gradient.** J 17.9007, census clean, max|g| 1.553e5 (1240819 without them: 1.488e5), gᵀd 9.69e5. Δf at
+  h = 0.4, 0.2, 0.1: -2.2e-7, -6.8e-8, -3.3e-7, no slope; MISMATCH, exit FAILED. So the growth is in the EVP
+  reverse sweep itself, not in CATKE or the flux solve. Not rechecked; next step is a fix, not another check.
