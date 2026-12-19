@@ -298,7 +298,31 @@ function SeaIceDynamics.time_step_momentum!(model, dynamics::NonsingularEVPMomen
                        (arch, grid, evp_stress_parameters(grid), viscosity_args, stress_args, u, v, u_args, v_args, halo_args))
 
     finalize_rheology!(fields, rheology)
+    FREE_DRIFT_DERIVATIVE[] && take_free_drift_derivative!(model, dynamics)
 
+    return nothing
+end
+
+const FREE_DRIFT_DERIVATIVE = Ref(false)
+
+"""
+$(TYPEDSIGNATURES)
+
+Choose whether the ice velocity of the elasto-visco-plastic dynamics takes the derivative of the free-drift balance
+(`true`) or of its own subcycle (`false`). In compact, slowly deforming ice the subcycle answers a small change of
+the wind with one of fixed size, so its derivative is not the slope of a finite response. The forward model is
+unchanged. The choice is read when a model step is traced, so it must be set before `@compile`. Returns `flag`.
+"""
+free_drift_derivative!(flag::Bool) = (FREE_DRIFT_DERIVATIVE[] = flag; flag)
+
+# u = uᵉ + (uᶠ - constant(uᶠ)): the subcycle's value uᵉ with the derivative of the free drift uᶠ.
+function take_free_drift_derivative!(model, dynamics)
+    velocities = map(parent, model.velocities)
+    subcycled = map(u -> ignore_derivatives(copy(u)), velocities)
+    free_drift_velocities!(model, dynamics)
+    for (u, uᵉ) in zip(velocities, subcycled)
+        u .= uᵉ .+ (u .- ignore_derivatives(u))
+    end
     return nothing
 end
 

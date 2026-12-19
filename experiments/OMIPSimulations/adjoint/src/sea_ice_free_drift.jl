@@ -103,7 +103,9 @@ function SeaIceDynamics.compute_momentum_tendencies!(model, dynamics::FreeDriftM
     return nothing
 end
 
-function SeaIceDynamics.time_step_momentum!(model, dynamics::FreeDriftMomentumEquation, Δt)
+SeaIceDynamics.time_step_momentum!(model, dynamics::FreeDriftMomentumEquation, Δt) = free_drift_velocities!(model, dynamics)
+
+function free_drift_velocities!(model, dynamics)
     grid = model.grid
     u, v = model.velocities
     τᵀ = dynamics.external_momentum_stresses.top
