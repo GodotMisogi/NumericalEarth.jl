@@ -3516,3 +3516,16 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - User approved holding Δ constant too and one 1° job. `freeze_ice_viscosities!` now also passes Δ through
   `ignore_derivatives` (`af3d6c962`), so the replacement pressure is frozen with the viscosities. Submitted Vista
   1251017 `EVP_nz40_7d_frozen_delta` (config `sea_ice_evp_orca_nz40_7day_uncapped_frozen_viscosities_delta_h04`).
+- **Vista 1251017 (64 min, gradient 311.0 s): holding Δ constant changes nothing.** max|g| 2.151e-4, gᵀd
+  5.42639e-4 (1249669: 5.42616e-4), Δf 2.979e-5, 6.57e-6, 4.21e-6; MISMATCH. The replacement pressure was not the
+  cause. Results not copied (same gradient).
+- CPU, one spurious entry perturbed directly: v-wind at forcing (499, 279), slices 13 and 14, by ±δ from the
+  step-24 state of the EVP twin, four steps, 11 × 11 cells around model (220, 264).
+  - Wind stress on the ice: 2.6e-5 to 6.4e-5 N/m² per m/s for δ = 1e-3, 0.1 and 1 alike. The flux path is linear.
+  - Ice velocity after the subcycle (step 26): 1.3e-4 per m/s at δ = 1e-3 but 5.4e-7 at δ = 0.1 and 6.4e-7 at
+    δ = 1: the change is about 1e-7 m/s whatever the size of δ. Thickness and concentration follow (step 27:
+    1.3e-2 and 1e-2 per m/s at δ = 1e-3 against 1e-5 and 8e-6 at δ = 0.1), and northern volume at step 28 is
+    -5.6e-5, -6.5e-8, -2.0e-8 per m/s for the three δ.
+  So the subcycle in this compact slow ice answers any small change with a fixed-size one: its derivative is
+  large at infinitesimal size and not a slope of the finite response. The spurious entries are that derivative,
+  not a flux-solve needle. One location, four steps; the 38°E 83°N entries were not examined.
