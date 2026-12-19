@@ -41,6 +41,8 @@
 # flux solver starts from enters the gradient as a constant (`freeze_skin_temperature_guess!`); the forward model is unchanged.
 # Optional `frozen_ice_viscosities` (default false; with `sea_ice_dynamics` `evp`): the rheology's viscosities enter the
 # gradient as constants (`freeze_ice_viscosities!`); the forward model is unchanged.
+# Optional `free_drift_derivative` (default false; with `sea_ice_dynamics` `evp`): the ice velocity enters the gradient
+# with the derivative of the free-drift balance (`free_drift_derivative!`); the forward model is unchanged.
 # Optional `unroll_steps` (default false): unroll the time-step loop at trace time instead of tracing
 # it, so Enzyme's reverse pass is straight-line too (no loop-carried shadow state).
 # Optional `checkpoints`: compile one step and its reverse pass instead of the whole window, and run them on
@@ -301,6 +303,7 @@ if any(in(stages), reactant_stages)
     freeze_small_tke!(get(P, "small_tke_gradient_threshold", 0.0))
     freeze_skin_temperature_guess!(get(P, "frozen_skin_temperature_guess", false))
     freeze_ice_viscosities!(get(P, "frozen_ice_viscosities", false))
+    free_drift_derivative!(get(P, "free_drift_derivative", false))
     unroll_threshold = get(P, "while_unroll_threshold", 0)
     options = haskey(P, "excluded_passes") ?
         adjoint_compile_options(; unroll_threshold, excluded_passes = String.(P["excluded_passes"])) :
