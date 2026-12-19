@@ -3529,3 +3529,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   So the subcycle in this compact slow ice answers any small change with a fixed-size one: its derivative is
   large at infinitesimal size and not a slope of the finite response. The spurious entries are that derivative,
   not a flux-solve needle. One location, four steps; the 38°E 83°N entries were not examined.
+- User approved free drift's derivative for the ice momentum with EVP forward, and one 1° job.
+  `free_drift_derivative!` (`adjoint/src/sea_ice_evp.jl`, config key `free_drift_derivative`, `197da06de`): after
+  the subcycle the velocity is set to uᵉ + (uᶠ - constant(uᶠ)), the subcycle's value held constant plus the
+  free-drift balance less its own value. CPU: one EVP step from the step-24 state is bit-identical with the
+  switch on and off (u, v, h), and free drift still steps. Submitted Vista 1251301 `EVP_nz40_7d_fd_deriv`
+  (config `sea_ice_evp_orca_nz40_7day_uncapped_free_drift_derivative_h04`; frozen mixing and skin guess on,
+  frozen viscosities off).
