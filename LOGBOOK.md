@@ -3466,3 +3466,8 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   continuous adjoint derived by hand as a naming device (the code's adjoint is the discrete one), and the terms behind
   artifacts tagged A1–A12 (shown in our runs, with job numbers) and C1–C9 (candidates, not tested), in four kinds:
   real grid-scale structure, growth, needles, switches.
+- User approved the 1° seven-day EVP run with both stop-gradients. Config
+  `sea_ice_evp_orca_nz40_7day_uncapped_frozen_mixing_skin_guess_h04` (`104ba1580`): the uncapped EVP settings
+  of 1240819 (relaxation maximum 2000, constant 4π²; the capped default overflowed), `frozen_mixing` and
+  `frozen_skin_temperature_guess` on, Taylor steps 0.4, 0.2, 0.1. Submitted Vista 1249450
+  `EVP_nz40_7d_skin_h04`.
