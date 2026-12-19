@@ -3488,3 +3488,12 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   Only loading and the switch were checked on the Mac; whether the stop-gradient traces inside the substep loop
   is tested by the job. Submitted Vista 1249669 `EVP_nz40_7d_frozen_visc` (config
   `sea_ice_evp_orca_nz40_7day_uncapped_frozen_viscosities_h04`, as 1249450 plus the key).
+
+### 2026-12-19
+
+- **Vista 1249669 (63 min, gradient 305.4 s): with the viscosities frozen the 1° EVP adjoint no longer grows, but
+  it is not verified.** The stop-gradient traces inside the substep loop. J 17.9007, census clean, max|g|
+  2.151e-4 (1249450: 1.553e5), gᵀd 5.426e-4 (free drift, 1247924: 5.463e-4). Δf at h = 0.4, 0.2, 0.1: 2.979e-5,
+  6.72e-6, 4.57e-6, so Δf/h = 7.4e-5, 3.4e-5, 4.6e-5: not linear in h, and 7 to 16 times below gᵀd. MISMATCH,
+  exit FAILED. Undecided which is off: the forward EVP response is rough at these steps (free drift's was
+  smooth), and the frozen-viscosity gradient is an approximation of unknown size. Not rechecked.
