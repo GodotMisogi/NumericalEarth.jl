@@ -200,8 +200,26 @@ end
     @inbounds v[i, j, 1] = ifelse(dynamic, vᴰ, ifelse(has_ice(m, ℵ), vᶠ, zero(vᶠ))) * active
 end
 
+const FREEZE_ICE_VISCOSITIES = Ref(false)
+
+"""
+$(TYPEDSIGNATURES)
+
+Choose whether the viscosities of the elasto-visco-plastic rheology are held constant in derivatives (`true`) or
+differentiated (`false`). They are the ice strength over twice the deformation rate Δ, so their derivative grows
+without bound as the deformation of compact ice slows, and the subcycle's reverse sweep amplifies it. The forward
+model is unchanged. The choice is read when a model step is traced, so it must be set before `@compile`. Returns `flag`.
+"""
+freeze_ice_viscosities!(flag::Bool) = (FREEZE_ICE_VISCOSITIES[] = flag; flag)
+
 function evp_stresses!(arch, grid, parameters, viscosity_args, stress_args)
     launch!(arch, grid, parameters, _nonsingular_evp_viscosities!, viscosity_args...)
+    if FREEZE_ICE_VISCOSITIES[]
+        fields = first(viscosity_args)
+        for ζ in (parent(fields.ζᶜᶜᶜ), parent(fields.ζᶠᶠᶜ))
+            ζ .= ignore_derivatives(ζ)
+        end
+    end
     launch!(arch, grid, parameters, _nonsingular_evp_stresses!, stress_args...)
     return nothing
 end
