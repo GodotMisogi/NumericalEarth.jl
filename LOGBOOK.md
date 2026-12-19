@@ -3497,3 +3497,19 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   6.72e-6, 4.57e-6, so Δf/h = 7.4e-5, 3.4e-5, 4.6e-5: not linear in h, and 7 to 16 times below gᵀd. MISMATCH,
   exit FAILED. Undecided which is off: the forward EVP response is rough at these steps (free drift's was
   smooth), and the frozen-viscosity gradient is an approximation of unknown size. Not rechecked.
+- User: local comparisons need no approval. On the Mac (results copied as `…frozen_viscosities_h04_1249669*`):
+  - 1249669's gradient against free drift's (1246480): cosine 0.13, so the equal gᵀd is a coincidence.
+    Participation 13 (free drift 114); the ten largest entries hold 71 % of ‖g‖²: v-wind at forcing (498–499,
+    279), slices 13–14 (Foxe Basin, 80°W 67°N, hours 36–42) and (69–70, 308–309), slice 8 (38°E 83°N, hours
+    21–24). Ice-velocity adjoint in the sweep stays at 1e-4 to 5e-4.
+  - CPU EVP twin (uncapped settings, 112 steps, J0 north 17.900689140) along that gradient: ΔJ at h = +0.1,
+    -0.1, +0.4, -0.4 is +4.000e-6, -6.239e-6, +2.930e-5, -1.906e-5 (GPU one-sided: 4.57e-6 and 2.98e-5).
+    Central slopes 5.1e-5 and 6.0e-5 against gᵀd 5.43e-4: **the frozen-viscosity adjoint is about ten times too
+    large along its own direction**; the forward response has a usable slope.
+  - Along the ten largest entries only (h = ±0.0843, the same wind change): ΔJ +8.6e-9, -1.44e-7, central slope
+    9e-7 against the adjoint's 4.6e-4: those entries are spurious. By subtraction the rest of the gradient is
+    about 3 times above finite differences (9.4e-5 against 2.9e-4); not tested directly.
+  - Ice under the entries after 26 steps: Foxe Basin compact and slow (ℵ 0.98, 2–4 mm/s) with Δ = 3–25 Δm, where
+    the replacement pressure P Δ/(Δ + Δm), still differentiated through Δ, has a derivative of the size of the
+    frozen viscosity term. At 38°E 83°N the ice moves at 6–10 cm/s with Δ = 45–180 Δm and the relaxation
+    parameter at its minimum (50): no cause identified there.
