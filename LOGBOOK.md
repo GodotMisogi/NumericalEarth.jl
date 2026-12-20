@@ -3536,3 +3536,21 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   switch on and off (u, v, h), and free drift still steps. Submitted Vista 1251301 `EVP_nz40_7d_fd_deriv`
   (config `sea_ice_evp_orca_nz40_7day_uncapped_free_drift_derivative_h04`; frozen mixing and skin guess on,
   frozen viscosities off).
+- **Vista 1251301 (61 min, gradient 312.8 s): free drift's derivative does not fix it either.** max|g| 2.202e-4,
+  gᵀd 6.001e-4, Δf at h = 0.4, 0.2, 0.1: 2.999e-5, 6.80e-6, 4.72e-6; MISMATCH. Its gradient has cosine 0.92 with
+  1249669's and the same largest entries (Foxe Basin, 38°E 83°N), so those entries never came through the EVP
+  subcycle's derivative; my reading of the single-entry test was wrong there. Result copied as
+  `…free_drift_derivative_h04_1251301.jld2`.
+- CPU, the Foxe Basin entry again, scan of δ from the step-24 state: for δ = 1e-10 to 1e-5 the response is linear
+  (ice velocity at step 26 -1.18e-3 per m/s, thickness at (220, 264) at step 27 +0.102 m per m/s, skin
+  temperature -0.75 K per m/s); at δ = 1e-4 and above the thickness change is -4e-5 m whatever δ. The run is
+  deterministic (δ = 0 repeats to the bit). So the entries are exact derivatives of a feature about 3e-5 m/s
+  wide: needles, downstream of the ice momentum. Which term is not identified; the thickness and concentration
+  changes have the ratio of the thickness itself, which points at the concentration update (new ice, A9 of the
+  equations document), untested.
+- CPU central difference along 1251301's gradient with its 200 largest entries zeroed (76 % of ‖g‖² removed,
+  remainder norm 2.943e-4), h = ±0.2: ΔJ +3.896e-5, -8.944e-6, central slope 1.20e-4, one-sided 1.95e-4 and
+  4.5e-5. The remainder is 2.5 times above the central slope and the forward response is not linear at this
+  step: not verified.
+- The Mac ran out of memory (swap 21.7 of 22.5 GB; my Kaimon session held ~26 GB of model copies). User had me
+  kill it; restarted as `52ad9e3a` with nothing loaded.
