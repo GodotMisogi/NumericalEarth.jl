@@ -3554,3 +3554,18 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   step: not verified.
 - The Mac ran out of memory (swap 21.7 of 22.5 GB; my Kaimon session held ~26 GB of model copies). User had me
   kill it; restarted as `52ad9e3a` with nothing loaded.
+- Needle term tracked on the CPU (session `52ad9e3a`, EVP twin from its step-24 state, the Foxe Basin entry
+  perturbed by δ = 1e-6 (linear regime) and 1e-3 (saturated), cell (220, 264), 80 m of water):
+  - Step 27 budget over 21 × 21 cells: the whole volume change is in that one cell (4.0e8 of 4.2e8 m³ per m/s),
+    with no compensating neighbors: a local source, not advection.
+  - The source is the frazil heat flux: at step 26 it is -11.0 W/m² with derivative -1.09e4 W/m² per m/s of wind
+    (+5.06 W/m² at δ = 1e-3). Every atmosphere–ice flux is ordinary (sensible 0.13, top heat 0.04 W/m² per m/s,
+    stress -1.2e-4 N/m² per m/s, the same at both δ), and so is the ice velocity (1.2e-3 per m/s).
+  - Behind the frazil flux is the ocean under the ice at step 26: top-cell velocity -0.18, -0.37 m/s per m/s
+    with +0.01 to +0.02 in every level below (the barotropic correction), TKE and κu, κc in the top cell with a
+    relative derivative of about 70 per m/s, temperature of the second cell -0.38 K per m/s. All saturate (and
+    change sign) by δ = 1e-3. The top two cells are nearly neutral (T -1.728, -1.729; S 31.81, 31.82).
+  So the needle is the ocean's surface mixing under freezing ice answering the wind, passed to the ice by the
+  frazil flux; neither the rheology nor the flux solve. Which ocean term has the one-step gain is not
+  identified (candidates: CATKE's convective switch at the neutral interface, A4; the semi-implicit ice–ocean
+  drag). `frozen_mixing` does not remove it from the adjoint. The 38°E 83°N entries were not examined.
