@@ -3621,3 +3621,13 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - User approved one job with free drift's derivative in place of frozen viscosities, the rest as 1252846. Config
   `…free_drift_derivative_relaxed_fluxes_h04` (`03eefd747`). The Vista connection had expired; submitted after
   the user logged in again: Vista 1253700 `EVP_nz40_7d_fdd_relaxed`.
+- Vista 1253700 (EVP forward, free drift's derivative, frozen mixing, skin guess, flux iterations 10 with relaxation
+  0.7): FAILED on tolerance. J 17.9007857, max|g| 1.058e-5, gᵀd 2.978e-4; Δf 5.656e-5, 3.149e-5, 1.970e-5 at h 0.4,
+  0.2, 0.1 (Δf/h 1.41e-4, 1.57e-4, 1.97e-4), remainder rates 2.2, 2.8, fitted slope 2.576e-4 (adjoint 13.5 % above).
+  Against 1252846's gradient (frozen viscosities): cosine 0.60, norm 2.98e-4 vs 1.58e-4, participation 25,071 vs
+  6,522 entries. Results copied to `adjoint/results/…_1253700.jld2` and `…_1252846.jld2`.
+- CPU twin along 1253700's gradient (same forward settings), J − J(0) with J(0) = 17.9007670341: h −0.1: −7.79e-6,
+  −0.05: −5.69e-6, +0.05: −1.34e-6, +0.1: +1.974e-5 (the GPU's Δf at 0.1 to three digits). Not monotonic: the
+  forward response is rough at a few 1e-6 while the linear signal at h 0.1 is 3e-5, and CPU and GPU J(0) differ by
+  1.9e-5. Central slopes 1.38e-4 (±0.1) and 4.4e-5 (±0.05). The wind Taylor check on this objective is at the forward
+  model's noise floor: neither the 13.5 % nor 1252846's 45 % shortfall is established by it.
