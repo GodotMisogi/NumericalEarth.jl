@@ -61,7 +61,8 @@ using NumericalEarth.DataWrangling: default_download_directory
 using NumericalEarth.DataWrangling.JRA55: RepeatYearJRA55, JRA55PrescribedAtmosphere, JRA55PrescribedRadiation
 using NumericalEarth.EarthSystemModels: default_sea_ice, reference_density, heat_capacity, ocean_surface_velocities
 using NumericalEarth.EarthSystemModels.InterfaceComputations: InterfaceComputations, ComponentInterfaces, net_fluxes,
-                                                              FixedIterations,
+                                                              FixedIterations, CoefficientBasedFluxes,
+                                                              LargeYeagerTransferCoefficients,
                                                               InterfaceTemperatureMeltwater
 
 using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_advection, exponential_scale, νhb,

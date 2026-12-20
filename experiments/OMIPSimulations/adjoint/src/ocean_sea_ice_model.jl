@@ -87,12 +87,46 @@ function sea_ice_radiation_properties(sea_ice)
     return SurfaceRadiationProperties(albedo, 1.0)
 end
 
-function ocean_sea_ice_interfaces(atmosphere, ocean, sea_ice, radiation; flux_iterations = 5)
+"""
+    UnderRelaxedTransferCoefficients(coefficients, relaxation)
+
+Transfer `coefficients` whose flux iteration moves each turbulent scale the fraction `relaxation` of the way from its
+last value to its iterate. The plain iteration (`relaxation = 1`) of Large and Yeager's coefficients does not converge
+in light wind over much warmer water; it does for a `relaxation` near 0.7, in about ten iterations.
+"""
+struct UnderRelaxedTransferCoefficients{C, FT}
+    coefficients :: C
+    relaxation :: FT
+end
+
+Adapt.adapt_structure(to, c::UnderRelaxedTransferCoefficients) =
+    UnderRelaxedTransferCoefficients(Adapt.adapt(to, c.coefficients), c.relaxation)
+
+@inline function InterfaceComputations.iterate_interface_fluxes(fluxes::CoefficientBasedFluxes{<:UnderRelaxedTransferCoefficients},
+                                                                Tⁱⁿ, qⁱⁿ, Δθ, Δq, Δh, approximate_interface_state, args...)
+    ω = fluxes.transfer_coefficients.relaxation
+    plain = CoefficientBasedFluxes(fluxes.transfer_coefficients.coefficients, fluxes.solver_stop_criteria)
+    u★, θ★, q★, Ξθ, Ξq = InterfaceComputations.iterate_interface_fluxes(plain, Tⁱⁿ, qⁱⁿ, Δθ, Δq, Δh,
+                                                                       approximate_interface_state, args...)
+    last = approximate_interface_state.fluxes
+    return last.u★ + ω * (u★ - last.u★), last.θ★ + ω * (θ★ - last.θ★), last.q★ + ω * (q★ - last.q★), Ξθ, Ξq
+end
+
+# OMIPSimulations' Large and Yeager fluxes, under-relaxed when `relaxation` is not 1.
+function atmosphere_ocean_fluxes(FT, iterations, relaxation)
+    coefficients = LargeYeagerTransferCoefficients(FT)
+    relaxation == 1 || (coefficients = UnderRelaxedTransferCoefficients(coefficients, FT(relaxation)))
+    return CoefficientBasedFluxes(coefficients, FixedIterations(iterations))
+end
+
+function ocean_sea_ice_interfaces(atmosphere, ocean, sea_ice, radiation; flux_iterations = 5,
+                                  atmosphere_ocean_flux_iterations = 5, atmosphere_ocean_flux_relaxation = 1)
     FT = eltype(ocean.model.grid)
     humidity = saturation_enhanced_humidities(FT)
     return ComponentInterfaces(atmosphere, ocean, sea_ice;
                                radiation,
-                               atmosphere_ocean_fluxes = ncar_atmosphere_ocean_fluxes(FT),
+                               atmosphere_ocean_fluxes = atmosphere_ocean_fluxes(FT, atmosphere_ocean_flux_iterations,
+                                                                                 atmosphere_ocean_flux_relaxation),
                                atmosphere_sea_ice_fluxes =
                                    ncar_atmosphere_sea_ice_fluxes(FT; solver_stop_criteria = FixedIterations(flux_iterations)),
                                sea_ice_ocean_heat_flux = corrected_ice_ocean_heat_flux(),
@@ -238,12 +272,12 @@ initial_state_adjoint(dmodel::OceanSeaIceAdjointModel) =
        ℵ = Array(interior(dmodel.sea_ice.model.ice_concentration)))
 
 function ocean_sea_ice_setup(arch, grid, cpu_grid, ocean; Δt, start_date, n_atmosphere_slices, initial_date,
-                             dynamics = :none, dynamics_keywords = (;))
+                             dynamics = :none, dynamics_keywords = (;), interface_keywords = (;))
     isnothing(initial_date) && throw(ArgumentError("sea ice needs an initial_date for its ECCO4 initial state"))
     sea_ice = omip_adjoint_sea_ice(grid, cpu_grid, ocean; Δt, initial_date, dynamics, dynamics_keywords)
     forcing = omip_adjoint_forcing(arch; start_date, n_slices = n_atmosphere_slices,
                                    sea_ice_surface = sea_ice_radiation_properties(sea_ice))
-    interfaces = ocean_sea_ice_interfaces(forcing.atmosphere, ocean, sea_ice, forcing.radiation)
+    interfaces = ocean_sea_ice_interfaces(forcing.atmosphere, ocean, sea_ice, forcing.radiation; interface_keywords...)
     model = OceanSeaIceModel(ocean, sea_ice; atmosphere = forcing.atmosphere, radiation = forcing.radiation,
                              interfaces, clock = Clock(grid))
     return (; model, cpu_grid, Δt, times = forcing.times, forcing_grid = forcing.grid)
