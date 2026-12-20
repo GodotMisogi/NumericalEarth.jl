@@ -3587,3 +3587,18 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   by a factor of three for 0.1 mm/s of wind. This is a forward-model property; the adjoint differentiates it
   exactly. With 1.8 % open water the 250 W/m² jump is the 5 W/m² frazil change seen before. Not tested: whether
   more iterations converge, and how many cells are in this state.
+- Forward fix tested on the CPU (user asked): the atmosphere–ocean solve rerun on the step-25 state with other
+  settings, sensible heat at the Foxe Basin cell and over the 65 087 wet cells.
+  - More iterations alone: δ = 0 converges to 208.166 W/m² by 20–30 iterations (5: 378.6, 6: 155.0, 7: 242.5,
+    8: 192.7, 10: 204.0); δ = 1e-5, -1e-3, 0.1 converge too, but δ = 1e-4 and 1e-3 are still irregular at 100
+    iterations (94 to 157 W/m²). Whole ocean: 1015 cells change by more than 1 W/m² between iterations 5 and 6
+    (104 by more than 10, largest 266) and 502 still do between 50 and 51 (largest 93). Not a fix.
+  - Wind-speed floor of 1 or 2 m/s in place of 0.5: this cell converges (it is below the floor, so it no longer
+    depends on its wind) but about 480 cells are still unconverged at 50 iterations. Not a fix.
+  - Under-relaxation (new scales = (1 - ω) old + ω iterated; session-only override, package untouched): with
+    ω = 0.7 or 0.5 the cell converges for every δ, by 10–15 iterations, to a smooth function: 208.166, 208.158,
+    208.083, 199.805 W/m² at δ = 0, 1e-4, 1e-3, 0.1, a slope of -83 W/m² per m/s. Whole ocean at ω = 0.7: 308
+    cells above 1 W/m² per iteration at 10 iterations, 232 at 50, largest 5.5 to 7 W/m² (ω = 1: 545 and 502,
+    largest 98 and 93). With only 5 iterations it is worse than now (3223 cells), so it needs about 10.
+  - The 200-odd cells that never settle were not examined (suspect: the stable/unstable switch of the heat
+    transfer coefficient at ζ = 0).
