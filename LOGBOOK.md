@@ -3569,3 +3569,21 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   frazil flux; neither the rheology nor the flux solve. Which ocean term has the one-step gain is not
   identified (candidates: CATKE's convective switch at the neutral interface, A4; the semi-implicit ice–ocean
   drag). `frozen_mixing` does not remove it from the adjoint. The 38°E 83°N entries were not examined.
+
+### 2026-12-20
+
+- **The amplifier is the atmosphere–ocean flux solve over the cell's open water, one step earlier (step 25); the
+  ocean mixing only passes it on.** CPU, same cell and wind entry:
+  - Single-step gains from the step-25 state for direct changes of ocean top-cell v, T, S and TKE are ordinary
+    (v to v 0.66; T to frazil 5.5e3 W/m² per K; nothing above its physical size).
+  - After step 25 the only large derivatives at δ = 1e-6 are the atmosphere–ocean fluxes: sensible heat 378.6
+    W/m² with 5.5e5 W/m² per m/s, latent 1.9e5, friction velocity 0.168 m/s with 193 per m/s, stress 90 N/m² per
+    m/s. The atmosphere–ice fluxes are ordinary (sensible 0.11 W/m² per m/s).
+  - Sensible heat against δ (wind speed 0.63 m/s, air 244.8 K over water at -1.74 °C): δ = 0: 378.6; 1e-6:
+    379.1; 1e-5: 384.2; 1e-4: 139.8; 1e-3: 121.7; 1e-2: 126.0; 0.1: 157.5; 0.3: 174.9; -1e-3: 268.1; -0.1:
+    170.3; -0.3: 195.7 W/m². Friction velocity 0.046 to 0.170 m/s over the same set.
+  So the five fixed iterations of the Large–Yeager solve (`FixedIterations(5)`, the OMIPSimulations `:ncar`
+  default for the ocean interface) have not converged at low wind and a 27 K air–sea difference: the flux moves
+  by a factor of three for 0.1 mm/s of wind. This is a forward-model property; the adjoint differentiates it
+  exactly. With 1.8 % open water the 250 W/m² jump is the 5 W/m² frazil change seen before. Not tested: whether
+  more iterations converge, and how many cells are in this state.
