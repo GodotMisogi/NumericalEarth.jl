@@ -3602,3 +3602,12 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     largest 98 and 93). With only 5 iterations it is worse than now (3223 cells), so it needs about 10.
   - The 200-odd cells that never settle were not examined (suspect: the stable/unstable switch of the heat
     transfer coefficient at ζ = 0).
+- User approved the under-relaxed iteration in the adjoint package and one 1° job. `UnderRelaxedTransferCoefficients`
+  (`adjoint/src/ocean_sea_ice_model.jl`, `53a74c3f3`) wraps the Large–Yeager coefficients; its
+  `iterate_interface_fluxes` method takes the fraction `relaxation` of each iterate. Config keys
+  `atmosphere_ocean_flux_iterations` (5) and `atmosphere_ocean_flux_relaxation` (1) reach it through
+  `sea_ice_interface_keywords`; the defaults build the same fluxes as before. CPU: on the step-25 state the
+  default reproduces the stored sensible heat to the bit (378.583) and (10, 0.7) gives 208.143, as the session
+  override did; a model built with the keys steps twice with finite ice. Submitted Vista 1252846
+  `EVP_nz40_7d_relaxed_flux` (config `…frozen_viscosities_relaxed_fluxes_h04`: as 1249669 plus the two keys).
+  The forward model differs from the earlier runs, so J will too.
