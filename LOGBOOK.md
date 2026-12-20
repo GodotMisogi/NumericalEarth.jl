@@ -3618,3 +3618,6 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   Δf/h at 0.1 and 51 % of the fit: MISMATCH, exit FAILED, but for the first time at 1° with EVP the two are the
   same order and the forward response is regular. The shortfall is of the size the stop-gradients could leave
   out (viscosities, CATKE diffusivities, skin guess); not separated. Results not yet copied.
+- User approved one job with free drift's derivative in place of frozen viscosities, the rest as 1252846. Config
+  `…free_drift_derivative_relaxed_fluxes_h04` (`03eefd747`). The Vista connection had expired; submitted after
+  the user logged in again: Vista 1253700 `EVP_nz40_7d_fdd_relaxed`.
