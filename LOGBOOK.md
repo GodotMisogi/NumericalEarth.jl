@@ -3611,3 +3611,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   override did; a model built with the keys steps twice with finite ice. Submitted Vista 1252846
   `EVP_nz40_7d_relaxed_flux` (config `…frozen_viscosities_relaxed_fluxes_h04`: as 1249669 plus the two keys).
   The forward model differs from the earlier runs, so J will too.
+- **Vista 1252846 (63 min, gradient 311.8 s): with the flux iteration converged the needles are gone and the
+  finite differences are smooth; the adjoint is now below them.** J 17.9007856 (was 17.9007077), census clean,
+  max|g| 1.184e-5 (1249669: 2.151e-4), gᵀd 1.578e-4. Δf at h = 0.4, 0.2, 0.1: 8.722e-5, 4.983e-5, 2.748e-5, so
+  Δf/h = 2.18e-4, 2.49e-4, 2.75e-4, rising steadily as h falls; fitted slope 3.07e-4. The adjoint is 57 % of
+  Δf/h at 0.1 and 51 % of the fit: MISMATCH, exit FAILED, but for the first time at 1° with EVP the two are the
+  same order and the forward response is regular. The shortfall is of the size the stop-gradients could leave
+  out (viscosities, CATKE diffusivities, skin guess); not separated. Results not yet copied.
