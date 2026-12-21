@@ -3815,6 +3815,8 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   are gone: top-10 share 45 %, was 59 %; cosine with 1253700's temperature gradient 0.76). Wind gradient: cosine 0.997
   with 1253700's, norm 2.990e-4, max|g| 1.815e-5 (was 1.058e-5). Result copied to `adjoint/results/…_1256375.jld2`.
   Left: frozen mixing, or a term outside the switches.
+- User: go ahead. Vista 1256611 `EVP_nz40_7d_live_mixing`: as 1256375 with `frozen_mixing` false (config
+  `…relaxed_fluxes_live_mixing`, `ab11b69c`).
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
