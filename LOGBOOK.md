@@ -3825,6 +3825,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   week but for the first 16 steps, where the TKE adjoint rises 1000× (largest at (88, 242, 32)). Wind gradient: norm
   3.616e-4, max|g| 4.582e-5, participation 1,315 (was 18,350), cosine 0.83 with 1256375's; largest entries are v-wind
   at forcing (582, 278) slices 41–43 (33°W 66°N). Result copied to `adjoint/results/…_1256611.jld2`.
+- User: yes. Vista 1256826 `FD_nz40_7d_live_mixing`: free-drift forward (no ice-momentum approximation in the
+  adjoint), converged fluxes, mixing differentiated, skin guess off (config
+  `sea_ice_free_drift_orca_nz40_7day_relaxed_fluxes_live_mixing`, `0fe2a28d`). Its uniform ±0.1 K forward pair runs
+  on the CPU twin.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
