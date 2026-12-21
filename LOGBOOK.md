@@ -3829,6 +3829,18 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   adjoint), converged fluxes, mixing differentiated, skin guess off (config
   `sea_ice_free_drift_orca_nz40_7day_relaxed_fluxes_live_mixing`, `0fe2a28d`). Its uniform ±0.1 K forward pair runs
   on the CPU twin.
+- Vista 1256826: COMPLETED (44 min; compile 30.1 min, gradient 282 s), finite. J 17.9721572. Air-temperature gradient
+  sums to −0.04741 per K (−0.04764 without the 100 largest entries). CPU twin, uniform change, J(0) = 17.9721283818:
+  ±0.01 K: 17.9717054076 / 17.9725991405; ±0.1 K: 17.9676710014 / 17.9765922702; ±0.5 K: 17.9499504634 /
+  17.9947447992; central slopes −0.04469, −0.04461, −0.04479. Adjoint 6 % too large at every step size, with no
+  ice-momentum approximation: of the EVP run's 10.7 %, about 4–5 points are the rheology and about 6 are elsewhere.
+- Per-slice sums of the temperature gradient are smooth over the week (−0.66e-3 in slice 1, −0.76e-3 to −1.07e-3
+  after); differentiated mixing lowers them about 7 % early and not at all in the last slices. Forward pairs on part
+  of the slices (±0.5 K): slices 53–57 central −4.341e-3 vs adjoint −4.477e-3 (3.1 % too large); slices 1–5
+  −3.894e-3 vs −4.104e-3 (5.4 %). The excess is there within the last ~10 steps and grows with lead time.
+- Free drift's point entries: v-wind at forcing (73–74, 277–278) slice 18 (41°E 66°N), −5.3e-4, 69 % of the wind
+  gradient's ‖g‖² in six entries; temperature at (342, 296) slice 35 (168°W 76°N), 3.8e-4, 90 % in ten entries. TKE
+  adjoint as in 1256611 (1.36e6 at step 0, 2350 at step 16). Result copied to `adjoint/results/…_1256826.jld2`.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
