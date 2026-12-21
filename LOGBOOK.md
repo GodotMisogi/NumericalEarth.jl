@@ -3841,6 +3841,11 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - Free drift's point entries: v-wind at forcing (73–74, 277–278) slice 18 (41°E 66°N), −5.3e-4, 69 % of the wind
   gradient's ‖g‖² in six entries; temperature at (342, 296) slice 35 (168°W 76°N), 3.8e-4, 90 % in ten entries. TKE
   adjoint as in 1256611 (1.36e6 at step 0, 2350 at step 16). Result copied to `adjoint/results/…_1256826.jld2`.
+- Where the free-drift excess sits (CPU twin, ±0.5 K on forcing rows ≥ 70°N only, rows 285–320): 17.9601816062 /
+  17.9841859451, central −0.02400 per K; adjoint over the same rows −0.02437 (1.5 % too large). By difference the
+  rows south of 70°N give forward −0.02079 against adjoint −0.02304 (10.8 % too large). Adjoint by 10° band from
+  40°N: −2.5e-3, −8.5e-3, −1.21e-2, −1.77e-2, −6.7e-3. The excess is in the marginal zone and open ocean, where air
+  temperature acts through the ocean (cooling, mixing, new ice), not over the pack.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
