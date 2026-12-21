@@ -3805,6 +3805,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   cells map). Three steps unpatched: `Jᵇ` and `Jʳ` NaN in 41,473 of 106,560 columns. With the PR's two lines evaluated
   into the session: no NaN, land columns exactly 0, and u, v, T, S, e, η, ice thickness and the wet-column `Jᵇ`, `Jʳ`
   bit-identical to the unpatched run. Not tried under Reactant/Enzyme (needs the fork branch patched and a GPU job).
+  CPU result posted as a comment on the PR (user's request); fork left unpatched, since it does not bear on the bias.
+- Separating the bulk bias (user: go ahead): Vista 1256375 `EVP_nz40_7d_no_skin_guess`, as 1253700 with
+  `frozen_skin_temperature_guess` false and no wind Taylor check (config `…relaxed_fluxes_no_skin_guess`). To compare:
+  the sum of its air-temperature gradient against the forward −0.0406 per K (1253700: −0.0480).
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
