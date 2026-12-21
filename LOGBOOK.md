@@ -3817,6 +3817,14 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   Left: frozen mixing, or a term outside the switches.
 - User: go ahead. Vista 1256611 `EVP_nz40_7d_live_mixing`: as 1256375 with `frozen_mixing` false (config
   `…relaxed_fluxes_live_mixing`, `ab11b69c`).
+- Vista 1256611: COMPLETED (47 min; compile 31.9 min, gradient 317 s), finite. Air-temperature gradient sums to
+  −0.04497 per K (frozen mixing −0.04816; forward −0.0406): 10.7 % too large, was 18.6 %. The sum without the 100
+  largest entries is the same (−0.04495); cosine with 1256375's temperature gradient 0.97, same point entries.
+  Adjoint trace (max per field at steps 96, 80, 64, 48, 32, 16, 0): TKE 124, 65, 180, 181, 325, 1400, 1.46e6;
+  temperature 4.0e-3, 7.4e-3, 3.1e-3, 2.1e-3, 1.6e-3, 1.6e-3, 1.7e-2 (frozen: 3.8e-3 … 6.8e-4). Bounded over the
+  week but for the first 16 steps, where the TKE adjoint rises 1000× (largest at (88, 242, 32)). Wind gradient: norm
+  3.616e-4, max|g| 4.582e-5, participation 1,315 (was 18,350), cosine 0.83 with 1256375's; largest entries are v-wind
+  at forcing (582, 278) slices 41–43 (33°W 66°N). Result copied to `adjoint/results/…_1256611.jld2`.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
