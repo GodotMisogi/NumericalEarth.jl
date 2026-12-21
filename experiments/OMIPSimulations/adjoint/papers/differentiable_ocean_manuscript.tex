@@ -29,7 +29,7 @@
 
 \title{A differentiable global ocean model on GPUs: exact adjoints, and why the linearized mesoscale closure is unstable}
 \author{\pending{Authors and affiliations}}
-\date{Draft of 9 December 2026}
+\date{Draft of 15 December 2026}
 
 \begin{document}
 \maketitle
@@ -180,8 +180,8 @@ Precision & \multicolumn{2}{l}{64-bit floating point} \\
 
 Both configurations depart from the forward OMIP model where differentiation or cost required it. The levels are
 fixed instead of following the free surface ($z^\star$). Vertical advection is explicit, because the adaptive
-implicit scheme keeps state on the host. There is no sea ice and no river runoff, and the surface fluxes are
-prescribed (Section~\ref{sec:forcing}). On eORCA1 the forward OMIP model has 70 levels, WENO advection and a
+implicit scheme keeps state on the host. There is no river runoff, the surface fluxes are prescribed
+(Section~\ref{sec:forcing}), and there is no sea ice except in the test of Section~\ref{sec:ice}. On eORCA1 the forward OMIP model has 70 levels, WENO advection and a
 \SI{1.5}{h} step. We use 40 levels; upwind advection, because the WENO adjoint is unstable on this mesh
 (Section~\ref{sec:orca-stability}); and a \SI{2}{h} step, with which 90-day forward runs agree with those at
 \SI{1.5}{h}.
@@ -238,15 +238,9 @@ model state and the controls to the next state, $\xx_n = \Phi(\xx_{n-1}; \uu)$. 
 of $\xx_n$ to the adjoint of $\xx_{n-1}$ and adds $(\partial\Phi/\partial\uu)^{\mathsf T}$ times that adjoint to
 the gradient $\gvec = \partial J/\partial\uu$.
 
-We arrived at this design after two others failed.
-\begin{itemize}
-  \item Differentiating a time loop of $N$ steps as one program did not fit in memory at two steps. Enzyme's
-        reverse loop carried \num{64000} arrays (\SI{73}{GiB}) from one iteration to the next. Nearly all were
-        gradients of intermediate values that are zero at every iteration boundary.
-  \item Unrolling the $N$ steps into one program took \SI{48}{min} to compile at two steps, and the time grows
-        with $N$.
-\end{itemize}
-Compiling one step has a further requirement. The state passed between steps must contain everything a step
+The alternative is to compile the whole window as one program. With the $N$ steps unrolled, that program takes
+\SI{48}{min} to compile at two steps, and the time grows with $N$. Compiling one step removes this dependence but
+imposes a requirement of its own. The state passed between steps must contain everything a step
 reads: the prognostic fields alone are not enough, because a step uses tendencies and diffusivities computed at the
 end of the previous one. A checkpoint is therefore a copy of every device array of the model except the grid and
 the forcing.
@@ -281,10 +275,9 @@ is unchanged. The adjoint treats $q$ as given along the trajectory and omits the
         to the tracers they transport. This is the approximation of the MITgcm adjoint \citep{forget2015},
         without its change of tapering scheme in the forward model.
 \end{itemize}
-Storing the buoyancy gradients changes the order of operations in one place. CATKE's turbulent kinetic energy is
-stepped after the tracers of a stage and before the refresh, so with stored gradients it read the $N^2$ of the
-previous stage, and $J$ after 90 days changed by a fraction \num{1.1e-4}. We refresh the stored gradients before
-that step. The forward models with stored and with inline gradients then agree to rounding: \num{4e-16} in
+Storing the buoyancy gradients requires care in one place. CATKE's turbulent kinetic energy is stepped after the
+tracers of a stage and before the refresh, so the stored gradients are refreshed before that step; otherwise it
+would read the $N^2$ of the previous stage. The forward models with stored and with inline gradients then agree to rounding: \num{4e-16} in
 temperature after one step on a processor, and \num{2e-6} in $J$ after 90 days on a GPU. Section~\ref{sec:stability}
 gives the reason for the second option.
 
@@ -316,13 +309,11 @@ $h \le \SI{2.4e-4}{m/s}$. The adjoint differentiates the branch that the forward
 \citet{lea2000}. A Taylor test with small $h$ therefore fails on a long window even when the gradient is correct,
 and a gradient must be judged at an amplitude where the jumps are small beside the signal. At $h$ between 0.25 and
 \SI{1}{m/s} the secant slope matches $\gvec^{\mathsf T}d$ to \num{4e-4} at 8 steps, \numrange{5e-3}{7e-3} at one
-week and \numrange{5e-4}{2e-2} at 30 days. \pending{Identify the switches: CATKE's convective and stable branches
-are the likely source but this is not confirmed.}
+week and \numrange{5e-4}{2e-2} at 30 days. The switches responsible have not been identified; the convective and
+stable branches of CATKE are the likely source.
 
-These scans used Oceananigans 0.113.5. On the release used for the results below (0.117.2) the gradient passes
-Taylor tests at 2 steps with the bulk forcing and at 8 steps with prescribed fluxes
-(relative error \numrange{5e-6}{9e-6}). Changing the Reactant version changed the 8-step gradient by
-\num{1.7e-12} (stress) and \num{5e-10} (heat and freshwater fluxes).
+The gradient also passes Taylor tests at 2 steps with the bulk forcing and at 8 steps with prescribed fluxes, with
+relative errors of \numrange{5e-6}{9e-6}.
 
 \subsection{Stop-gradients}
 
@@ -330,9 +321,8 @@ With frozen mixing the gradient is no longer exact, and the measure of its quali
 amplitude. At one week and at 30 days the frozen-mixing gradient has cosine 0.9996 and 0.994 with the full
 gradient, and predicts the finite-amplitude response 0.4 to \SI{1.7}{\percent} less accurately. Integrals of the
 gradient that cancel are less robust: the response to a uniform meridional wind at 30 days is
-\SI{0.76}{Sv} per m/s with frozen mixing and \SI{0.32}{Sv} per m/s without. Over 90 days with prescribed fluxes
-the frozen-mixing gradient predicted secants along its own direction to \SI{2.2}{\percent} (Oceananigans 0.113.5).
-With frozen buoyancy gradients as well (Oceananigans 0.117.2), the 90-day gradient predicts secants along the
+\SI{0.76}{Sv} per m/s with frozen mixing and \SI{0.32}{Sv} per m/s without. With frozen buoyancy gradients as
+well, the 90-day gradient with prescribed fluxes predicts secants along the
 direction of the wind-stress gradient to \SIrange{0.2}{0.6}{\percent}: the secant slopes at
 $h = 0.1$, 0.05 and \SI{0.025}{N.m^{-2}} are 18.93, 18.94 and \SI{18.87}{Sv} per \si{N.m^{-2}}, and
 $\gvec^{\mathsf T}d$ is 18.82. The secants do not converge monotonically, as expected of a piecewise-smooth $J$,
@@ -383,36 +373,69 @@ largest moving $J$ by 0.02 to \SI{0.03}{Sv}. Along the grid-scale parts the cent
 and \SIrange{15}{17}{\percent}. The grid-scale structure is therefore sensitivity of the forward model, matched as
 well as the smooth part, and the frozen adjoint overestimates both flux responses by 10 to \SI{15}{\percent}. The
 error does not shrink with the step. At this amplitude the forward response is not smooth either: an increase
-moves $J$ 10 to \SI{25}{\percent} more than the equal decrease in most scans. \pending{Wind-stress scan from the
-spun-up state, to tell whether the larger error belongs to the flux controls or to the state.}
+moves $J$ 10 to \SI{25}{\percent} more than the equal decrease in most scans. Whether the larger error belongs to
+the flux controls or to the spun-up state has not been tested.
+
+\subsection{Seventy levels and thermodynamic sea ice}
+\label{sec:ice}
+
+Two departures from the forward OMIP model were tested over two steps on eORCA1: its 70 levels, with a
+\SI{1.5}{m} top level and a \SI{1.5}{h} step, and sea ice. Both runs use the bulk-forcing model and reverse the
+stages separately. Without ice, the gradient of the North Atlantic heat content above \SI{700}{m} passes the Taylor
+test at 70 levels: the finite-difference slope differs from $\gvec^{\mathsf T}d$ by \num{4.8e-6}.
+
+The sea ice is the forward OMIP model's without its dynamics, advection, snow and thickness categories: one
+category whose thickness and concentration change by freezing and melting, coupled to the ocean and to the
+repeat-year JRA55 atmosphere, from the ECCO state of January 1993. The objective is the ice volume north of the
+equator at the end of the window, and the control is the 10-m wind. At \ang{2} the 2-step gradient matches finite
+differences to \num{3.3e-7}. On eORCA1 with 70 levels it matches to \num{3.1e-6}, and the remainder falls by a
+factor of 3.9 to 4.1 per halving of the step over five halvings from $h = 1/32$~\si{m.s^{-1}}. From $h = 1$ the
+response is not yet quadratic and a fit over those steps is \SI{2.3}{\percent} off. No adjoint field holds a
+non-finite value. A whole reverse step with ice asks for \SI{119}{GiB} at 70 levels and does not fit one GH200;
+a stage does.
+
+Over 14 days from the same state, with frozen mixing and buoyancy gradients, the gradient is finite: the ice
+volume grows from \num{16.9e3} to \SI{20.1e3}{km^3} and no adjoint field holds a non-finite value
+(Figure~\ref{fig:ice}). It has not been compared with finite differences. The ocean starts from rest, so the window
+holds its adjustment. More ice at the start leaves more at the end everywhere under the pack, and warmer surface
+water under the ice leaves less. The concentration adjoint is concentrated in a few cells at the ice edge, four
+decades above the rest, and below \SI{500}{m} the temperature and salinity adjoints alternate in sign from cell
+to cell; neither has been examined.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{figures/sea_ice_window_orca_nz70_14day_1m.png}
+\caption{eORCA1 with 70 levels and thermodynamic sea ice, 1 January 1993. Top: ice thickness and concentration,
+and temperature and salinity in the top level. Bottom: the sensitivity of the northern ice volume 14 days later
+to each, per unit area, on a logarithmic color scale over four decades.}
+\label{fig:ice}
+\end{figure}
 
 \subsection{Cost}
 \label{sec:cost}
 
 \begin{table}[ht]
 \centering\small
-\begin{tabular}{@{}lrrrr@{}}
+\begin{tabular}{@{}lrrr@{}}
 \toprule
-Window & Checkpoints & Compile & First gradient & Later gradients \\
+Window & Checkpoints & Compile & Gradient \\
 \midrule
-\multicolumn{5}{@{}l}{Bulk forcing, \ang{2}, A100, Reactant 0.2.303} \\
-2 steps (4 h) & 1 & \SI{27.1}{min} & \SI{2368}{s} & \SI{0.82}{s} \\
-8 steps (16 h) & 3 & \SI{28.4}{min} & \SI{2350}{s} & \SI{3.5}{s} \\
-84 steps (1 week) & 12 & \SI{27.3}{min} & \SI{2241}{s} & \SI{28}{s} \\
-360 steps (30 days) & 30 & \SI{29.1}{min} & \SI{2367}{s} & \SI{104}{s} \\
+\multicolumn{4}{@{}l}{Bulk forcing, \ang{2}, A100} \\
+2 steps (4 h) & 1 & \SI{27.1}{min} & \SI{0.82}{s} \\
+8 steps (16 h) & 3 & \SI{28.4}{min} & \SI{3.5}{s} \\
+84 steps (1 week) & 12 & \SI{27.3}{min} & \SI{28}{s} \\
+360 steps (30 days) & 30 & \SI{29.1}{min} & \SI{104}{s} \\
 \midrule
-\multicolumn{5}{@{}l}{Prescribed fluxes, \ang{2}, GH200, Reactant 0.2.309} \\
-1080 steps (90 days) & 40 & \SI{17}{min} & \SI{183}{s} & \SI{183}{s} \\
-4380 steps (1 year) & \pending{c} & \SI{17}{min} & \SI{599}{s} & \SI{599}{s} \\
+\multicolumn{4}{@{}l}{Prescribed fluxes, \ang{2}, GH200} \\
+1080 steps (90 days) & 40 & \SI{17}{min} & \SI{183}{s} \\
+4380 steps (1 year) & \pending{c} & \SI{17}{min} & \SI{599}{s} \\
 \bottomrule
 \end{tabular}
-\caption{Cost of a gradient on one GPU. The forward model alone takes \pending{time} for 90 days.}
+\caption{Cost of a gradient at \ang{2} on one GPU, after compilation.}
 \label{tab:cost}
 \end{table}
 
-Table~\ref{tab:cost} gives the costs. The compile time does not depend on the window. With Reactant 0.2.303 the
-first gradient spent about \SI{39}{min} on the host before the first step ran; Reactant 0.2.309 removed that
-cost. A 90-day gradient at \ang{2} then takes \SI{3}{min} and a one-year gradient \SI{10}{min}. At \ang{1} one
+Table~\ref{tab:cost} gives the costs. The compile time does not depend on the window. A 90-day gradient at \ang{2} takes \SI{3}{min} and a one-year gradient \SI{10}{min}. At \ang{1} one
 reverse step makes a single allocation of \SI{31.8}{GiB}, so those runs need a GPU with \SI{80}{GB} or more.
 At \ang{1} the compile takes \SI{16.6}{min} and a 90-day reverse sweep \SI{9.7}{min}, against \SI{3.1}{min} for
 the forward model alone.
@@ -439,15 +462,26 @@ eORCA1, $360\times296\times40$: forward / gradient (s) & & & & 184 / 1087 \\
 \bottomrule
 \end{tabular}
 \caption{Gradient against forward window on one GH200, 24 checkpoints, upwind advection, frozen mixing and buoyancy
-gradients (Reactant 0.2.309 at \ang{2} and \ang{0.5}, 0.2.311 on eORCA1). At \ang{0.5} the stages are reversed
+gradients. At \ang{0.5} the stages are reversed
 separately. The eORCA1 forward time is \SI{0.17}{s} per step from a separate forward run; its gradient compiles in
 \SI{25}{min}.}
 \label{tab:ratio}
 \end{table}
 
 On eORCA1 a 90-day gradient takes \SI{18}{min}, \SI{1.0}{s} per step of the window and six forward windows.
-\pending{Why the eORCA1 ratio is below that at \ang{2}: the piece times and checkpoint size on this mesh were not
-measured.} The device memory does not grow with the window: every window runs the same
+With 70 levels the compile takes 47 to \SI{51}{min} against 25 to \SI{30}{min} with 40, with or without sea ice,
+and the 14-day gradient with ice
+(224 steps, 14 checkpoints) takes \SI{588}{s} against \SI{2.2}{min} for its forward window.
+The compile time grows with the number of levels because the kernels that sweep a column in sequence, such as the
+implicit vertical solve, are compiled as one copy of the loop body per level. Over two steps on eORCA1 the compile
+takes \SI{21}{min} with 20 levels and \SI{52}{min} with 70; the reverse of a stage grows from \num{59000} to
+\num{105000} operations, about 860 per level, and carries three quarters of the increase. Keeping these loops as
+loops in the compiled program makes the program the same size at 20 and 70 levels and the compile \SI{13}{min} at
+both; the gradient at 70 levels agrees with the default to \num{2e-8}. One gradient evaluation at 70 levels then
+peaks at \SI{83.7}{GiB} on the device against \SI{46.3}{GiB}, and a second evaluation did not fit one GH200, so
+the runs here keep the default. Reactant does not yet offer the choice as an option (Section~\ref{sec:compiler}).
+The eORCA1 ratio is below that at \ang{2}; the piece times and the checkpoint size were not measured on this
+mesh, so the difference is not explained. The device memory does not grow with the window: every window runs the same
 compiled pieces. It grows with the grid at about \SI{11}{kB} per cell for a whole reverse step and half that for a
 stage (Table~\ref{tab:memory}). One GH200 is enough up to \ang{0.5} with 40 levels; at \ang{0.25} neither a reverse
 stage nor 24 checkpoints on the host would fit one node, and the grid would have to be split across GPUs. Across
@@ -464,7 +498,7 @@ Grid & Cells & Reverse step & Reverse stage & Checkpoint \\
 \ang{1}, 20 levels & \num{1.30e6} & \SI{13.2}{GiB} & & \SI{0.62}{GiB} \\
 \ang{0.5}, 20 levels & \num{5.18e6} & \SI{61}{GiB} & \SI{26.4}{GiB} & \SI{2.33}{GiB} \\
 \ang{0.5}, 40 levels & \num{10.4e6} & \SI{103}{GiB} & \SI{42.8}{GiB} & \SI{3.61}{GiB} \\
-eORCA1, 40 levels, upwind & \num{4.26e6} & \SI{45.0}{GiB} & \SI{17.4}{GiB} & \pending{} \\
+eORCA1, 40 levels, upwind & \num{4.26e6} & \SI{45.0}{GiB} & \SI{17.4}{GiB} & \\
 eORCA1, 40 levels, WENO & \num{4.26e6} & $>\SI{84}{GiB}$ & \SI{34.4}{GiB} & \\
 \bottomrule
 \end{tabular}
@@ -479,7 +513,7 @@ GH200's default memory pool is \SI{71.3}{GiB}.}
 \subsection{The adjoint grows; the forward model does not}
 
 With frozen mixing, the adjoint of windows longer than one to three months grows backward in time by about one
-e-fold per \SI{17}{h}, and the gradient reaches \numrange{e13}{e23} or is not finite. On Oceananigans 0.117.2 the
+e-fold per \SI{17}{h}, and the gradient reaches \numrange{e13}{e23} or is not finite. The
 90-day window from January 1993 gives $J = \SI{17.91}{Sv}$ and a largest stress sensitivity of \num{e23} Sv per
 N m$^{-2}$, where values of order one are expected.
 
@@ -557,8 +591,8 @@ large, tapering switches on, and a small change in temperature or salinity chang
 Since $b$ depends on the tracers that the flux transports, the linearized step contains a feedback from a tracer
 perturbation to its own tendency through $\mathbf{S}$, with a gain that scales with $1/N^2$. This is consistent
 with where the modes sit (near-surface cells in winter) and with salinity leading them.
-\pending{This is an interpretation. To confirm it: evaluate the terms of Equation~\ref{eq:slope} in the two cells,
-or freeze the slope and the tapering factor separately.}
+It remains an interpretation: we have not evaluated the terms of Equation~\ref{eq:slope} in the two cells, nor
+frozen the slope and the tapering factor separately.
 
 Frozen mixing does not remove this term, because it holds CATKE's diffusivities fixed but still differentiates the
 slopes. Freezing the buoyancy gradients (Section~\ref{sec:frozen}) removes it: the one-step growth is 1.00 and 0.99
@@ -610,9 +644,9 @@ frozen buoyancy gradients its largest prognostic value stays between \num{4e1} a
 sweep, led by the adjoint of salinity in the subtropical North Atlantic near the objective's section (\ang{17}W to
 \ang{78}W, \ang{11}N to \ang{35}N), and the largest sensitivity to wind stress is \SI{1.2}{Sv} per \si{N.m^{-2}}.
 The forward model changes with the scheme: $J$ is \SI{14.51}{Sv} with upwind advection and \SI{16.36}{Sv} with WENO.
-\pending{Why WENO's weights are benign at \ang{2}, where the sweep with WENO and frozen buoyancy gradients is
-bounded; and whether the weights can be held constant in derivatives, as the buoyancy gradients are, so that the
-forward model keeps WENO.}
+We have not established why WENO's weights are benign at \ang{2}, where the sweep with WENO and frozen buoyancy
+gradients is bounded, nor whether the weights can be held constant in derivatives, as the buoyancy gradients are,
+so that the forward model keeps WENO.
 
 \subsection{eORCA1}
 \label{sec:orca-stability}
@@ -641,13 +675,13 @@ sensitivity is 1.07 and the trace is as flat.
 
 \subsection{One year}
 
-With frozen buoyancy gradients the one-year gradient is finite, where every earlier one-year run was not finite or
-exceeded \num{e13}. It is not usable. From the end of the year back to day 242 the adjoint stays below \num{7e3}.
+With frozen buoyancy gradients the one-year gradient is finite, whereas with frozen mixing alone it is not finite or
+exceeds \num{e13}. It is not usable. From the end of the year back to day 242 the adjoint stays below \num{7e3}.
 Around day 204 the adjoint of salinity grows from \num{1.8e5} to \num{2.7e11} within two days in one column west
 of the Antarctic Peninsula (\ang{63}W \ang{61}S), at \SIrange{1.1}{1.7}{km} depth. It stays near \num{e9} in that
 column for the rest of the sweep, and the gradient with respect to the earlier forcing fields reaches
 \num{7.6e5} Sv per N m$^{-2}$. This second instability is deep, not near the surface, and we have not identified
-the term. \pending{One-step Jacobian at the day-204 burst.}
+the term.
 
 \section{Sensitivity of the overturning at \ang{26.5}N}
 \label{sec:results}
@@ -685,9 +719,7 @@ the response of the band changes sign, to between \num{+0.02} and \SI{+0.07}{Sv}
 across the section that \citet{pillar2016} find at their lead of three months. Their other results are
 qualitative or concern leads of a year and longer, beyond our windows.
 
-The stress sensitivities are robust to the change of model version: against Oceananigans 0.113.5 with frozen mixing
-only, the cosine per monthly field is 0.98 to 0.999 and the maxima agree to \SI{1}{\percent}. The heat and
-freshwater flux sensitivities are less robust (cosine 0.76 to 0.90) and show a checkerboard at the grid scale.
+The heat and freshwater flux sensitivities show a checkerboard at the grid scale.
 Section~\ref{sec:checkerboard} examines that structure on eORCA1.
 
 Figure~\ref{fig:lead1} shows the same sensitivities at \ang{1}, from the bounded adjoint with linear upwind
@@ -824,8 +856,7 @@ remains that alternates is still 0.5 to 0.7. The large-scale pattern, its signs 
 through the window are unchanged; the sensitivities with and without the walls correlate 0.91 to 0.95. These are
 exact gradients of a different forward model, not filtered gradients, and the circulation changes with it: $J$
 rises by \SI{13}{\percent}. With the walls the whole reverse step no longer fits the GPU, and reversing the stages
-separately takes \SI{29}{min} per gradient. \pending{Finite-difference check of the gradient with viscosity and
-no-slip walls.}
+separately takes \SI{29}{min} per gradient. This gradient has not been checked against finite differences.
 
 Two other remedies were tried on the original forward model. Averaging the overturning over a \ang{4} latitude band
 instead of one grid row weakens the stripes beside the section (their grid-scale norm falls by \SI{27}{\percent})
@@ -861,14 +892,14 @@ where the sensitivities correlate 0.86 to 0.88 with the undamped ones. The stres
         state. On eORCA1 a five-year spin-up removes the adjustment of the overturning but not the drift of the
         surface temperature, which has no restoring; \citet{pillar2016} restore temperature and salinity and
         start from a 1300-year equilibrium. A 90-day window reaches only their shortest leads.
-  \item \emph{The configuration is simplified}: no sea ice, prescribed fluxes, fixed levels, explicit vertical
-        advection, 20 or 40 levels against the forward OMIP model's 70. A restart is not bit-identical: 12 steps
+  \item \emph{The configuration is simplified}: prescribed fluxes, fixed levels, explicit vertical
+        advection, 20 or 40 levels against the forward OMIP model's 70, and no sea ice. With 70 levels and with
+        thermodynamic sea ice the gradient is verified over two steps only (Section~\ref{sec:ice}); ice dynamics,
+        snow and thickness categories have not been differentiated. A restart is not bit-identical: 12 steps
         from a restart differ from the uninterrupted run by \num{2e-6} in $J$, for a reason not found.
   \item \emph{The grid-scale structure of the flux sensitivities is real but unwanted.} It comes from the forward
         model's velocity along staircase coasts and from the one-row objective. Viscosity and no-slip walls halve
         it; what remains is mostly in the rows beside the section (Section~\ref{sec:checkerboard}).
-  \item \emph{Why the newer model version is less stable is not known.} The same 90-day window was bounded with
-        frozen mixing alone on Oceananigans 0.113.5.
 \end{itemize}
 The stop-gradient on the buoyancy gradients is a blunt remedy. A slope computation whose derivative is bounded,
 for example a regularized stratification in the denominator of Equation~\ref{eq:slope}, would keep the
@@ -885,20 +916,17 @@ JRA55-do access statements.}
 \pending{Funding, computing allocation (Texas Advanced Computing Center), and people.}
 
 \appendix
-\section{Compiler issues}
+\section{Open compiler issues}
 \label{sec:compiler}
 
-Differentiating a model of this size exposed problems in the compiler stack. We list them because they determined
-the design of Section~\ref{sec:method}, and because the fixes are in the versions we name.
+Three limitations of the compiler stack affect the costs reported here.
 \begin{itemize}
-  \item \emph{Zero-valued loop state.} The reverse of a time loop carried \SI{73}{GiB} of arrays that are zero at
-        every iteration boundary. Fixed in Enzyme-JAX (\#3971).
-  \item \emph{Slow rewrite patterns.} Two patterns of the optimizer cost tens of minutes on the differentiated
-        program. One is fixed upstream (\#3970); we exclude the other.
-  \item \emph{First call.} With Reactant 0.2.303 the first call of each compiled function spent 13 to
-        \SI{40}{min} on the host. Reactant 0.2.309 removed this.
-  \item \emph{Tripolar fold.} A wrong adjoint at the fold of the tripolar grid was fixed in Oceananigans
-        (\#6396).
+  \item \emph{Slow rewrite pattern.} One rewrite pattern of the optimizer costs tens of minutes on the
+        differentiated program; we exclude it.
+  \item \emph{Loops over levels.} Sequential loops over the vertical are unrolled, so the compile time grows
+        with the number of levels (Section~\ref{sec:cost}). The pass that raises the kernels can keep them as
+        loops, at 1.8 times the device memory with 70 levels; exposing that choice is requested in Reactant
+        (\#3960).
   \item \emph{Julia 1.13.} The first compile does not finish within \SI{3.8}{h}; the runs use Julia 1.12.
 \end{itemize}
 

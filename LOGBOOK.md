@@ -2489,6 +2489,120 @@ j 180–210; figure `papers/figures/eastern_boundary_forward_state_year5.png`).
     remainder ratio rises 2.0 → 3.0, so the finite differences are not converged: needs h0 near 1e-3, not run. Unsplit
     1213424 segfaulted after 7 min in Julia's LLVM instruction selection while Reactant traced
     `extract_field_time_series` (compiler crash, no memory or physics error; not retried).
+  - **14-day ice window on eORCA1 × 70 submitted (12-12, user: forward and adjoint movies at depths, with the ice
+    fields and adjoints)**, `44ed1be1`, from the main checkout: `sea_ice_snapshot` adds the ice thickness and
+    concentration to the daily adjoint snapshots (`h`, `ℵ`) and to `forward_health.jl` records (`sea_ice`), which now
+    takes `sea_ice`, `initial_date`, `dz_top`. Forward 1214078 (`health_sea_ice_thermodynamic_orca_nz70_14day.json`,
+    gh-dev 1 h) and gradient 1214079 (`sea_ice_thermodynamic_orca_nz70_14day_frozen.json`: 224 steps, frozen mixing
+    and buoyancy gradients, 14 checkpoints, split stages, northern ice volume, snapshots at 0, 50, 100, 200, 500,
+    1000 m; gh-dev 2 h, estimated 90 min). Untested before submission: the new snapshot code, ice in `forward_health.jl`.
+    Compile time is set by the levels, not the ice: 70 levels 50.6 min ocean-only (1210469), 49.6 min with ice; 40
+    levels 25–30 min either way.
+  - **14-day ice window ran; movies per depth made (12-12)**. Gradient 1214079 COMPLETED (65 min): compile 47.1 min,
+    gradient 588 s for 224 steps; ice volume 16.89 → 20.08 × 10³ km³, max|g| 2.05e-4, 0 of 18 shadows non-finite; no
+    finite-difference check at this length. Forward 1214078 failed at setup (the driver's 1993 default start against
+    the repeat-year forcing's 1990; config `start_date` 1990-01-01, `136a330d`), rerun 1214285 COMPLETED (18 min;
+    224 steps in 2.2 min). The window starts from rest: overturning at 26.5°N swings +48 to −17 Sv in the first week.
+    `plot_sea_ice_window.jl` (`configs/plot_sea_ice_window_orca_nz70_14day.json`) →
+    `papers/figures/sea_ice_window_orca_nz70_14day_{1,51,103,197,513,1007}m.{mp4,png}`: ice thickness, concentration,
+    T and S at the depth above their adjoints, Arctic map. Seen in the day-0 stills (1 m, 513 m): thickness adjoint
+    positive over the pack, surface T adjoint negative under it; the concentration adjoint's scale is set by a few
+    cells near 1e-7 m⁻² at the ice edge with the rest below 1e-11; at 513 m the T and S adjoints are ten times
+    smaller than at the surface and alternate in sign from cell to cell.
+  - **Manuscript updated (12-12, user)**: new Section "Seventy levels and thermodynamic sea ice" (`sec:ice`, with the
+    1 m day-0 still as `fig:ice`) under Verification; a sentence on the 70-level compile and the 14-day ice gradient
+    in Cost; "no sea ice" qualified in the model description and in Limitations. Abstract and Key Points unchanged.
+    PDF rebuilt, 24 pages, no undefined references.
+  - **Compile time against levels (12-12, user)**. From existing Vista logs: the forward step and refresh compile in
+    5.0–6.6 min at 20 and 40 levels on every mesh and 8.0 min at 70 levels with ice, so the forward step is nearly
+    flat in Nz; the checkpointed gradient compiles in 19–20 min (2° × 20), 25–32 min (eORCA1 × 40), 47–51 min
+    (eORCA1 × 70), the same whole or split, frozen or exact, with or without ice. The growth is therefore in the
+    reverse pieces. `timed_compile` now logs each piece's compile time (`503936ef`); 2-step jobs on eORCA1 with 20, 40
+    and 70 levels, otherwise identical (`compile_pieces_jra55_orca_nz{20,40,70}.json`): 1215319, 1215318, 1215317
+    (gh-dev). Not yet split into the MLIR and XLA stages.
+  - **Per-piece compile times, eORCA1, 20 against 70 levels** (1215319, 1215317; seconds): step 257 / 469; stages
+    1–3 73, 69, 81 / 160, 151, 166; reverse of stages 1–3 221, 205, 239 / 648, 662, 715; refresh 23 / 28; reverse of
+    the refresh 64 / 68; reverse of the objective 5.5 / 9.0; objective 1.3 / 1.4; total 21.1 / 51.7 min. The three
+    reverse stages grow 3.0× and carry 1360 s of the 1840 s increase (74%); the forward step and stages grow 1.8–2.2×
+    and carry the rest; refresh and objective pieces are flat. 1215318 (40 levels) segfaulted 36 s into the compile
+    in Julia's LLVM instruction selection (`MachineIRBuilder::setMF`, under `extract_field_time_series`), the same
+    crash as 1213424; resubmitted unchanged as 1215572. `compile_pieces.jl` (`16f7cb7f`) reruns the same configs with
+    each piece split into MLIR pass pipelines, tracing and XLA code generation, plus the op histogram of the module
+    handed to XLA: 1215576 (20 levels), 1215577 (70 levels).
+  - 1215572 (40 levels, rerun): step 315 s, stages 105, 102, 110 s, then 30 min inside the reverse of stage 1 at
+    115% CPU with no output. A SIGUSR1 stack shows the main thread in Julia's own JIT (`InstructionSelect` →
+    `MachineIRBuilder::setMF` → `MetadataTracking::untrack`) compiling `Reactant.overload_autodiff`: the frames of the
+    1215318 and 1213424 segfaults, here as a hang. Cancelled. Three of three failures at 40 levels, none at 20 or 70;
+    the jobs run Julia at `-O0`.
+  - **Stage split, 20 against 70 levels** (`compile_pieces.jl`; 1215759, 1215760; the first pair 1215576–7 failed on
+    a missing `using Printf`, fixed in `31ea93a8`). Summed over the pieces, seconds: XLA code generation 678 / 1427;
+    MLIR `all` pipeline 291 / 850; MLIR `post_op_transpose_reshape` pipeline 86 / 592; tracing 171 / 186. Of the
+    1830 s increase XLA is 41%, `all` 30%, `post_op_transpose_reshape` 28%, tracing 1%. One reverse stage (mean of
+    three): 222 → 669 s, of which XLA 139 → 258, `all` 49 → 211, `post_op_transpose_reshape` 22.5 → 186, tracing
+    11 → 13. The module handed to XLA grows with levels: step 56,086 → 100,699 ops, a stage 21k → 39k, a reverse
+    stage 62k → 105k (about 860 ops per level; `select`, `multiply`, `compare`, `add`, `reshape`, `slice` grow most;
+    2 `while` loops at both). XLA scales about with the op count (1.9× for 1.7×); the two MLIR pipelines faster
+    (4.3× and 8.3×). MLIR's pass report for the reverse of stage 1 at 70 levels: `all` is 198 s with Enzyme's
+    `DifferentiatePass` 12 s and transform-interpreter passes 80 + 3 × 22.7 s; `post_op_transpose_reshape` is 179 s
+    in six interpreter passes (45, 38, 4 × 22.7 s). So the levels enter as per-level ops in the traced module, and
+    the pattern-rewrite pipelines are superlinear in them. Which part of the step emits per-level ops is not yet
+    known: `a0200227` keeps each piece's module as text (`logs/modules_nz<Nz>/`); 1216056 (20), 1216057 (70).
+  - Both stopped in the first piece on the same Julia JIT fault: 1216057 segfaulted (`MachineIRBuilder::setMF`, under
+    `extract_field_time_series`), 1216056 hung there until its 1 h limit. So the fault is not tied to 40 levels: 5 of
+    the 9 compile jobs of 12-12 hit it (3 segfaults, 2 hangs). Resubmitted unchanged: 1216332 (20), 1216333 (70).
+  - **The per-level ops are unrolled vertical sweeps** (modules of 1216333, 70 levels, and of 1216332, 20 levels, which
+    saved its stage modules before hanging in the reverse of the objective; compared on the Mac). In stage 1 every
+    op count on a three-dimensional shape is identical at 20 and 70 levels (259 `Nz×297×360` f64 results, 181
+    `Nz×19×16×360`, 136 `Nz×304×360`, …); only single-slab ops grow: `297×360` i1 results 1023 → 3573, `297×360` f64
+    805 → 2305, `1×297×360` 580 → 1880, scalars 45 → 145, about 360 lines per level. They sit in runs where level k is
+    sliced out of a 3D array, combined with level k ∓ 1 and written back with `dynamic_update_slice` (85 → 135 such
+    writes in stage 1, 167 → 267 in its reverse), or collected by an Nz-operand `concatenate`: the sequential
+    k-loops of the column kernels (the run inspected reads the surface flux and carries a square root of two summed
+    levels, so the implicit vertical solve with CATKE; the others not identified), emitted once per level instead
+    of as a loop. `stablehlo.pad` in the reverse stage goes 1035 → 1735 (14 per level). The `while` count is 1
+    (stage) and 2 (reverse) at both level counts, and `while_unroll_threshold` is already 0, so this unrolling is
+    not Reactant's traced-loop unrolling. Not tested: whether the kernel raising can keep these loops rolled.
+  - **Follow-ups submitted (12-12, user "Ok")**. Reactant's default raise pipeline hard-codes
+    `raise-affine-to-stablehlo{prefer_while_raising=false}` (`compiler/Compiler.jl:423`), the likely source of the
+    per-level copies. `compile_pieces.jl` (`99818813`) takes `prefer_while_raising` in the config and substitutes
+    `true` in every pipeline string (a copy of `Compiler.run_pass_pipeline!`); 1216783 `while_nz20`
+    (`compile_pieces_jra55_orca_nz20_while.json`; reference without it: J 633.1907 ZJ, max|g| 5.119e-06). The JIT
+    fault against Julia's optimization level: 1216776, 1216777 (`JULIA_FLAGS=-O2`, 20 levels, plain driver); a third
+    was cancelled for the queue's submit limit.
+  - **Rolled kernel loops, 20 levels (12-13; 1216783)**: compile 21.0 → 12.9 min (1258 → 775 s). Step 248 → 195 s,
+    stages 74, 70, 81 → 44, 40, 49 s, reverse stages 220, 210, 236 → 117, 107, 118 s, reverse of the refresh
+    64 → 49 s. One reverse stage: 59k → 45k ops with 2 → 31 `while` loops; XLA 135 → 65 s, `all` 46 → 27 s,
+    `post_op_transpose_reshape` 21 → 7 s. Same gradient: J 633.190663369356 ZJ in both, `gradient_u` and
+    `gradient_v` differ by 3.7e-19 and 5.0e-19 (relative 7e-14 and 1e-13; result files compared on the Mac). First
+    gradient evaluation 50.3 s against 62.3 s (1215759) and 52.6 s (1215319); no steady-state timing. So
+    `prefer_while_raising=false` is the source of the per-level copies. 70 levels: 1217115.
+  - **Julia `-O2` (1216776, 1216777)**: both ran into the 40 min limit with no fault, in the reverse of stage 1: model
+    build 859 s against 240 s at `-O0`, step compile 863 s against 257 s. Slower throughout; says nothing on the fault.
+  - **Rolled kernel loops, 70 levels (1217115)**: compile 51.7 → 13.0 min (3092 → 779 s), the 20-level time. Step
+    194 s, stages 45, 41, 50 s, reverse stages 120, 105, 123 s; modules the size of the 20-level ones (step 40,039
+    ops, a reverse stage 44,640, against 100,699 and 102,059 by default), so the compile no longer depends on the
+    number of levels. J 634.8959129435572 against …573 ZJ; `gradient_u` and `gradient_v` differ from the default
+    run's by 1.1e-13 and 9.1e-14 (relative 2.2e-8 and 2.0e-8; at 20 levels 1e-13, not explained; the default's
+    run-to-run spread at 70 levels is not known). First gradient evaluation 58.7 s against 67.4–68.0 s. Taylor
+    check with rolled loops (`jra55_orca_nz70_2step_heat_content_taylor_while.json`, `fafe6ad4`; default 1210469:
+    gᵀd 6.11640500e-05, rel_err 4.820e-06): 1217233.
+  - **1217233 ran out of GPU memory in the second gradient evaluation**: compile 12.5 min, gradient 1 in 57.3 s (J
+    634.8959 ZJ, max|g| 5.128e-06), then `RESOURCE_EXHAUSTED … allocate 78.68GiB` in a `reactant_reverse…`
+    executable (surfacing at `checkpointed_gradient.jl:93`); the Taylor check never ran. The default run 1210469
+    evaluated the gradient twice on the same card (97.9 GiB, pool fraction 0.9). So with rolled loops a reverse
+    piece asks one 78.68 GiB buffer at 70 levels, which fits a fresh pool and not one holding the first evaluation's
+    leftovers. 78.68 GiB is about 1050 padded 3D fields (86 × 312 × 376 f64); a guess, not checked: the reverse of
+    a `while` whose body updates one slab of a 3D array caches the whole array every iteration, 70 × ~15 fields.
+    The compile fix is real but not usable in production at 70 levels as it stands.
+  - **Small reproducer of the per-level copies (12-13, user; Mac CPU, adjoint environment, Reactant 0.2.313)**: one
+    KernelAbstractions kernel with `for k in 2:Nz; c[i,j,k] = a[i,j,k] * c[i,j,k-1] + a[i,j,k]; end`, `@code_hlo
+    raise=true raise_first=true` of it and of its Enzyme reverse. Default: 23, 47, 95 ops forward and 62, 118, 230
+    reverse at Nz = 8, 16, 32 (3 and 7 per level), no `while`. With `prefer_while_raising=true`: 16 ops and 1
+    `while` forward, 57 ops and 2 `while` reverse at Nz = 16 and 32 (Nz = 8 stays unrolled). It does **not**
+    reproduce the memory cost: the reversed loop caches one slab per iteration (`15×5×6`). And the guess above is
+    not supported by the real modules either: the rolled 70-level reverse stage holds no tensor type above
+    0.18 GiB (as the default one), so the 78.68 GiB is XLA's single buffer for the executable's temporaries, whose
+    size in the default form was never measured. Script kept outside the repository (scratchpad `mwe/mwe.jl`).
   - 1208089 orca_fwd_1year resubmitted (gh-dev, 2 h) with the chlorophyll fix.
 - **0.5° × 40 levels adjoint submitted** (user: half-degree ocean-only test case; one GH200, not sharded; Nz = 20 has
   its 90-day gradient, findings 40 and 49, Nz = 40 only a memory probe and forward runs). 720 × 360 × 40, ECCO4,
@@ -2884,6 +2998,25 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   ClimaSeaIce 0.7.3 → 0.7.7 and ConservativeRegridding 0.2.21 → 0.2.24 move. On 1.13 `Pkg.update` alone took the
   registered 0.119.0; a `Pkg.resolve()` after it re-points to the fork, and Pkg 1.13 reorders `[sources]` in
   `Project.toml` (restored). Not yet copied to the cluster; the `ifrt` manifests are not redone.
+- **Reproducer for the per-level copies, rerun on Reactant 0.2.314** (Enzyme 0.13.220, Julia 1.13.3, Mac CPU; a
+  KernelAbstractions kernel with `c[i,j,k] = a[i,j,k]*c[i,j,k-1] + a[i,j,k]` over k, loss `sum(c)`, reverse by Enzyme).
+  Default: forward/reverse ops 47/118, 95/230, 191/454, 383/902, 767/1798 at 16, 32, 64, 128, 256 levels, no `while`,
+  gradient compile 0.7, 1.9, 2.0, 6.3, 21.8 s. `prefer_while_raising=true` and `unroll_budget=64` both: 16 ops + 1
+  `while` forward, 57 ops + 2 `while` reverse and 0.45–0.54 s at every size from 16 levels (8 levels stay unrolled).
+  Gradient against a hand-written reverse: ≤ 4.7e-16 relative in every mode and size.
+  Those seconds were taken on a loaded Mac: the reproducer as trimmed for the issue, rerun alone, gives 0.4, 0.3, 0.35,
+  1.0, 3.6 s by default and 0.08 s rolled (same at `-O0` and the default level); op counts unchanged.
+- Upstream: 0.2.314 and Reactant main (`29c2e35b`) still hard-code `prefer_while_raising=false` in the raise pipeline
+  and pass no `unroll_budget` (Enzyme-JAX PR 3004, default 65536); `CompileOptions` has neither. No issue in Reactant.jl
+  or Enzyme-JAX asks for them.
+- **Device memory of the two forms, one gradient evaluation, eORCA1 2-step** (`Reactant.XLA.allocatorstats()` at the end
+  of `compile_pieces.jl`; peak in use / largest single allocation, GiB): default 70 levels 46.29 / 40.63 (1223751,
+  compile 52.2 min, gradient 82.2 s); rolled 70 levels 83.68 / 78.02 (1223750, 13.6 min, 69.3 s); rolled 20 levels
+  15.17 / 12.60 (1223752, 13.6 min, 58.8 s). So the rolled form costs 1.8× the memory at 70 levels, and its largest
+  buffer grows 6.2× for 3.5× the levels. The default at 20 levels is not measured, so whether the default also grows
+  faster than the level count is not known. J and max|g| equal in both forms to the digits printed.
+- Posted the feature request as EnzymeAD/Reactant.jl issue 3960 (expose `prefer_while_raising` / `unroll_budget` in
+  `CompileOptions`), with the reproducer, the real-model compile times and the 84 against 46 GiB memory cost.
 - **Shared TACC environment moved to Oceananigans 0.119 (user: "Continue with 0.119")**, both queues empty: checkout at
   `fda7c4a7`, `adjoint/Manifest.toml` and `Manifest-v1.13.toml` replaced by the Mac-resolved ones (old ones kept as
   `*.oceananigans-0.117.2`; to go back, restore them and check out `cde39d62`). Every reference on 0.117.2 (2°, eORCA1,
@@ -2905,6 +3038,9 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   `energy_at_cut` objective; not the overturning objective, not more than two ranks, not a long window.
 
 ### 2026-12-15
+- Manuscript: the cost section now explains the growth of the compile time with levels (unrolled column loops, 21 and
+  52 min at 20 and 70 levels, 13 min with the loops kept, 83.7 against 46.3 GiB), and the compiler-issues list has
+  an item for it citing Reactant issue 3960. PDF rebuilt, no undefined references.
 - Branch `ajs/omip-adjoint-mpi-ranks` cut at `ff60507a9` (12-14 evening) for the work on the gradient over ranks; the
   Mac checkout is on it, the TACC checkout still on `ajs/omip-adjoint-oc117` at `fda7c4a7`. Order of work set by the
   user: JRA55 bulk fluxes and thermodynamic ice over two ranks first, more than two ranks after.
@@ -3008,6 +3144,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   five-minute samples showed at most 21.9 GB per device (pool 19.7 GiB), and at most 6634 mappings per process.
 - Open: two ranks of this model on Vista (the mapping limit on aarch64 with Julia 1.12). `calibrate_mpi.slurm` and
   `omip_adjoint.slurm` still lack the LS6 `FI_PROVIDER` override. `/work/09603/ajseth/ls6` is over 90 % of quota.
+- Manuscript cleaned for submission style: no mention of superseded software versions or results (the two failed
+  designs, the first-call host cost, the 0.113.5 comparisons, fixed compiler issues); research notes in `\pending`
+  turned into plain statements of what is not yet tested; the cost table has one gradient column. Remaining
+  `\pending`: authors, checkpoint count of the one-year run, repository and data statements, acknowledgments.
 - **Next target (user, 12-15 evening): eORCA1 with ice dynamics, 40 levels if it fits one GPU; then (user) the latest
   Reactant and 70 levels on one GPU.** Differences from Simone's `omip_simulation(:orca)` as the adjoint model stands:
   ice dynamics (his EVP with 150 substeps, Coriolis, surface tilt and landfast basal stress; ours none on eORCA1,
@@ -3324,6 +3464,24 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   the eORCA1 × 40 model built from `sea_ice_evp_orca_nz40_7day_uncapped` (maximum 2000, constant 4π²) carries those
   two values in its rheology, the default model still 300 and π², and two steps are finite (largest ice speed
   0.91 m/s). Submitted Vista 1240819 `EVP_nz40_7d_uncapped` on `140867985`: does the reverse sweep stay bounded?
+- **Heat content, frozen vs unfrozen June windows (jobs of 12-11/12, recorded late): no comparison yet.** Oceananigans 0.117.2, Reactant 0.2.313.
+  - Unfrozen, finite with clean shadow census: 7 days (1213530) J 624.2694 ZJ, max|g| 8.919e-3 ZJ per m/s; 14 days (1213532)
+    J 624.6590 ZJ, max|g| **4.671e3**. The 90-day frozen June gradient (1208871) has 1.502e-5. So the unfrozen adjoint has blown up by
+    14 days and is not a reference there; the 7-day one is unchecked.
+  - Frozen: 7 days (1213529 on Julia 1.13, 1213912 on 1.12) and 14 days (1213983 on 1.12) all died in the first gradient
+    evaluation with `CUDA_ERROR_MISALIGNED_ADDRESS` (surfacing in `restore_memory!`); cause not known. 1213531 (14 days, 1.13) timed out
+    compiling, consistent with the 1.13 JIT fault. The 90-day frozen runs were on Reactant 0.2.312. Not retried on 0.2.315 / 0.119.
+  - The finite-difference jobs never ran (1213535-6, 1214029-30 cancelled).
+- **Where the 7-day unfrozen heat-content gradient sits (1213530, read on the Mac; no job)**: 93.3 % of the wind gradient's ‖g‖² is
+  one JRA55 column at about 291.1°E 74.0°N (Baffin Bay), mostly at hours 6–15; participation number 5.3 of 2.6e7. The North Atlantic box
+  (26.5–65°N) holds 0.075 %, the trade-wind box 0.035 %. Inside the boxes it is spread out (participation 1487, 8851, 170, 2437 for the
+  box, 26.5–45°N, 50–65°N, trade winds; the largest column holds 3, 3, 10, 4 % of its box). The trace's maxima move to ocean column
+  (238, 272), levels 11–12, from step 24 back to 0: T 72 → 6.3e3, e 4.5e6 → 4.8e7, Jᵇ 4.5e5 → 9.7e7. Same signature as the CATKE
+  TKE mode that `freeze_small_tke!` at 1e-5 removed in the 30-day case; not tested here. Figure
+  `adjoint/papers/figures/heat_content_june_7day_unfrozen_concentration.png`.
+- **Submitted Vista 1241698 `ohc90_smalltke`** (user, 12-16; gh, 3 h; `af0d5be38`): the 90-day June heat-content gradient with CATKE and the
+  buoyancy gradients live and e held constant in derivatives below 1e-5 (`jra55_orca_nz40_heat_content_june_small_tke.json`), on 0.119 / 0.2.315.
+  To be scored against the existing central differences of 1211511 (frozen: 0.37 in the box); no new finite differences.
 - **Vista 1240819 `EVP_nz40_7d_uncapped` (eORCA1 × 40, EVP, 112 steps, relaxation maximum 2000 and constant 4π²;
   GH200, 64 min, compile 32.2 min, gradient 315.9 s): the sweep no longer overflows but the gradient is still
   wrong.** J 17.9007076, shadow census clean, max|g| 1.488e5 (was 2.6e284; the 2° gradient is 9e-5), gᵀd 9.29e5.
@@ -3631,3 +3789,19 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   forward response is rough at a few 1e-6 while the linear signal at h 0.1 is 3e-5, and CPU and GPU J(0) differ by
   1.9e-5. Central slopes 1.38e-4 (±0.1) and 4.4e-5 (±0.05). The wind Taylor check on this objective is at the forward
   model's noise floor: neither the 13.5 % nor 1252846's 45 % shortfall is established by it.
+- **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
+  60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
+  values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
+  - Growth (trace, T adjoint): first at ocean column (252, 245), level 19 (~670 m), 3.2 → 600 from day 84 to day 82; then at (255–257, 249), days 77–73,
+    2e4 → 7e7. In the wind gradient these are 37.7°W 63.2°N and 32–33°W 65°N, off southeast Greenland.
+  - The end of the window is still usable. Sum of the wind-speed gradient, live ÷ frozen, over the last 8 days (largest wind-gradient entries
+    of the same size in both): box 0.81, 26.5–45°N 0.87, 50–65°N 0.55, trade winds 1.00. 26.5–45°N stays clean for the last 16 days: 0.80, the daily
+    ratio falling from 0.96 to about 0.7; trade winds 1.01.
+  - Same regions and sign as the finite-difference gap (0.37, 0.47, 0.35, ~1), so it points to the frozen mixing. Not shown: these days hold only
+    2 % (box) and 7 % (26.5–45°N) of the frozen gradient's sum, and no finite difference covers them alone.
+  Scripts and daily sums: `$SCRATCH/ohc_score/{growth,growth2}.py`, `daily.npz`.
+- Adjoint movie of 1241698 (`adjoint/papers/figures/heat_content_jra55_orca_nz40_june_small_tke_adjoint.mp4`, made on the Mac with
+  `plot_heat_content.jl`'s functions; adjoints clipped at ±1e30 so they fit Float32, free surface on the frozen run's ±20 K scale; no still,
+  whose color scale the blow-up wrecks). Largest temperature adjoint (fraction of the added heat kept) on days 90, 83, 82, 75, 59: 0.067, 5.1,
+  111, 1.5e5, 1.6e9; past 1e30 by day 29. On 21 June it is the frozen map's pattern with a few cells off Greenland; by 14 June noise covers
+  the subpolar gyre and the free-surface adjoint fills the basin.
