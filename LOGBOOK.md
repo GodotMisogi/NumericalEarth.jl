@@ -3789,6 +3789,13 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   forward response is rough at a few 1e-6 while the linear signal at h 0.1 is 3e-5, and CPU and GPU J(0) differ by
   1.9e-5. Central slopes 1.38e-4 (±0.1) and 4.4e-5 (±0.05). The wind Taylor check on this objective is at the forward
   model's noise floor: neither the 13.5 % nor 1252846's 45 % shortfall is established by it.
+- Air temperature instead of wind, CPU twin against 1253700's saved `gradient_air_temperature` (user: test locally).
+  Uniform change on all forcing points and slices: J − J(0) = −4.0189e-3 at +0.1 K, +4.1026e-3 at −0.1 K, central
+  slope −0.04061 per K; adjoint sum −0.04804 (18 % too large). Smooth response (2 % asymmetry), far above the noise.
+  Along the normalized gradient (norm 1.833e-4): +4.040e-5 at +1, −3.398e-5 at −1, central 3.72e-5; adjoint 4.9× too
+  large. That gradient is needles: 59 % of ‖g‖² in 10 entries, largest at forcing (269–270, 294) slices 7–8
+  (152°E 75°N), then (356–357, 292–293) slices 42–43 and (221, 296) slice 17. Their sum is 3.8e-4, so they do not
+  touch the uniform result: an 18 % bulk bias plus spurious point entries, both real.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
