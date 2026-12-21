@@ -3796,6 +3796,15 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   large. That gradient is needles: 59 % of ‖g‖² in 10 entries, largest at forcing (269–270, 294) slices 7–8
   (152°E 75°N), then (356–357, 292–293) slices 42–43 and (221, 296) slice 17. Their sum is 3.8e-4, so they do not
   touch the uniform result: an 18 % bulk bias plus spurious point entries, both real.
+- 1252846's saved temperature gradient (frozen viscosities) sums to −0.0475 per K against the forward −0.0406
+  (17 % too large, as 1253700's 18 %): the bulk bias is not in the ice-momentum treatment.
+
+### 2026-12-21
+- Oceananigans PR 6736 (CATKE: keep `Jᵇ`, `Jʳ` finite in land columns; closes our issue 6530), tried on the CPU twin
+  (eORCA1 × 40, EVP, relaxed fluxes; our Oceananigans is the fork's `omip-0.119`, unpatched, grid without an active
+  cells map). Three steps unpatched: `Jᵇ` and `Jʳ` NaN in 41,473 of 106,560 columns. With the PR's two lines evaluated
+  into the session: no NaN, land columns exactly 0, and u, v, T, S, e, η, ice thickness and the wet-column `Jᵇ`, `Jʳ`
+  bit-identical to the unpatched run. Not tried under Reactant/Enzyme (needs the fork branch patched and a GPU job).
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
