@@ -3957,6 +3957,24 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - User: record this and use it for future tests. From now on eORCA1 tests start from the remapped spun-up
   state (`remapped_state` + `start_date` 1990-09-10), on the cluster and in the CPU twin; the January ECCO4
   results above stay as the record of that state and are not rerun.
+- Vista 1258178 COMPLETED, 78 min (compile 62.6 min, gradient 280 s), finite, no NaN in any shadow. Northern
+  ice volume 7.2592e3 km3 after the week (5.77 at the start; CPU twin 7.25935). Wind max|g| 1.48 (was 0.056
+  from the January state), participation 11.
+  - The gradient is dominated by the Southern Ocean: air-temperature sum -1.797 per K, of which -1.739 south
+    of 40N; >=70N -0.0507, 60-70N -0.0064, 50-60N -1.7e-4. Largest entries at forcing (536-537, 57-58) slices
+    6-7 (59W 57.6S): temperature -0.245, wind v -1.48.
+  - Adjoint trace: column (229, 65-67), surface levels 36-40: T adjoint 0.0195 at step 64, 15 at 48, 39 at 32,
+    68 at 16, 978 at step 0; TKE 0.4 -> 7150; v 0.35 -> 45. North of the equator the maxima stay near 1e-3.
+  - Local forward pair from the spun-up state (CPU twin, 1990-09-10 forcing) at temperature (536, 58) slice 6,
+    +-1 K: J 7.2593473271528 and 7.2593473271824, slope -1.5e-11 per K against the adjoint's -0.245. Spurious
+    by ten orders of magnitude.
+  - That column in the twin: ice-free, mixed layer restratifying. Surface T 0.69 -> 2.15 C over the week
+    while T below 30 m stays near 0.67; TKE in the top levels 7.5e-5 at step 1, 1e-5 at step 8, 2e-6 at 16,
+    1e-7..1e-6 at 32, kc 0.13 -> 0.006 m2/s. Mixing shuts down through the 1e-5 threshold, as in the White Sea
+    column, but faster and from higher TKE; the threshold does not cover the part above 1e-5.
+  - So: the remapped state runs under Reactant and the adjoint stays finite, but with the objective in the
+    north the result is swamped by one collapsing-mixing column in the south. The northern bands have not been
+    checked against forward pairs yet.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
