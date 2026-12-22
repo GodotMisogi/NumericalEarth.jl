@@ -3865,6 +3865,18 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   31–36 (70°W 75°N, northern Baffin Bay), largest −0.0179; ‖g‖ 0.0216 with participation 1.9. Wind gradient: v at
   (73–74, 277–278) slice 18 (41°E 66°N, the free-drift run's point) 0.0254, norm 0.0373, participation 3.4. Result
   copied to `adjoint/results/…_1257435.jld2`. Forward runs perturbing the single entry (516, 294, slice 31) started.
+- Single entry (516, 294, slice 31), thermodynamic-only CPU twin, J(0) = 18.59082394813246: J − J(0) at δ = 1e-5,
+  1e-3, 0.1, 1, −0.1, −1 K: −1.1e-12, −9.1e-11, −9.43e-9, −9.62e-8, +9.38e-9, +9.18e-8. Linear with slope −9.4e-8
+  per K over five decades; the adjoint's −0.0179 is spurious at every size (190,000× too large).
+- Its source in 1257435's adjoint trace is one ocean column, model (239, 274) = 69.8°W 75.0°N, bottom at 843 m (wet
+  from level 18). Max adjoints at steps 96, 80, 64, 48, 32, 16, 0: temperature 1.8e-3, 8e-4, 26, 69, 41, 34, 30;
+  salinity 0.05, 3e-3, 244, 650, 378, 314, 272; TKE 3.1, 4.7, 2680, 4690, 2890, 9.2e4, 5.0e7, all at (239, 274),
+  levels 18–20; ice h 0.15–0.79 and ℵ 2.3–10.5 at the same cell follow. CPU record of that column, steps 56–80:
+  under 1.18 m of ice at 99 % cover, a weakly convecting layer on the bottom, T 0.966, 0.965, 0.941, 0.981 at levels
+  18–21, TKE at level 19 flickering 7e-10, 1e-8, 9e-9, 1.7e-7, 6e-9 and 2e-6 at level 20 with κc 0.007–0.026 m²/s,
+  tiny negative TKE just above. This is the small-TKE mode of 12-17 (finding 47): diffusivity ∝ √e and wb⁻ / e
+  have derivatives ∝ 1/√e and 1/e just above the minimum TKE. `small_tke_gradient_threshold` (`freeze_small_tke!`)
+  already exists for it; 1e-5 would cover this column.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
