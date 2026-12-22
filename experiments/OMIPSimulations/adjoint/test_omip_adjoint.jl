@@ -69,6 +69,9 @@
 # Optional `frozen_buoyancy_gradients` (default false): store the buoyancy gradients in fields and hold them
 # constant in derivatives (`freeze_buoyancy_gradients!`), so the GM/Redi slopes and tapers enter the gradient as
 # constants; the forward model is unchanged.
+# Optional `weak_stratification_gradient_threshold` (s⁻²; default 0): store the buoyancy gradients in fields and hold
+# ∂zb constant in derivatives where its magnitude is below the threshold (`freeze_weak_stratification!`); the
+# forward model is unchanged.
 # Optional `frozen_convective_flux` (default false): CATKE's averaged surface buoyancy flux enters the gradient as a
 # constant (`freeze_convective_flux!`); the forward model is unchanged.
 # Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
@@ -143,6 +146,8 @@ advection = Symbol(get(P, "advection", "weno"))
 viscous_velocity = get(P, "viscous_velocity", nothing)   # grid-scaled Laplacian viscosity, velocity × √Az / 2 (m s⁻¹)
 no_slip_sides = get(P, "no_slip_sides", false)   # zero tangential velocity at side walls
 frozen_gradients = get(P, "frozen_buoyancy_gradients", false)   # stored buoyancy gradients, constant in derivatives
+weak_stratification_threshold = get(P, "weak_stratification_gradient_threshold", 0.0)   # s⁻²
+stored_gradients = frozen_gradients || weak_stratification_threshold > 0
 date_kwargs = haskey(P, "start_date") ? (; start_date = DateTime(P["start_date"])) : (;)
 dataset_kwargs = get(P, "multi_year", false) ? (; dataset = MultiYearJRA55(), forcing_dir = P["forcing_dir"]) : (;)
 eddy_fields = get(P, "eddy_diffusivity_fields", false)   # GM/Redi diffusivities as fields, with a gradient
@@ -183,7 +188,7 @@ if forcing == "ecco4"
                                              horizontal_diffusivity = κ_horizontal,
                                              biharmonic_tracer_timescale = λ_tracer,
                                              convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian, viscous_velocity, no_slip_sides,
-                                             materialize_buoyancy_gradients = frozen_gradients,
+                                             materialize_buoyancy_gradients = stored_gradients,
                                              eddy_diffusivity_fields = eddy_fields, date_kwargs...)
     with_sea_ice && error("sea_ice needs the jra55 forcing")
     gradient_units = "$objective_units per N m⁻²"
@@ -196,7 +201,7 @@ elseif forcing == "jra55"
                                              horizontal_diffusivity = κ_horizontal,
                                              biharmonic_tracer_timescale = λ_tracer,
                                              convective_adjustment = κ_convective, laplacian_viscosity = ν_laplacian, viscous_velocity, no_slip_sides,
-                                             materialize_buoyancy_gradients = frozen_gradients,
+                                             materialize_buoyancy_gradients = stored_gradients,
                                              sea_ice = with_sea_ice,
                                              sea_ice_dynamics, sea_ice_dynamics_keywords, sea_ice_interface_keywords,
                                              initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
@@ -312,6 +317,7 @@ if any(in(stages), reactant_stages)
     frozen_mixing = get(P, "frozen_mixing", false)
     freeze_mixing!(frozen_mixing isa Bool ? frozen_mixing : Tuple(Symbol.(frozen_mixing)))
     freeze_buoyancy_gradients!(frozen_gradients)
+    freeze_weak_stratification!(weak_stratification_threshold)
     freeze_convective_flux!(get(P, "frozen_convective_flux", false))
     freeze_small_tke!(get(P, "small_tke_gradient_threshold", 0.0))
     freeze_skin_temperature_guess!(get(P, "frozen_skin_temperature_guess", false))

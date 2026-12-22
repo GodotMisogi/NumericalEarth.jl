@@ -95,6 +95,18 @@ before `@compile`. Returns `flag`.
 """
 freeze_buoyancy_gradients!(flag::Bool) = (FREEZE_BUOYANCY_GRADIENTS[] = flag; flag)
 
+const WEAK_STRATIFICATION_THRESHOLD = Ref(0.0)
+
+"""
+$(TYPEDSIGNATURES)
+
+Hold the stored vertical buoyancy gradient ∂zb (of a `BuoyancyForce` built with `materialize_gradients = true`)
+constant in derivatives in every cell where its magnitude is below `threshold` (s⁻²); it is differentiated
+elsewhere, and everywhere when `threshold` is 0. The forward model is unchanged. The choice is read when a model
+step is traced, so it must be set before `@compile`. Returns `threshold`.
+"""
+freeze_weak_stratification!(threshold::Real) = (WEAK_STRATIFICATION_THRESHOLD[] = threshold; threshold)
+
 function BuoyancyFormulations.compute_buoyancy_gradients!(buoyancy::BuoyancyForce{<:Any, <:Any, <:NamedTuple}, grid,
                                                          tracers; parameters = :xyz)
     invoke(BuoyancyFormulations.compute_buoyancy_gradients!, Tuple{Any, Any, Any}, buoyancy, grid, tracers;
@@ -103,6 +115,13 @@ function BuoyancyFormulations.compute_buoyancy_gradients!(buoyancy::BuoyancyForc
         for g in buoyancy.gradients
             parent(g) .= ignore_derivatives(parent(g))
         end
+    end
+    # CATKE's entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) and stratification length w★ / N have derivatives in N² that
+    # diverge as N² → 0: at a mixed-layer base with N² ~ 1e-9 s⁻², dκc/dT ~ 10³ m² s⁻¹ K⁻¹, linear only below ~1e-5 K.
+    N²ʳ = WEAK_STRATIFICATION_THRESHOLD[]
+    if N²ʳ > 0
+        N² = parent(buoyancy.gradients.∂z_b)
+        N² .= ifelse.(abs.(N²) .< N²ʳ, ignore_derivatives(N²), N²)
     end
     return nothing
 end

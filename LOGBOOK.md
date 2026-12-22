@@ -3991,3 +3991,19 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   whose color scale the blow-up wrecks). Largest temperature adjoint (fraction of the added heat kept) on days 90, 83, 82, 75, 59: 0.067, 5.1,
   111, 1.5e5, 1.6e9; past 1e30 by day 29. On 21 June it is the frozen map's pattern with a few cells off Greenland; by 14 June noise covers
   the subpolar gyre and the free-surface adjoint fills the basin.
+
+- **Which CATKE term grows in the Southern Ocean column (local CPU twin, spun-up state, no cluster job).**
+  One-step finite-difference Jacobian of column (229, 66), levels 33–40, at step 4 (TKE 3e-5 … 5e-5 in the mixed
+  layer, above the 1e-5 threshold): dT/dT up to 2.12 on the diagonal with −0.8 neighbors, dT/dS up to 23 per psu,
+  spectral radius of the block 0.99. Face terms there: N² = 6.8e-9, 1.6e-9, −4.6e-12, −1.2e-8 s⁻² at faces 36–39,
+  κc ≈ 0.1 m² s⁻¹, Jᵇ = 3.3e-9 m² s⁻³. Face 37 is on the entrainment branch (N² > 0, N² above < 0): ℓᵉ =
+  Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) = 20 m beats σ d = 18 m; +1e-6 K at level 37 gives dℓᵉ/dT = −2.6e5 m K⁻¹ and
+  dκc/dT = −1420 m² s⁻¹ K⁻¹. Forward growth from a temperature perturbation at level 37, step 4 (max |ΔT|/δ in
+  the column, steps 9–12 after): δ = 1e-9 K → 0.75, 0.36, 12.8, 273; δ = 1e-7 K → 0.75, 0.36, 12.9, 275;
+  δ = 1e-3 K → 4.3, 5.4, 7.1, 4.4. So the adjoint is the exact derivative, but that derivative holds only for
+  perturbations below ~1e-5 K: the N² derivative of the entrainment (and stratification) length diverges as
+  N² → 0, through ∂zb, not through TKE, so the small-TKE threshold cannot reach it.
+- **Code:** `freeze_weak_stratification!(threshold)` and config key `weak_stratification_gradient_threshold`
+  (s⁻²): buoyancy gradients are stored (`materialize_gradients`) and ∂zb is held constant in derivatives where
+  |∂zb| < threshold. Config `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_weak_n2_1e-7`. Not yet run
+  under Reactant; stored gradients have not been compiled with sea ice before.
