@@ -3856,6 +3856,15 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - User: yes. Vista 1257435 `TD_nz40_7d_live_mixing`: as 1256826 with thermodynamic-only ice (`sea_ice_dynamics`
   none; config `sea_ice_thermodynamic_orca_nz40_7day_relaxed_fluxes_live_mixing`, `12e76524`). Its forward pairs
   (uniform, ≥ 70°N, 60–70°N, 50–60°N; ±0.5 K) run on the CPU twin.
+- Vista 1257435: COMPLETED (44 min; compile 29.8 min, gradient 278 s), finite. J 18.5908383. Thermodynamic-only ice,
+  air-temperature gradient against the CPU twin's ±0.5 K pairs (per K; forward values are J(+0.5) − J(−0.5)):
+  all rows adjoint −0.12093 vs forward −0.07464; ≥ 70°N −0.06953 vs −0.02910; 60–70°N −0.01985 vs −0.01731 (14.6 %
+  too large); 50–60°N −0.02396 vs −0.02163 (10.7 %); 40–50°N −0.00740 vs −0.00659 by difference (12 %). The excess
+  south of 70°N stays without ice motion (and is larger): it is the thermodynamic route, not the advection.
+  North of 70°N the sum is needles: the 100 largest entries sum to −0.0389, at forcing (516–517, 293–294) slices
+  31–36 (70°W 75°N, northern Baffin Bay), largest −0.0179; ‖g‖ 0.0216 with participation 1.9. Wind gradient: v at
+  (73–74, 277–278) slice 18 (41°E 66°N, the free-drift run's point) 0.0254, norm 0.0373, participation 3.4. Result
+  copied to `adjoint/results/…_1257435.jld2`. Forward runs perturbing the single entry (516, 294, slice 31) started.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
