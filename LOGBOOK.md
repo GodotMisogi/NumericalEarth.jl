@@ -3846,6 +3846,13 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   rows south of 70°N give forward −0.02079 against adjoint −0.02304 (10.8 % too large). Adjoint by 10° band from
   40°N: −2.5e-3, −8.5e-3, −1.21e-2, −1.77e-2, −6.7e-3. The excess is in the marginal zone and open ocean, where air
   temperature acts through the ocean (cooling, mixing, new ice), not over the pack.
+- Bands south of 70°N (CPU twin, ±0.5 K on forcing rows of each band): 60–70°N 17.9665106154 / 17.9778106259,
+  central −0.011300 vs adjoint −0.012097 (7.1 % too large); 50–60°N 17.9682856000 / 17.9760655260, −0.007780 vs
+  −0.008461 (8.8 %); 40–50°N by difference −0.001710 vs −0.002485 (45 %). Absolute excess per band from 40°N:
+  7.7e-4, 6.8e-4, 8.0e-4, then 3.6e-4 north of 70°N: about the same in each band south of 70°N, so the relative
+  error is largest at the southern limit of the ice (thin, new ice). No stop-gradient or special rule in the
+  adjoint package touches new-ice formation (`ConsolidatedNewIce` only shifts the consolidation thickness); cause
+  not found.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
