@@ -3912,6 +3912,30 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - So the bulk excess is not a constant factor: the last two days are right to about 1 %, and the error grows
   with how far back the adjoint is carried (more than four days). That points at a growing mode in the ocean
   adjoint, in line with the trace maxima at step 0, rather than at the flux formulas or the ice thermodynamics.
+- User: a spun-up initial state is on TACC, study it and update the records. File (owner ssilvestri, group
+  readable): `/work2/09603/ajseth/vista/mysharedirectory/orca_ncar_triad_kskew500_nz100_maxdz100_bgk1e-5_checkpoint_iteration1728000.jld2`,
+  4.67 GB, written 12-10. Vista login nodes refuse the Julia container and have no HDF5 tools, so it was copied
+  to the Mac (`adjoint/results/spinup/`, git-ignored) and read with JLD2.
+  - What it is: an Oceananigans checkpoint of the coupled `omip_simulation(:orca)` run. All clocks (coupled,
+    ocean, sea ice, atmosphere, land, radiation) at 108,000 days (295.9 years of 365 days), iteration
+    1,728,000, last step 1.5 h. Name tags: NCAR bulk formulae over the ocean, skew diffusivity 500, 100 levels
+    with spacing capped at 100 m, background diffusivity 1e-5; `_triad` is not a tag of this branch's
+    `scripts/launch.sh` (which writes `_triadcor`), so the launch script that made it is newer or different.
+  - Layout: `simulation/model/{ocean,sea_ice}/model/...` with halos of 8: eORCA1 360 x 296, 100 levels
+    (arrays 376 x 312 x 116). Ocean: u, v, w, T, S, e, split-explicit free surface (displacement, U, V on
+    extended halos, 376 x 732), z-star scalings (`vertical_coordinate`), CATKE fields (kappa_u, kappa_c, kappa_e,
+    J_b, previous velocities) and the isopycnal-mixing field; no time-stepper tendencies. Sea ice: h, cover,
+    snow thickness, u, v, ice and snow surface temperatures, EVP stresses and work fields, mass fluxes. Also
+    51 windowed time averages, 4 output writers, callbacks.
+  - State: no NaN. T -2.36 to 34.37 C, S 4.89 to 47.04, mean surface T 14.18 C, max |u| 3.38 m/s. TKE -6.4e-6
+    to 0.038; below 1e-5 in 81 % of wet cells, negative in 13,503. Ice: max thickness 8.2 m, cover > 15 % in
+    2,309 northern and 10,355 southern cells, snow up to 2.25 m. The ice distribution (northern minimum,
+    southern maximum) suggests September; if the run cycles JRA55 1958-2018 the clock lands in September 2009
+    of the fifth cycle (my inference, the start date is not in the file).
+  - Against the adjoint setup: same horizontal grid; 100 levels against our 40 (70), so it cannot be loaded
+    as is: either a 100-level adjoint or a vertical remap of T, S, u, v, e. It carries snow, which the adjoint
+    model does not have. NCAR ocean fluxes, skew diffusivity 500 and background 1e-5 differ from the adjoint
+    configs (800/800). Nothing loaded into a model yet.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
