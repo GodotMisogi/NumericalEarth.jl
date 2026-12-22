@@ -3892,6 +3892,16 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   +-1 K: J - J(0) = -1.42e-6 and -1.23e-6, both negative (central -9.6e-8 per K). The forward has a kink
   there and the adjoint entry is spurious (>= 500x); not the small-TKE mode at threshold 1e-5. Without those
   four entries the 60-70N excess is 6.5 %.
+- User: go ahead (local). White Sea columns recorded in the thermodynamic CPU twin, 112 steps. Model cells
+  under the forcing entry: (308-309, 267-269), 30-57 m deep, 3-5 wet levels, ice-free at start. Column
+  (309, 268) (41.0E 65.9N, 43 m, 4 levels): surface T falls -0.96 -> -1.83 C; first ice at step 45 at the
+  consolidation thickness (h 0.05 m, cover 0.04), 0.22 m by step 112; (308, 269) at step 46, (308, 268) at 76.
+  During slice 18 (steps 33-38) TKE collapses about 100x: mid-column 2.9e-5 (step 33) -> 9.7e-6 -> 2.4e-6 ->
+  6.5e-7 -> 1.6e-7 -> 6e-8 (step 38), kc 1.4e-3 -> 1.3e-6 m2/s; it straddles the 1e-5 threshold, so the
+  threshold only partly covers it. In 1257624's trace the global maxima of the u, v, TKE and ku adjoints at
+  step 32 sit in (308-309, 268) (u 0.043, TKE 0.20). Reading (mine): the wind entry acts through shear
+  production while mixing shuts down days before freeze-up, the same 1/sqrt(e) family at larger TKE, with
+  freeze-up timing behind the forward kink.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
