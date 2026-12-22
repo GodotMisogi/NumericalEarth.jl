@@ -3879,6 +3879,19 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   already exists for it; 1e-5 would cover this column.
 - User: yes. Vista 1257624 `TD_nz40_7d_small_tke`: as 1257435 with `small_tke_gradient_threshold` 1e-5 (config
   `sea_ice_thermodynamic_orca_nz40_7day_relaxed_fluxes_small_tke1e-5`, `9cdfa9a1`); forward pairs as for 1257435.
+- Vista 1257624 COMPLETED, 74 min (compile 60 min, gradient 279 s), finite; J 18.5908 (forward unchanged).
+  Air-temperature sums, adjoint vs forward pairs of the thermodynamic twin (per K): all -0.08393 vs -0.07464
+  (12.5 % too large; was 62 %); >=70N -0.03106 vs -0.02910 (6.7 %; was 139 %); 60-70N -0.02033 vs -0.01731
+  (17 %); 50-60N -0.02489 vs -0.02163 (15 %); 40-50N -0.00766 vs -0.00659 (16 %). Baffin Bay entry
+  (516, 294) slice 31: -9.40e-8 vs forward -9.4e-8, now exact. Adjoint trace: T <= 0.25, S <= 1.2, TKE <= 1.7
+  (were 69, 650, 5e7); largest at step 0, columns (201, 246) and (275, 236).
+- So the threshold removes the Baffin Bay needles, but not the 15 % bulk excess south of 70N: that is a
+  separate term.
+- White Sea entry remains and grew: wind v (73-74, 277-278) slice 18 up to -0.0559 (was 0.0254); temperature
+  there -7.09e-4, slice-18 sum of the four entries -1.9e-3. Local forward pair at temperature (73, 278) slice 18,
+  +-1 K: J - J(0) = -1.42e-6 and -1.23e-6, both negative (central -9.6e-8 per K). The forward has a kink
+  there and the adjoint entry is spurious (>= 500x); not the small-TKE mode at threshold 1e-5. Without those
+  four entries the 60-70N excess is 6.5 %.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
