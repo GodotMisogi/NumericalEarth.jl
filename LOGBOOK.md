@@ -3951,6 +3951,9 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     step 32, eta stays within -1.7 to 1.2 m. Not yet run under Reactant.
   - Date: 108,000 days is 295 years and about 253 days on the real calendar, so the state is near 10 September
     whatever the start year (corrects the cycle-based guess above); the forcing's `start_date` should match.
+- User: yes. Remapped file copied to the Vista checkout (`adjoint/results/spinup/`). Vista 1258178
+  `TD_nz40_7d_spunup`: as 1257624 (thermodynamic ice, small-TKE threshold 1e-5) from the remapped state, forcing
+  from 1990-09-10 (config `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september`, `29b949f4`).
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
