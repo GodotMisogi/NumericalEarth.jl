@@ -3936,6 +3936,21 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     as is: either a 100-level adjoint or a vertical remap of T, S, u, v, e. It carries snow, which the adjoint
     model does not have. NCAR ocean fluxes, skew diffusivity 500 and background 1e-5 differ from the adjoint
     configs (800/800). Nothing loaded into a model yet.
+- User: let's do a remap. `adjoint/remap_checkpoint.jl` (config `remap_orca_spinup_nz40`) writes a partial
+  snapshot on the adjoint's 40 levels: T, S, e, u, v as thickness-weighted averages over the wet source cells
+  each target cell overlaps (below the source's bottom: its deepest wet value), eta and ice thickness, cover
+  and surface temperature copied, barotropic U, V summed from the remapped u, v on the target bathymetry.
+  Not carried: snow, ice velocities and stresses, CATKE diffusivities (the model recomputes them). The
+  driver's new key `remapped_state` lays the file over the model's own initial state (`overlay_state`).
+  - The two land masks agree at the surface (65,087 wet cells each); the source's eta equals its z-star
+    `eta_n`, so the trimming of its extended halos is right. Source cells are placed at rest (error eta/depth).
+  - Output `results/spinup/orca_spinup_iteration1728000_nz40.jld2`, 0.25 GB. After the remap: T -2.25 to
+    34.11 C (source -2.36 to 34.37), mean surface T 14.17 C (14.18), max |u| 2.88 m/s (3.38).
+  - CPU twin (thermodynamic ice, January 1990 forcing, so the wrong season): loads, northern ice volume
+    5.77e3 km3 at the start, 32 steps without NaN; max |u| falls to 1.4 m/s within 4 steps and to 1.2 by
+    step 32, eta stays within -1.7 to 1.2 m. Not yet run under Reactant.
+  - Date: 108,000 days is 295 years and about 253 days on the real calendar, so the state is near 10 September
+    whatever the start year (corrects the cycle-based guess above); the forcing's `start_date` should match.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.

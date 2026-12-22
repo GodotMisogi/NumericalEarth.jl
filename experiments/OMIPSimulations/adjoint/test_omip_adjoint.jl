@@ -88,6 +88,8 @@
 # Optional `start_date` (ISO date, e.g. "1993-11-01"): the window's first day, for the initial state and the forcing.
 # Optional `initial_state`: a restart file of forward_health.jl (relative to adjoint/) whose prognostic fields the
 # window starts from, instead of the model's own initial state.
+# Optional `remapped_state`: a file of remap_checkpoint.jl (relative to adjoint/) whose ocean and sea ice fields
+# replace the model's own initial ones; the fields it does not hold keep their initial values.
 # Optional `eddy_diffusivity_fields` (ecco4 only; default false): hold the GM/Redi diffusivities in uniform fields, so
 # the gradient also has ∂J/∂κ_skew and ∂J/∂κ_symmetric; with `eddy_taylor_h0` and `eddy_taylor_nh` (m² s⁻¹) the gradient
 # stage then runs a Taylor remainder check of each (`eddy_diffusivity_taylor_check`).
@@ -263,11 +265,17 @@ end
 # %%
 ##### CPU forward twin
 
-# The state a window starts from; with `initial_state`, the model is set to that restart's fields first.
+# The state a window starts from; with `initial_state` or `remapped_state`, the model is set to that file's fields first.
 function window_state(model)
     state = snapshot_state(model)
-    haskey(P, "initial_state") || return state
-    state = (; state..., fields = load(joinpath(@__DIR__, P["initial_state"]), "fields"))
+    if haskey(P, "initial_state")
+        state = (; state..., fields = load(joinpath(@__DIR__, P["initial_state"]), "fields"))
+    elseif haskey(P, "remapped_state")
+        remapped = load(joinpath(@__DIR__, P["remapped_state"]))
+        state = OMIPAdjoint.overlay_state(state, (; fields = remapped["fields"], sea_ice = remapped["sea_ice"]))
+    else
+        return state
+    end
     restore_state!(model, state)
     return state
 end

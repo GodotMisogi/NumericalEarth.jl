@@ -72,6 +72,21 @@ function restore_state!(model, state)
     return nothing
 end
 
+"""
+    overlay_state(state, partial)
+
+`state` with the arrays that `partial`, a nested `NamedTuple` of the same shape holding some of its entries,
+names replaced by `partial`'s.
+"""
+overlay_state(state::NamedTuple, partial::NamedTuple) =
+    merge(state, NamedTuple(name => overlay_state(getproperty(state, name), value) for (name, value) in pairs(partial)))
+
+function overlay_state(state::AbstractArray, partial::AbstractArray)
+    size(state) == size(partial) ||
+        throw(DimensionMismatch("the state holds an array of size $(size(state)), its replacement is $(size(partial))"))
+    return convert(typeof(state), partial)
+end
+
 # Interface fluxes first: the ocean tendencies read them. The ocean's own `update_state!` refreshes the
 # diagnostics and the SplitRK3 stage-1 tendencies, which `prognostic_state` does not cover.
 function refresh_diagnostics!(model)
