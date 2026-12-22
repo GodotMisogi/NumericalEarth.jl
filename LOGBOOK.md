@@ -4007,3 +4007,4 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   (s⁻²): buoyancy gradients are stored (`materialize_gradients`) and ∂zb is held constant in derivatives where
   |∂zb| < threshold. Config `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_weak_n2_1e-7`. Not yet run
   under Reactant; stored gradients have not been compiled with sea ice before.
+- **Vista 1260660 submitted** (`TD_nz40_7d_weakN2`, gh-dev): the spun-up September config with `weak_stratification_gradient_threshold` 1e-7.
