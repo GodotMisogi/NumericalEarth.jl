@@ -3902,6 +3902,16 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   step 32 sit in (308-309, 268) (u 0.043, TKE 0.20). Reading (mine): the wind entry acts through shear
   production while mixing shuts down days before freeze-up, the same 1/sqrt(e) family at larger TKE, with
   freeze-up timing behind the forward kink.
+
+### 2026-12-22
+
+- User: go ahead (local). 50-60N air temperature +-0.5 K by quarter of the week (16 forcing slices each),
+  thermodynamic CPU twin, against 1257624's gradient sums (per K): slices 1-16 forward -0.006023 vs adjoint
+  -0.008567 (42 % too large); 17-32 -0.005899 vs -0.006447 (9.3 %); 33-48 -0.006250 vs -0.006328 (1.2 %);
+  49-64 -0.003528 vs -0.003544 (0.5 %). Forward quarters sum to -0.02170, band pair gave -0.02163.
+- So the bulk excess is not a constant factor: the last two days are right to about 1 %, and the error grows
+  with how far back the adjoint is carried (more than four days). That points at a growing mode in the ocean
+  adjoint, in line with the trace maxima at step 0, rather than at the flux formulas or the ice thermodynamics.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
