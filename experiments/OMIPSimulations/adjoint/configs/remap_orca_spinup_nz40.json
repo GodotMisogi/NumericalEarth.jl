@@ -1,0 +1,10 @@
+{
+  "_comment": "Remap the 296-year eORCA1 checkpoint (100 levels, 1.5 m at the surface, spacing capped at 100 m) onto the adjoint's 40 exponential levels. The source path is the Mac copy; on Vista it is /work2/09603/ajseth/vista/mysharedirectory/.",
+  "source": "results/spinup/orca_ncar_triad_kskew500_nz100_maxdz100_bgk1e-5_checkpoint_iteration1728000.jld2",
+  "source_Nz": 100,
+  "source_depth": 5500,
+  "source_dz_top": 1.5,
+  "source_dz_max": 100,
+  "Nz": 40,
+  "output": "results/spinup/orca_spinup_iteration1728000_nz40.jld2"
+}
