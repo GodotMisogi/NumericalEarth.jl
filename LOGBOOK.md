@@ -3853,6 +3853,9 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   error is largest at the southern limit of the ice (thin, new ice). No stop-gradient or special rule in the
   adjoint package touches new-ice formation (`ConsolidatedNewIce` only shifts the consolidation thickness); cause
   not found.
+- User: yes. Vista 1257435 `TD_nz40_7d_live_mixing`: as 1256826 with thermodynamic-only ice (`sea_ice_dynamics`
+  none; config `sea_ice_thermodynamic_orca_nz40_7day_relaxed_fluxes_live_mixing`, `12e76524`). Its forward pairs
+  (uniform, ≥ 70°N, 60–70°N, 50–60°N; ±0.5 K) run on the CPU twin.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
