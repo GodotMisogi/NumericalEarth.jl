@@ -3877,6 +3877,8 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   tiny negative TKE just above. This is the small-TKE mode of 12-17 (finding 47): diffusivity ∝ √e and wb⁻ / e
   have derivatives ∝ 1/√e and 1/e just above the minimum TKE. `small_tke_gradient_threshold` (`freeze_small_tke!`)
   already exists for it; 1e-5 would cover this column.
+- User: yes. Vista 1257624 `TD_nz40_7d_small_tke`: as 1257435 with `small_tke_gradient_threshold` 1e-5 (config
+  `sea_ice_thermodynamic_orca_nz40_7day_relaxed_fluxes_small_tke1e-5`, `9cdfa9a1`); forward pairs as for 1257435.
 - **Vista 1241698 `ohc90_smalltke` (90-day June heat content, live mixing, e constant in derivatives below 1e-5; GH200, 1 h 45 min, compile
   60.0 min, gradient 2127 s): the adjoint blows up, so it cannot be scored over the whole window.** J 638.1947 ZJ (frozen run 638.1966), all
   values finite, max|g| 7.2e47 ZJ per m/s. The 1e-5 threshold held for 30 days in the ice-area case, not here.
