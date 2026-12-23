@@ -4048,3 +4048,6 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   the GM slopes as in Vista 1260660. CPU twin with stored gradients, both options on, 4 steps: κc differs by 4e-8
   at most (of 3), T by 2e-11, ∂zb by 3e-15; 94,806 of 2.23 million faces are below 1e-7 s⁻². Config
   `…spun_up_september_frozen_entrainment_weak_n2_mixing_1e-7`. Not yet run under Reactant.
+- **Vista 1264246 submitted** (`TD_nz40_7d_noentr_weakN2`, gh-dev, checkout at `c8ec6088c`): 7-day thermodynamic
+  gradient from the spun-up state with `frozen_entrainment` and the narrowed weak-stratification threshold 1e-7.
+  Compare against 1261927: T adjoint in column (229, 66), northern bands (forward −0.05048, −0.006230 per K).
