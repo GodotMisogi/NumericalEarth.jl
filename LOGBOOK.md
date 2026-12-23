@@ -4020,3 +4020,4 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   is unchanged (4–10). **Code:** `freeze_entrainment!` / config key `frozen_entrainment`: κc is computed a second
   time with Cᵉc = 0 and its derivative taken from that; κc itself changes by 2e-16 at most in the CPU twin (7,684
   cells on the entrainment branch). Config `…spun_up_september_frozen_entrainment`. Not yet run under Reactant.
+- **Vista 1261927 submitted** (`TD_nz40_7d_noentr`, gh-dev): the spun-up September config with `frozen_entrainment`.
