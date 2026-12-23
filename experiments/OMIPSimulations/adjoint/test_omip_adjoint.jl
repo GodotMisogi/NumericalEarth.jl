@@ -72,6 +72,8 @@
 # Optional `weak_stratification_gradient_threshold` (s⁻²; default 0): store the buoyancy gradients in fields and hold
 # ∂zb constant in derivatives where its magnitude is below the threshold (`freeze_weak_stratification!`); the
 # forward model is unchanged.
+# Optional `frozen_entrainment` (default false): CATKE's entrainment length enters the tracer diffusivity as a
+# constant in derivatives (`freeze_entrainment!`); the forward model is unchanged to rounding.
 # Optional `frozen_convective_flux` (default false): CATKE's averaged surface buoyancy flux enters the gradient as a
 # constant (`freeze_convective_flux!`); the forward model is unchanged.
 # Optional `sea_ice` (jra55 only; default false): couple the ocean to thermodynamic sea ice (`OceanSeaIceModel`), with
@@ -318,6 +320,7 @@ if any(in(stages), reactant_stages)
     freeze_mixing!(frozen_mixing isa Bool ? frozen_mixing : Tuple(Symbol.(frozen_mixing)))
     freeze_buoyancy_gradients!(frozen_gradients)
     freeze_weak_stratification!(weak_stratification_threshold)
+    freeze_entrainment!(get(P, "frozen_entrainment", false))
     freeze_convective_flux!(get(P, "frozen_convective_flux", false))
     freeze_small_tke!(get(P, "small_tke_gradient_threshold", 0.0))
     freeze_skin_temperature_guess!(get(P, "frozen_skin_temperature_guess", false))

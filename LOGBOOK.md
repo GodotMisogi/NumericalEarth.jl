@@ -4008,3 +4008,15 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   |∂zb| < threshold. Config `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_weak_n2_1e-7`. Not yet run
   under Reactant; stored gradients have not been compiled with sea ice before.
 - **Vista 1260660 submitted** (`TD_nz40_7d_weakN2`, gh-dev): the spun-up September config with `weak_stratification_gradient_threshold` 1e-7.
+- **Vista 1260660 result: the weak-stratification threshold makes it worse.** COMPLETED 71 min (compile 54.5 min,
+  gradient 250 s), stored gradients compile with sea ice, finite, J 7.2592. Wind max|g| 3.0e4 (was 1.48), at
+  forcing (537–538, 269–271) slices 9–16 (58°W 62°N); air-temperature sum −3327 per K. Trace: Jᵇ adjoint 175 at
+  step 96 (was 6), 7.6e7 at step 64, 2.7e10 at step 32; T adjoint 451 at step 64 in column (217, 265), 4.7e5 at
+  step 0 in (234, 246); ice-concentration adjoint 6.6e8 at (232, 270). My reading: holding N² constant where it is
+  weak also removes the restoring part of the convective feedback, so other modes grow. Result copied to the Mac
+  (`…weak_n2_1e-7_1260660.jld2`).
+- **Entrainment length alone (local twin).** With the tracer entrainment coefficient set to zero in the forward
+  twin, the same level-37 perturbation of 1e-8 K stays at 0.3–1.6 over 16 steps (273 at step 12 with it); 1e-3 K
+  is unchanged (4–10). **Code:** `freeze_entrainment!` / config key `frozen_entrainment`: κc is computed a second
+  time with Cᵉc = 0 and its derivative taken from that; κc itself changes by 2e-16 at most in the CPU twin (7,684
+  cells on the entrainment branch). Config `…spun_up_september_frozen_entrainment`. Not yet run under Reactant.
