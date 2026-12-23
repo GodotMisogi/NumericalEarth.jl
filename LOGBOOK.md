@@ -4035,3 +4035,16 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   ≥70°N: J 7.234103 / 7.284580, slope −0.05048 per K, adjoint −0.05082 (0.7 %). 60–70°N: J 7.256254 / 7.262484,
   slope −0.006230, adjoint −0.006552 (5.2 %). The northern air-temperature gradient is right; the entries south of
   40°N are spurious (forward slope there was −1.5e-11 per K at the largest entry).
+- **The column's later growth (local twin, steps 48–64).** Forward growth from a temperature perturbation at
+  step 48, max |ΔT|/δ in column (229, 66): level 36, δ = 1e-8 K → 15 after one step, 507 at step 57, 6.8e4 at
+  step 60, 7.6e3 at step 64; level 39, 1e-8 K → 1 until step 56, 905 at step 60; level 36, 1e-3 K → 0.5–4.6
+  throughout. Face terms: no entrainment (ℓh = 0 at every face); levels 36–38 are a remnant mixed layer
+  (T ≈ 0.65 °C) under a new warm surface layer, with N² at faces 37–38 between −7e-9 and +4e-8 s⁻², changing sign
+  from step to step, S² ~ 1e-8…1e-7, Ri crossing the stability function's ramp (0.05 → 0.94 → −0.16 → 0.07), and
+  the stratification length w★ / N (1–23 m) below the wall distance. Both are singular in N² there:
+  ∂κc/∂N² = −κc / 2N² and ∂σ/∂N² = −0.27 / S².
+- **Code:** `weak_stratification_gradient_threshold` now holds weak ∂zb constant only in the derivatives of the
+  CATKE diffusivities (inside `compute_closure_fields!`, restored afterwards), no longer in the TKE equation or
+  the GM slopes as in Vista 1260660. CPU twin with stored gradients, both options on, 4 steps: κc differs by 4e-8
+  at most (of 3), T by 2e-11, ∂zb by 3e-15; 94,806 of 2.23 million faces are below 1e-7 s⁻². Config
+  `…spun_up_september_frozen_entrainment_weak_n2_mixing_1e-7`. Not yet run under Reactant.

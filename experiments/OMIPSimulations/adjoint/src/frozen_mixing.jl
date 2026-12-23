@@ -40,6 +40,19 @@ model is unchanged to rounding. The choice is read when a model step is traced, 
 """
 freeze_entrainment!(flag::Bool) = (FREEZE_ENTRAINMENT[] = flag; flag)
 
+const WEAK_STRATIFICATION_THRESHOLD = Ref(0.0)
+
+"""
+$(TYPEDSIGNATURES)
+
+Hold the stored vertical buoyancy gradient ∂zb (of a `BuoyancyForce` built with `materialize_gradients = true`)
+constant in the derivatives of the CATKE viscosity and diffusivities in every cell where its magnitude is below
+`threshold` (s⁻²). It is differentiated in the other cells, in the TKE equation and outside CATKE, and everywhere
+when `threshold` is 0. The forward model is unchanged. The choice is read when a model step is traced, so it
+must be set before `@compile`. Returns `threshold`.
+"""
+freeze_weak_stratification!(threshold::Real) = (WEAK_STRATIFICATION_THRESHOLD[] = threshold; threshold)
+
 function without_entrainment(closure::CATKEVerticalDiffusivity{TD}) where TD
     ℓ = closure.mixing_length
     lengths = NamedTuple(name => getfield(ℓ, name) for name in fieldnames(typeof(ℓ)))
@@ -57,6 +70,14 @@ end
 
 function TurbulenceClosures.compute_closure_fields!(closure_fields, closure::FlavorOfCATKE,
                                                     model::HydrostaticFreeSurfaceModel; parameters = :xyz)
+    # In a near-neutral layer the stratification length w★ / N and the stability function of Ri = N² / S² have
+    # derivatives in N² that diverge as N² → 0, where the forward diffusivity only switches branch.
+    N²ʳ = WEAK_STRATIFICATION_THRESHOLD[]
+    if N²ʳ > 0
+        N² = parent(model.buoyancy.gradients.∂z_b)
+        N²ᵈ = copy(N²)
+        N² .= ifelse.(abs.(N²) .< N²ʳ, ignore_derivatives(N²), N²)
+    end
     invoke(TurbulenceClosures.compute_closure_fields!, Tuple{Any, FlavorOfCATKE, Any},
            closure_fields, closure, model; parameters)
     # The entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) has a derivative in N² that diverges as N² → 0: at a
@@ -68,6 +89,7 @@ function TurbulenceClosures.compute_closure_fields!(closure_fields, closure::Fla
                closure_fields, without_entrainment(closure), model; parameters)
         κc .= κc .+ (κcᵉ .- ignore_derivatives(κc))
     end
+    N²ʳ > 0 && (N² .= N²ᵈ)
     for name in FROZEN_DIFFUSIVITIES[]
         κ = getproperty(closure_fields, name)
         parent(κ) .= ignore_derivatives(parent(κ))
@@ -131,18 +153,6 @@ before `@compile`. Returns `flag`.
 """
 freeze_buoyancy_gradients!(flag::Bool) = (FREEZE_BUOYANCY_GRADIENTS[] = flag; flag)
 
-const WEAK_STRATIFICATION_THRESHOLD = Ref(0.0)
-
-"""
-$(TYPEDSIGNATURES)
-
-Hold the stored vertical buoyancy gradient ∂zb (of a `BuoyancyForce` built with `materialize_gradients = true`)
-constant in derivatives in every cell where its magnitude is below `threshold` (s⁻²); it is differentiated
-elsewhere, and everywhere when `threshold` is 0. The forward model is unchanged. The choice is read when a model
-step is traced, so it must be set before `@compile`. Returns `threshold`.
-"""
-freeze_weak_stratification!(threshold::Real) = (WEAK_STRATIFICATION_THRESHOLD[] = threshold; threshold)
-
 function BuoyancyFormulations.compute_buoyancy_gradients!(buoyancy::BuoyancyForce{<:Any, <:Any, <:NamedTuple}, grid,
                                                          tracers; parameters = :xyz)
     invoke(BuoyancyFormulations.compute_buoyancy_gradients!, Tuple{Any, Any, Any}, buoyancy, grid, tracers;
@@ -151,13 +161,6 @@ function BuoyancyFormulations.compute_buoyancy_gradients!(buoyancy::BuoyancyForc
         for g in buoyancy.gradients
             parent(g) .= ignore_derivatives(parent(g))
         end
-    end
-    # CATKE's entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) and stratification length w★ / N have derivatives in N² that
-    # diverge as N² → 0: at a mixed-layer base with N² ~ 1e-9 s⁻², dκc/dT ~ 10³ m² s⁻¹ K⁻¹, linear only below ~1e-5 K.
-    N²ʳ = WEAK_STRATIFICATION_THRESHOLD[]
-    if N²ʳ > 0
-        N² = parent(buoyancy.gradients.∂z_b)
-        N² .= ifelse.(abs.(N²) .< N²ʳ, ignore_derivatives(N²), N²)
     end
     return nothing
 end
