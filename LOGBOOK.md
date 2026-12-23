@@ -4021,3 +4021,17 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   time with Cᵉc = 0 and its derivative taken from that; κc itself changes by 2e-16 at most in the CPU twin (7,684
   cells on the entrainment branch). Config `…spun_up_september_frozen_entrainment`. Not yet run under Reactant.
 - **Vista 1261927 submitted** (`TD_nz40_7d_noentr`, gh-dev): the spun-up September config with `frozen_entrainment`.
+
+### 2026-12-23
+
+- **Vista 1261927 result (`frozen_entrainment`, spun-up September state).** COMPLETED 79 min (compile 61.9 min,
+  gradient 279 s), finite, J 7.2592. The Southern Ocean column still leads but is weaker: largest air-temperature
+  entry 0.069 at forcing (536–537, 57–58) slice 6 (was −0.245), wind max|g| 0.417 (was 1.48); T adjoint in column
+  (229, 65–66) 0.005 (step 64) → 4.3 (48) → 10.8 (32) → 276 (0) (was 0.02 → 15 → 39 → 978). Air-temperature sums
+  per K: south of 40°N +0.490 (was −1.739), 40–50°N −7.2e-6, 50–60°N −1.87e-4, 60–70°N −0.006552, ≥70°N −0.05082.
+  So the entrainment length is part of that column's growth, not all of it; the growth during steps 48–64 is
+  unexplained (my local analysis was at step 4). Result copied to the Mac (`…frozen_entrainment_1261927.jld2`).
+- **Northern bands against forward pairs (local twin from the spun-up state, ±0.5 K on all 64 slices).**
+  ≥70°N: J 7.234103 / 7.284580, slope −0.05048 per K, adjoint −0.05082 (0.7 %). 60–70°N: J 7.256254 / 7.262484,
+  slope −0.006230, adjoint −0.006552 (5.2 %). The northern air-temperature gradient is right; the entries south of
+  40°N are spurious (forward slope there was −1.5e-11 per K at the largest entry).
