@@ -181,3 +181,50 @@ function TurbulenceClosures.step_closure_prognostics!(model::StoredBuoyancyGradi
     TurbulenceClosures.step_closure_prognostics!(model.closure_fields, model.closure, model, Δt)
     return nothing
 end
+
+const FREEZE_EDDY_STRATIFICATION = Ref(false)
+
+"""
+$(TYPEDSIGNATURES)
+
+Choose whether the stored vertical buoyancy gradient ∂zb (of a `BuoyancyForce` built with
+`materialize_gradients = true`) is held constant in the derivatives of the tracer tendencies and of every closure
+but CATKE (`true`) or differentiated there (`false`). Isopycnal slopes, their tapers and the vertical isopycnal
+diffusivity then depend on the horizontal buoyancy gradients alone in the derivative, while CATKE's diffusivities
+and TKE equation keep their dependence on stratification. The forward model is unchanged. The choice is read when
+a model step is traced, so it must be set before `@compile`. Returns `flag`.
+"""
+freeze_eddy_stratification!(flag::Bool) = (FREEZE_EDDY_STRATIFICATION[] = flag; flag)
+
+# Runs `f` with ∂zb a constant in derivatives, then restores the differentiated ∂zb.
+function with_constant_stratification(f, model)
+    N² = parent(model.buoyancy.gradients.∂z_b)
+    N²ᵈ = copy(N²)
+    N² .= ignore_derivatives(N²)
+    f()
+    N² .= N²ᵈ
+    return nothing
+end
+
+# Isopycnal slopes ∇ₕb / N² and the vertical isopycnal diffusivity ∝ slope² have derivatives ∝ 1 / N² and 1 / N⁴:
+# in a near-neutral layer one step multiplies a 1e-8 K perturbation by 15 while a 1e-3 K one stays bounded.
+# CATKE keeps the differentiated N², whose effect on the TKE equation damps perturbations elsewhere.
+function TurbulenceClosures.compute_closure_fields!(closure_fields, closures::Tuple, model::StoredBuoyancyGradientsModel;
+                                                    parameters = :xyz)
+    function compute(catke)
+        for (K, closure) in zip(closure_fields, closures)
+            (closure isa FlavorOfCATKE) == catke &&
+                TurbulenceClosures.compute_closure_fields!(K, closure, model; parameters)
+        end
+    end
+    FREEZE_EDDY_STRATIFICATION[] ? with_constant_stratification(() -> compute(false), model) : compute(false)
+    compute(true)
+    return nothing
+end
+
+function HydrostaticFreeSurfaceModels.compute_tracer_tendencies!(model::StoredBuoyancyGradientsModel)
+    tendencies() = invoke(HydrostaticFreeSurfaceModels.compute_tracer_tendencies!,
+                          Tuple{HydrostaticFreeSurfaceModel}, model)
+    FREEZE_EDDY_STRATIFICATION[] ? with_constant_stratification(tendencies, model) : tendencies()
+    return nothing
+end

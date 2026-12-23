@@ -4059,3 +4059,24 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   (1261927: 7.0e-4, 8.1e-4, 0.005, 4.3, 10.8, 19.1, 276). Holding weak N² constant in the diffusivities alone
   amplifies the column as holding it constant everywhere did (1260660): the N² dependence of the diffusivities
   damps the column's tangent rather than driving it. Result copied to `adjoint/results/…_1264246.jld2`.
+- **Local tangent runs with replayed fields** (CPU twin, stored gradients; a window of 19 × 19 columns around the
+  perturbed one reads chosen fields from an unperturbed run, which is the tangent of a stop-gradient). Growth is
+  max|ΔT| / δ in the column, δ = 1e-8 K, 16 steps.
+  - Southern Ocean (229, 66) level 36 from step 48: live 15 (1 step) → 6.9e4 (12) → 2.4e5 (16). All CATKE
+    diffusivities replayed: 14 → 1.3e4 → 4.5e3, so CATKE is not the driver. All buoyancy gradients replayed: 0.5 →
+    0.3. Horizontal gradients only: as live. ∂zb only: 0.67 → 0.31.
+  - By consumer of ∂zb (same column): eddy closure and tracer tendencies only 0.48 → 0.31; TKE equation only 15 →
+    1.5e5; CATKE diffusivities only 15 → 8.3e3. The growth is the isopycnal slope ∇ₕb / N² in a near-neutral layer.
+  - Northern column (217, 265) level 39 from step 64 (where 1260660 grew): live 0.6 → 1.6; ∂zb replayed where
+    |∂zb| < 1e-7 everywhere: 6e4 (reproduces 1260660); ∂zb replayed in the TKE equation only: 0.5 → 940; in the eddy
+    closure only: 1.5 (as live); in the diffusivities only: 1.4.
+  - Near the initial state, (229, 66) level 37 (forcing clock 3 days late by a restore mistake): live 1.2 → 140, eddy
+    closure only 0.38 → 0.22.
+- **Code:** new `freeze_eddy_stratification!` / config key `frozen_eddy_stratification`: stored ∂zb is constant in
+  the derivatives of the tracer tendencies and of every closure but CATKE; CATKE's diffusivities and TKE equation
+  keep the differentiated ∂zb. CPU twin from a step-4 snapshot, 4 steps: T and κc identical with the flag on; with
+  `frozen_entrainment` too, T differs by 2e-11 and κc by 2e-8. Config
+  `…spun_up_september_frozen_entrainment_eddy_stratification`. Not yet run under Reactant.
+- Open, seen in passing: two 4-step CPU runs restored from the iteration-0 overlay state differ (T by 0.09–0.3 K
+  somewhere, alternating between two outcomes); runs restored from a mid-run snapshot repeat exactly. Not examined;
+  the local forward pairs start from that overlay.

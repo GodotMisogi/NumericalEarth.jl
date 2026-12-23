@@ -6,7 +6,7 @@ export omip_adjoint_setup, ecco_adjoint_setup, PrescribedFluxOcean,
        overturning_profile, row_overturning_geometry, forward_state,
        initial_state_adjoint, wind_speed_direction,
        roll_barotropic_substeps!, freeze_mixing!, freeze_buoyancy_gradients!, freeze_convective_flux!,
-       freeze_small_tke!, freeze_weak_stratification!, freeze_entrainment!, freeze_skin_temperature_guess!, freeze_ice_viscosities!, free_drift_derivative!,
+       freeze_small_tke!, freeze_weak_stratification!, freeze_entrainment!, freeze_eddy_stratification!, freeze_skin_temperature_guess!, freeze_ice_viscosities!, free_drift_derivative!,
        adjoint_compile_options, snapshot_state, build_primal, build_gradient, build_checkpointed_gradient,
        AdjointDamping, AdjointTrace, step_adjoint_growth, step_dot_products,
        wind_gradient, forcing_gradient, surface_geometry, shadow_census, print_shadow_census,
@@ -39,7 +39,7 @@ using Oceananigans.TurbulenceClosures: TurbulenceClosures, ExplicitTimeDiscretiz
                                      IsopycnalSkewSymmetricDiffusivity, ∂ⱼ_τ₁ⱼ, ∂ⱼ_τ₂ⱼ, ∇_dot_qᶜ, with_tracers,
                                      step_closure_prognostics!
 using Oceananigans.TurbulenceClosures.TKEBasedVerticalDiffusivities: FlavorOfCATKE, CATKEVerticalDiffusivity, CATKEMixingLength
-using Oceananigans.Models.HydrostaticFreeSurfaceModels: HydrostaticFreeSurfaceModel
+using Oceananigans.Models.HydrostaticFreeSurfaceModels: HydrostaticFreeSurfaceModels, HydrostaticFreeSurfaceModel
 using Oceananigans.TimeSteppers: TimeSteppers, Clock, time_step!, update_state!, tick!, rk_substep!, cache_current_fields!
 using Oceananigans.Utils: configure_kernel, launch!, KernelParameters
 using Oceananigans.Models.HydrostaticFreeSurfaceModels.SplitExplicitFreeSurfaces:
