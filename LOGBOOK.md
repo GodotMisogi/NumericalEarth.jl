@@ -4080,3 +4080,7 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - Open, seen in passing: two 4-step CPU runs restored from the iteration-0 overlay state differ (T by 0.09–0.3 K
   somewhere, alternating between two outcomes); runs restored from a mid-run snapshot repeat exactly. Not examined;
   the local forward pairs start from that overlay.
+- Advisor report `adjoint/papers/omip_adjoint_spurious_sensitivities_advisor_report_20261223.tex` (4 pages; follows
+  the 12-18 report): the air-temperature band check, the four sources of spurious sensitivity (flux iteration, small
+  TKE, entrainment length, isopycnal slope), bulk accuracy by lead time, the spun-up state, the replayed-field
+  tangent tests, EVP status.

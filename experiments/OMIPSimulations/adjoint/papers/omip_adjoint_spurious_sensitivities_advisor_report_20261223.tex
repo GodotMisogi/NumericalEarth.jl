@@ -1,0 +1,229 @@
+% Advisor report on the eORCA1 seven-day adjoint with sea ice, 19 to 23 December 2026: where the gradient is verified,
+% which derivatives are spurious and why, and what is held constant in derivatives. Follows
+% omip_adjoint_sea_ice_mpi_report_20261218.tex. Build with
+% `latexmk -pdf omip_adjoint_spurious_sensitivities_advisor_report_20261223.tex` in this directory.
+% Detail: the 12-19 to 12-23 entries of the repository-root LOGBOOK.md.
+\documentclass[10pt]{article}
+
+\usepackage[margin=0.8in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\setlist{nosep, leftmargin=1.3em}
+\captionsetup{font=small, skip=4pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-2em}\textbf{The eORCA1 adjoint with sea ice: verified in the north, spurious in isolated columns}\\[2pt]
+       \large Progress from 19 to 23 December 2026\vspace{-0.4em}}
+\date{23 December 2026\vspace{-1em}}
+
+\begin{document}
+\maketitle
+
+\section{Summary}
+
+The model is the eORCA1 ocean with 40 levels, JRA55 bulk fluxes and sea ice, differentiated with Reactant and Enzyme
+on one GPU. The objective is the northern ice volume $J$ after seven days (in $10^3\,\mathrm{km^3}$). The report of
+18 December left the seven-day gradient \SI{11}{\percent} off with two quantities held constant, and unverified with
+full ice dynamics (EVP).
+
+\begin{enumerate}
+  \item \textbf{The gradient with respect to air temperature north of \ang{60}N now matches forward runs}: within
+        \SI{0.7}{\percent} north of \ang{70}N and \SI{5}{\percent} for \ang{60}--\ang{70}N. This is with
+        thermodynamic ice (no ice motion), from a spun-up September state, with the ocean mixing differentiated.
+  \item \textbf{Every large error found this week is an exact derivative that is valid only for perturbations far
+        smaller than any of interest}, typically below \SI{e-5}{K} or \SI{e-4}{m/s}. A finite perturbation does
+        not see them. Four separate sources were identified (Table~\ref{tab:sources}); two are removed, one is reduced, and a remedy for the fourth is written but not yet run on the GPU.
+  \item \textbf{One of the four was a defect of the forward model}: the air--sea flux iteration did not converge
+        at low wind. It is fixed in the forward model, not in the adjoint.
+  \item \textbf{The remaining error is one Southern Ocean column}, which should have no influence on northern ice
+        in a week but dominates the global gradient. Tests on the CPU place its cause in the eddy closure
+        (isopycnal slopes), not in the vertical mixing scheme as I first thought. Two attempted remedies aimed at
+        the mixing scheme made the gradient worse.
+  \item \textbf{EVP on eORCA1 over seven days is still not verified.} The work moved to thermodynamic ice to
+        separate the ocean's errors from the rheology's.
+\end{enumerate}
+
+\section{How the gradient is now checked}
+
+The earlier check perturbed the winds along the gradient. For this objective that check sits at the forward
+model's noise floor: on the CPU the response to a wind step of 0.1 is not monotonic at the level of a few
+$10^{-6}$, while the signal is \num{3e-5}. So no wind check can settle a 10 to \SI{50}{\percent} error.
+
+Air temperature gives a clean check instead. Air temperature over a latitude band is changed by $\pm\SI{0.5}{K}$
+for the whole week in a forward CPU run, and the central difference is compared with the sum of the adjoint's
+gradient over the same band. The forward response is smooth (\SI{2}{\percent} asymmetry) and two orders of
+magnitude above the noise. All percentages below are of this kind.
+
+\section{Four sources of spurious sensitivity}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}@{}}
+\toprule
+Source & Where it showed & Remedy and status \\
+\midrule
+Air--sea flux iteration not converged (five fixed iterations) &
+  Isolated wind entries over cold open water at low wind; \SI{71}{\percent} of $\lVert g\rVert^2$ in ten entries &
+  Under-relaxed iteration, ten iterations, in the forward model. Those entries are gone. \\[3pt]
+Turbulent kinetic energy (TKE) near its minimum: diffusivity $\propto\sqrt{e}$ &
+  One Baffin Bay column: an entry \num{190000} times too large &
+  TKE held constant in derivatives below \SI{e-5}{m^2/s^2}. Removed; the entry is now exact. \\[3pt]
+Entrainment length of the mixing scheme, $\propto 1/N^2$ at the mixed-layer base &
+  Southern Ocean column, first day &
+  Entrainment length held constant in derivatives. Column 3.5 times weaker. \\[3pt]
+Isopycnal slope of the eddy closure, $\nabla_h b / N^2$, in a near-neutral layer &
+  Same column, days 3 to 4 &
+  $N^2$ held constant in the eddy closure only. Written, tested on the CPU, not yet run on the GPU. \\
+\bottomrule
+\end{tabular}
+\caption{Derivatives that are exact but hold only for infinitesimal perturbations. $N^2$ is the vertical buoyancy
+gradient and $e$ the turbulent kinetic energy. In every row the forward model's values are unchanged by the remedy,
+except the first, which changes the forward fluxes.}
+\label{tab:sources}
+\end{table}
+
+\textbf{Air--sea fluxes.} The bulk-flux solve ran five fixed iterations. At \SI{0.6}{m/s} of wind and a
+\SI{27}{K} air--sea difference it had not converged: the sensible heat flux was \SI{379}{W/m^2} and moved by a
+factor of three for a wind change of \SI{0.1}{mm/s}. More iterations alone do not converge it everywhere, and
+neither does a higher wind-speed floor. Taking \SI{70}{\percent} of each iterate does: the same cell converges
+to \SI{208}{W/m^2} within ten to fifteen iterations, a smooth function of the wind. With this in the forward
+model those entries disappear and the largest wind-gradient entry falls from \num{2.2e-4} to \num{1.2e-5}.
+About 200 of 65\,000 ocean cells still do not settle; they were not examined. Other isolated entries remained
+after this fix; the two that were followed up are the ocean columns described next and in the White Sea, and
+some were not examined.
+
+\textbf{Small TKE.} With the mixing scheme (CATKE) differentiated, a weakly convecting layer under thick ice
+in Baffin Bay had TKE flickering between $10^{-9}$ and $10^{-6}$. An air-temperature entry there was $-0.0179$
+against a forward slope of \num{-9.4e-8} that is linear over five decades of perturbation size. With TKE held
+constant in derivatives where it is below $10^{-5}$ the adjoint gives \num{-9.40e-8}.
+
+\section{Bulk accuracy, and why the mixing is differentiated}
+
+With the mixing scheme's diffusivities held constant, as in the last report, the summed air-temperature gradient
+was \SI{18.6}{\percent} too large (EVP). Differentiating the mixing brought that to \SI{10.7}{\percent}, and to
+\SI{6}{\percent} with free drift, so 4 to 5 points belong to the rheology's approximation. Holding the mixing
+constant is therefore not a neutral choice, and the runs since then differentiate it.
+
+The remaining excess was not a constant factor. For the \ang{50}--\ang{60}N band, split by which quarter of the week
+the air temperature is changed:
+
+\begin{center}\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Forcing days & 0--1.75 & 1.75--3.5 & 3.5--5.25 & 5.25--7 \\
+\midrule
+Adjoint above forward & \SI{42}{\percent} & \SI{9.3}{\percent} & \SI{1.2}{\percent} & \SI{0.5}{\percent} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The last two days are right to about \SI{1}{\percent}; the error grows with how far back the adjoint is carried.
+That is the signature of a growing mode in the ocean adjoint, not of an error in the flux formulas or the ice
+thermodynamics. (January initial state, thermodynamic ice, job 1257624.)
+
+\section{The spun-up state}
+
+Simone's 296-year coupled eORCA1 run (100 levels) was remapped to the adjoint's 40 levels and is now the initial
+state for all tests, with forcing from 10 September. It runs under Reactant and the adjoint is finite. From this
+state, with the entrainment length held constant (job 1261927):
+
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Band & Adjoint (per K) & Forward (per K) & Difference \\
+\midrule
+north of \ang{70}N & $-0.05082$ & $-0.05048$ & \SI{0.7}{\percent} \\
+\ang{60}--\ang{70}N & $-0.006552$ & $-0.006230$ & \SI{5.2}{\percent} \\
+south of \ang{40}N & $+0.490$ & about 0 & spurious \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The southern sum comes from one ocean column at \ang{59}W \ang{58}S. A forward run perturbing its largest entry by
+$\pm\SI{1}{K}$ gives a slope of \num{-1.5e-11} per K; the adjoint gave $-0.245$ before the entrainment remedy and
+$0.069$ after it.
+
+\section{The Southern Ocean column}
+
+The column is ice-free with a mixed layer that is restratifying: a warm surface layer forms over a remnant layer
+that is almost neutral, with $N^2$ between \num{-7e-9} and \SI{4e-8}{s^{-2}} and changing sign from step to step.
+A forward temperature perturbation of \SI{e-8}{K} there grows by \num{2.4e5} in sixteen steps; one of
+\SI{e-3}{K} stays below 5. So the adjoint is right about the infinitesimal response and useless for a finite one.
+
+Two remedies that held weak $N^2$ constant, first everywhere and then in the mixing scheme's diffusivities only,
+both made the gradient far worse: the largest wind entry rose from 1.5 to \num{3e4} in the first, and the largest
+air-temperature entry from 0.07 to \num{1.1e3} in the second. To stop guessing with 75-minute GPU jobs, I now
+test a remedy on the CPU first: a perturbed forward run in which a chosen quantity near the column is read from the
+unperturbed run, which is what holding it constant in derivatives means. Each test takes twenty seconds.
+Table~\ref{tab:replay} gives the result.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Held constant & Southern column & Northern column \\
+\midrule
+nothing & \num{2.4e5} & 1.6 \\
+all diffusivities of the mixing scheme & \num{4.5e3} & not run \\
+$N^2$ in the mixing scheme's diffusivities & \num{8.3e3} & 1.4 \\
+$N^2$ in the TKE equation & \num{1.5e5} & 940 \\
+$N^2$ in the eddy closure and tracer tendencies & 0.31 & 1.5 \\
+\bottomrule
+\end{tabular}
+\caption{Growth of a \SI{e-8}{K} temperature perturbation after sixteen steps (largest temperature change in the
+column divided by the perturbation), CPU model. The northern column is one where the first failed remedy grew.}
+\label{tab:replay}
+\end{table}
+
+Three things follow. The mixing scheme is not what drives this column: holding all its diffusivities constant
+leaves most of the growth. The driver is the eddy closure, whose isopycnal slope is the horizontal buoyancy
+gradient divided by $N^2$ and so has a derivative that diverges as $N^2$ goes to zero. And the first remedy failed
+because $N^2$ in the TKE equation is a damping term in the north: holding it constant there creates growth, which
+the CPU test reproduces.
+
+A new option holds $N^2$ constant in the derivatives of the eddy closure and the tracer tendencies only, leaving the
+mixing scheme untouched. The forward model is unchanged on the CPU. It has not yet been compiled or run on the GPU.
+
+\section{EVP}
+
+Holding the EVP viscosities constant in derivatives bounds the eORCA1 seven-day adjoint (largest entry
+\num{2e-4}, against \num{1.5e5}). Its wind gradient failed the check, but that check has since been shown to be at
+the noise floor, and the isolated entries that dominated it came from the flux iteration above, not the rheology.
+With the fluxes converged the air-temperature sum is \SI{10.7}{\percent} too large, of which about \SI{6}{\percent}
+is present without any rheology. EVP has not been run from the spun-up state.
+
+\section{Caveats}
+
+\begin{itemize}
+  \item The CPU evidence for the eddy closure is two columns and one perturbation each.
+  \item Holding the slope's $N^2$ constant removes a real dependence, so the northern bands must be rechecked
+        against the forward slopes above once it runs.
+  \item Two short CPU runs restored from the initial state differed from each other (temperature by up to
+        \SI{0.3}{K} in some cell), while runs restored from a later snapshot repeat exactly. The forward runs behind
+        the band comparisons start from the initial state, so this needs explaining before those numbers are
+        relied on further. Not examined yet.
+  \item The surface buoyancy flux enters the mixing scheme's convective length with another near-singular
+        derivative. An option for it exists and has not been needed so far.
+\end{itemize}
+
+\section{Next}
+
+\begin{itemize}
+  \item One GPU job with the eddy-closure option from the spun-up state; compare the Southern Ocean column and
+        the two northern bands.
+  \item If it holds: the same settings with free drift and EVP, then a longer window.
+  \item Move the converged flux iteration into the NumericalEarth core, since it is a forward-model fix.
+  \item Still open from the last report: ice dynamics over MPI ranks, more than two ranks, and the half-degree
+        mesh.
+\end{itemize}
+
+\end{document}
