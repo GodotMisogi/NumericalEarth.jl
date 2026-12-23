@@ -28,10 +28,46 @@ differentiated. The choice is read when a model step is traced, so it must be se
 """
 freeze_mixing!(names::Tuple{Vararg{Symbol}}) = (FROZEN_DIFFUSIVITIES[] = names; names)
 
+const FREEZE_ENTRAINMENT = Ref(false)
+
+"""
+$(TYPEDSIGNATURES)
+
+Choose whether CATKE's entrainment length enters the tracer diffusivity `κc` as a constant in derivatives (`true`)
+or is differentiated (`false`): the derivative of `κc` is then that of the closure with `Cᵉc = 0`. The forward
+model is unchanged to rounding. The choice is read when a model step is traced, so it must be set before
+`@compile`. Returns `flag`.
+"""
+freeze_entrainment!(flag::Bool) = (FREEZE_ENTRAINMENT[] = flag; flag)
+
+function without_entrainment(closure::CATKEVerticalDiffusivity{TD}) where TD
+    ℓ = closure.mixing_length
+    lengths = NamedTuple(name => getfield(ℓ, name) for name in fieldnames(typeof(ℓ)))
+    return CATKEVerticalDiffusivity{TD}(CATKEMixingLength(; lengths..., Cᵉc = zero(ℓ.Cᵉc)),
+                                        closure.turbulent_kinetic_energy_equation,
+                                        closure.maximum_tracer_diffusivity,
+                                        closure.maximum_tke_diffusivity,
+                                        closure.maximum_viscosity,
+                                        closure.minimum_tke,
+                                        closure.minimum_convective_buoyancy_flux,
+                                        closure.negative_tke_damping_time_scale,
+                                        closure.tke_time_step,
+                                        closure.penetrative_radiation)
+end
+
 function TurbulenceClosures.compute_closure_fields!(closure_fields, closure::FlavorOfCATKE,
                                                     model::HydrostaticFreeSurfaceModel; parameters = :xyz)
     invoke(TurbulenceClosures.compute_closure_fields!, Tuple{Any, FlavorOfCATKE, Any},
            closure_fields, closure, model; parameters)
+    # The entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) has a derivative in N² that diverges as N² → 0: at a
+    # mixed-layer base dκc/dT ~ 10³ m² s⁻¹ K⁻¹, a slope that holds only for perturbations below ~1e-5 K.
+    if FREEZE_ENTRAINMENT[]
+        κc = parent(closure_fields.κc)
+        κcᵉ = ignore_derivatives(copy(κc))
+        invoke(TurbulenceClosures.compute_closure_fields!, Tuple{Any, FlavorOfCATKE, Any},
+               closure_fields, without_entrainment(closure), model; parameters)
+        κc .= κc .+ (κcᵉ .- ignore_derivatives(κc))
+    end
     for name in FROZEN_DIFFUSIVITIES[]
         κ = getproperty(closure_fields, name)
         parent(κ) .= ignore_derivatives(parent(κ))
