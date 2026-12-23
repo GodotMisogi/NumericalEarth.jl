@@ -4051,3 +4051,11 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - **Vista 1264246 submitted** (`TD_nz40_7d_noentr_weakN2`, gh-dev, checkout at `c8ec6088c`): 7-day thermodynamic
   gradient from the spun-up state with `frozen_entrainment` and the narrowed weak-stratification threshold 1e-7.
   Compare against 1261927: T adjoint in column (229, 66), northern bands (forward −0.05048, −0.006230 per K).
+- **Vista 1264246: COMPLETED** (72 min; compile 54.9 min, gradient 248 s), finite, J 7.2592. **Worse than
+  1261927**: wind max|g| 6.9e3 at forcing (536, 58) slice 6 (was 0.417); largest air-temperature entry 1141 at
+  (537, 58) slice 6 (was 0.069); sum south of 40°N −8017 per K (was +0.490). Northern bands: ≥70°N −0.04778
+  (forward −0.05048), 60–70°N +0.0345 (forward −0.006230), so the growth now reaches the north. T adjoint in
+  column (229, 65–66) at steps 96, 80, 64, 48, 32, 16, 0: 6.7e-4, 8.1e-4, 1.9, 8.7e4, 5.0e4, 3.7e5, 5.2e6
+  (1261927: 7.0e-4, 8.1e-4, 0.005, 4.3, 10.8, 19.1, 276). Holding weak N² constant in the diffusivities alone
+  amplifies the column as holding it constant everywhere did (1260660): the N² dependence of the diffusivities
+  damps the column's tangent rather than driving it. Result copied to `adjoint/results/…_1264246.jld2`.
