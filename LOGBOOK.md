@@ -4101,3 +4101,37 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   0.7 %), 60–70°N −0.007123 (forward −0.006230, 14 %; was 5.2 %). Not explained. Candidates: real sensitivity
   through the isopycnal slopes that the option drops, or error in the forward pairs, which start from the overlay
   state whose runs do not repeat exactly.
+
+### 2026-12-25
+
+- Advisor report `adjoint/papers/omip_adjoint_animation_configuration_advisor_report_20261225.tex` (user's request): the
+  configuration behind `adjoint_animation_…_spunup5_uv028_noslip_100m.mp4`. The run is Vista 1206992
+  (`…_uv028_noslip_levels.json`; the plot config's comment names 1205555, the first run of the same settings, which
+  saved no 100 m level). Config stored in the result file equals the repository's. New from the saved snapshots, no
+  new runs: temperature-adjoint norm per meter of thickness is 5.9 (day 0) and 15 (day 60) times larger at 1004 m than
+  at 98.5 m. Figure `papers/figures/adjoint_stills_…_uv028_noslip_100m.png` (one-off script, not kept).
+- User: which stable 90-day adjoint can run from the spun-up state with as much physics as possible? Assessment:
+  - No run so far combines sea ice, the spun-up state and more than 7 days. Bounded 90-day adjoints exist only for
+    ocean-only models with frozen mixing and buoyancy gradients; the one 90-day run with live mixing (1241698, small-TKE
+    threshold alone) blew up, but predates `frozen_entrainment` and `frozen_eddy_stratification`.
+  - **Correction to the 1268849 entry (12-24): one adjoint still grows there.** The ice-concentration adjoint goes
+    1.1e-2 (step 96), 0.16 (64), 12 (48), 147 (32), 538 (16), 4.0e4 (0), the same in 1261927 and 1258178, in single cells
+    at the ice edge: (266, 260), 20°W 71.6°N, then (232, 270), 73°W 71.4°N. These cells hold a vanishing ice fraction in
+    the remapped state (ℵ = 7.9e-10 and 1.4e-11; 816 cells have ℵ from 1e-12 to 1e-2), where the state (h, ℵ) is singular:
+    h = V / ℵ. At step 0 ℵ ∂J/∂ℵ is 5e-7 (10³ km³). It does not show in the forcing gradients: within a cell of the two
+    points air temperature is ≤ 2.1e-6 and wind ≤ 8.2e-6 (99th percentile north of 60°N 1.2e-6 and 3.3e-6; maxima 3.6e-4
+    and 6.8e-5, elsewhere). No change made; read the ℵ trace weighted by ℵ.
+  - New configs `sea_ice_evp_orca_nz40_90day_spun_up_september_{live,frozen}_mixing` and the forward run
+    `health_sea_ice_evp_orca_nz40_90day_spun_up_september`: 1440 steps from 1990-09-10, EVP ice (cap 2000, constant 4π²),
+    shortwave penetration and salinity restoring (1/6 m/day), neither used with ice before. `forward_health.jl` takes
+    `remapped_state` and the ice keywords.
+  - CPU dry run of that forward configuration (4 steps, 16 forcing slices): builds, finite, northern ice volume 5.766 →
+    5.781 ×10³ km³, max |u| 2.88 → 1.33 m/s, vertical CFL 1.97 in the remapped state and 0.18 after 4 steps. Not yet run
+    under Reactant or for 90 days; no jobs submitted.
+- User: yes, commit; first run an ocean-only adjoint from the spun-up state. The three ice runs above wait.
+  - Config `jra55_orca_nz40_90day_spun_up_september_live_mixing`: 90 days, last 30 days' mean AMOC, JRA55 with Large and
+    Yeager fluxes (10 iterations, relaxation 0.7), shortwave penetration, salinity restoring; CATKE differentiated with the
+    stop-gradients of 1268849.
+  - Code: `overlay_state` accepts a state without sea ice; the ocean-only `:ncar` path takes the flux iteration keywords
+    (`interface_keywords`, was `sea_ice_interface_keywords`), defaults unchanged. CPU twin, 2 steps: finite, AMOC 11.81 →
+    11.67 Sv.

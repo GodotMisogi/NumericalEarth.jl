@@ -66,7 +66,7 @@ using NumericalEarth.EarthSystemModels.InterfaceComputations: InterfaceComputati
                                                               InterfaceTemperatureMeltwater
 
 using OMIPSimulations: omip_closure, split_momentum_advection, split_tracer_advection, exponential_scale, νhb,
-                       ncar_atmosphere_ocean_fluxes, corrected_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar,
+                       corrected_atmosphere_ocean_fluxes, woa_to_teos10!, approx_pressure_dbar,
                        ncar_atmosphere_sea_ice_fluxes, corrected_ice_ocean_heat_flux, saturation_enhanced_humidities
 
 using ClimaSeaIce: SeaIceModel, ForwardEulerTimeStepper, ConductiveFlux, compute_tendencies!,
