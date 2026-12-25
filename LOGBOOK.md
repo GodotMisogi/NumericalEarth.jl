@@ -4084,3 +4084,10 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   the 12-18 report): the air-temperature band check, the four sources of spurious sensitivity (flux iteration, small
   TKE, entrainment length, isopycnal slope), bulk accuracy by lead time, the spun-up state, the replayed-field
   tangent tests, EVP status.
+
+### 2026-12-24
+
+- Vista checkout pulled to `3f923a65c`. Submitted Vista 1268849 (`TD_nz40_7d_eddyN2`, gh-dev, 2 h): config
+  `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_frozen_entrainment_eddy_stratification`, the first
+  Reactant run of `frozen_eddy_stratification`. Compare against 1261927: Southern Ocean column (229, 66) and the
+  northern bands (forward −0.05048, −0.006230).
