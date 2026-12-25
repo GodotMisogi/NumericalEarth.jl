@@ -4091,3 +4091,13 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_frozen_entrainment_eddy_stratification`, the first
   Reactant run of `frozen_eddy_stratification`. Compare against 1261927: Southern Ocean column (229, 66) and the
   northern bands (forward −0.05048, −0.006230).
+- Vista 1268849 COMPLETED in 72 min (compile 54.7 min, gradient 252 s), finite, J 7.2592. The Southern Ocean
+  growth is gone: T adjoint maxima at steps 96, 80, 64, 48, 32, 16, 0 are 6.9e-4, 8.4e-4, 6.4e-3, 5.0e-4, 4.1e-4,
+  3.6e-4, 3.2e-4, all in northern columns (1261927: 7.0e-4, 8.1e-4, 5.1e-3, 4.3, 10.8, 19.1, 276 in column
+  (229, 65–66)). Wind max|g| 6.8e-5 at forcing (495, 279) (was 0.417 at (536, 58)); largest air-T entry 3.6e-4 at
+  (464, 318) (was 0.069 at (536, 58)); largest air-T entry south of the equator 2.1e-9; sum south of 40°N 2.2e-6
+  (was 0.490).
+- Northern bands moved away from the forward pairs: ≥70°N −0.05423 (forward −0.05048, 7.4 % apart; 1261927 was
+  0.7 %), 60–70°N −0.007123 (forward −0.006230, 14 %; was 5.2 %). Not explained. Candidates: real sensitivity
+  through the isopycnal slopes that the option drops, or error in the forward pairs, which start from the overlay
+  state whose runs do not repeat exactly.
