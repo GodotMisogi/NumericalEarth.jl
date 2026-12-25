@@ -76,10 +76,12 @@ end
     overlay_state(state, partial)
 
 `state` with the arrays that `partial`, a nested `NamedTuple` of the same shape holding some of its entries,
-names replaced by `partial`'s.
+names replaced by `partial`'s. A part of the state that is `nothing` (the sea ice of an ocean-only model) stays so.
 """
 overlay_state(state::NamedTuple, partial::NamedTuple) =
     merge(state, NamedTuple(name => overlay_state(getproperty(state, name), value) for (name, value) in pairs(partial)))
+
+overlay_state(::Nothing, partial::NamedTuple) = nothing
 
 function overlay_state(state::AbstractArray, partial::AbstractArray)
     size(state) == size(partial) ||

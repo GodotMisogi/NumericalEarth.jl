@@ -14,10 +14,12 @@
 #   steps          number of steps
 #   snapshot_days  interval between diagnostics
 #   field_depths   optional (m): every snapshot also keeps T, S, u and v on the levels nearest these depths
-#   sea_ice, sea_ice_dynamics  optional (jra55), as in test_omip_adjoint.jl: every snapshot also keeps the ice
-#                  thickness and concentration
+#   sea_ice, sea_ice_dynamics, sea_ice_dynamics_keywords, atmosphere_ocean_flux_iterations,
+#                  atmosphere_ocean_flux_relaxation  optional (jra55), as in test_omip_adjoint.jl: every snapshot also
+#                  keeps the ice thickness and concentration
 #   output         the diagnostics file (relative to adjoint/)
 #   initial_state  optional restart file (relative to adjoint/) whose prognostic fields the run starts from
+#   remapped_state optional file of remap_checkpoint.jl, as in test_omip_adjoint.jl
 #   forcing_period optional (ecco4): the forcing repeats with this period in months (needs n_months > forcing_period).
 #                  After each period the clock returns to the start and the prognostic fields are saved as a restart
 #                  to `restart_output`, a path (relative to adjoint/) with a %d for the number of periods run
@@ -43,7 +45,7 @@
 
 using OMIPAdjoint
 using OMIPAdjoint: ocean_model, sea_ice_snapshot, refresh_diagnostics!, restore_state!, host_number, ecco_to_teos10!,
-                   component_clocks, restore_clock!
+                   component_clocks, restore_clock!, overlay_state
 using Oceananigans
 using Oceananigans.Architectures: ReactantState
 using Oceananigans.Grids: inactive_node, znode, λnode, φnode
@@ -90,6 +92,7 @@ stamp(msg...) = (println("[", format(now(), "HH:MM:SS"), "] ", msg...); flush(st
 # %%
 ##### Model on ReactantState and the compiled step
 
+keywords(d) = (; (Symbol(key) => value for (key, value) in d)...)
 # `architecture = "cpu"` steps the plain CPU model instead (for checking the diagnostics locally).
 dataset_kwargs = get(P, "multi_year", false) ? (; dataset = MultiYearJRA55(), forcing_dir = P["forcing_dir"]) : (;)
 on_reactant = get(P, "architecture", "reactant") == "reactant"
@@ -117,6 +120,8 @@ setup = forcing == "ecco4" ?
                        climatology_months = get(P, "climatology_months", 3), start_date, dataset_kwargs...,
                        sea_ice = get(P, "sea_ice", false), Δz_top = get(P, "dz_top", nothing),
                        sea_ice_dynamics = Symbol(get(P, "sea_ice_dynamics", "none")),
+                       sea_ice_dynamics_keywords = keywords(get(P, "sea_ice_dynamics_keywords", Dict())),
+                       interface_keywords = keywords(filter(startswith("atmosphere_ocean_flux_") ∘ first, P)),
                        initial_date = haskey(P, "initial_date") ? DateTime(P["initial_date"]) : nothing,
                        κ_skew = κ_eddy, κ_symmetric = κ_eddy, advection, horizontal_diffusivity = κ_horizontal,
                        biharmonic_tracer_timescale = λ_tracer,
@@ -280,6 +285,10 @@ end
 
 state = snapshot_state(model)
 haskey(P, "initial_state") && (state = (; state..., fields = load(joinpath(@__DIR__, P["initial_state"]), "fields")))
+if haskey(P, "remapped_state")
+    remapped = load(joinpath(@__DIR__, P["remapped_state"]))
+    state = overlay_state(state, (; fields = remapped["fields"], sea_ice = remapped["sea_ice"]))
+end
 restore_state!(model, state)
 refresh(model)
 every = round(Int, P["snapshot_days"] * 86400 / Δt)

@@ -112,21 +112,20 @@ Adapt.adapt_structure(to, c::UnderRelaxedTransferCoefficients) =
     return last.u★ + ω * (u★ - last.u★), last.θ★ + ω * (θ★ - last.θ★), last.q★ + ω * (q★ - last.q★), Ξθ, Ξq
 end
 
-# OMIPSimulations' Large and Yeager fluxes, under-relaxed when `relaxation` is not 1.
-function atmosphere_ocean_fluxes(FT, iterations, relaxation)
+# OMIPSimulations' Large and Yeager fluxes, under-relaxed when the relaxation is not 1.
+function atmosphere_ocean_fluxes(FT; atmosphere_ocean_flux_iterations = 5, atmosphere_ocean_flux_relaxation = 1)
     coefficients = LargeYeagerTransferCoefficients(FT)
-    relaxation == 1 || (coefficients = UnderRelaxedTransferCoefficients(coefficients, FT(relaxation)))
-    return CoefficientBasedFluxes(coefficients, FixedIterations(iterations))
+    atmosphere_ocean_flux_relaxation == 1 ||
+        (coefficients = UnderRelaxedTransferCoefficients(coefficients, FT(atmosphere_ocean_flux_relaxation)))
+    return CoefficientBasedFluxes(coefficients, FixedIterations(atmosphere_ocean_flux_iterations))
 end
 
-function ocean_sea_ice_interfaces(atmosphere, ocean, sea_ice, radiation; flux_iterations = 5,
-                                  atmosphere_ocean_flux_iterations = 5, atmosphere_ocean_flux_relaxation = 1)
+function ocean_sea_ice_interfaces(atmosphere, ocean, sea_ice, radiation; flux_iterations = 5, kwargs...)
     FT = eltype(ocean.model.grid)
     humidity = saturation_enhanced_humidities(FT)
     return ComponentInterfaces(atmosphere, ocean, sea_ice;
                                radiation,
-                               atmosphere_ocean_fluxes = atmosphere_ocean_fluxes(FT, atmosphere_ocean_flux_iterations,
-                                                                                 atmosphere_ocean_flux_relaxation),
+                               atmosphere_ocean_fluxes = atmosphere_ocean_fluxes(FT; kwargs...),
                                atmosphere_sea_ice_fluxes =
                                    ncar_atmosphere_sea_ice_fluxes(FT; solver_stop_criteria = FixedIterations(flux_iterations)),
                                sea_ice_ocean_heat_flux = corrected_ice_ocean_heat_flux(),
