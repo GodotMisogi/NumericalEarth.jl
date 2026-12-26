@@ -1,5 +1,5 @@
 {
-  "_comment": "As sea_ice_thermodynamic_orca_nz40_7day_spun_up_september (Vista 1258178), but with ∂zb held constant in derivatives where |∂zb| < 1e-7 s⁻²: does that remove the growth at mixed-layer bases (CATKE's entrainment and stratification lengths, singular in N²)?",
+  "_comment": "As sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_frozen_entrainment_eddy_stratification (Vista 1268849), with ∂zb held constant in the eddy closure only where it is below 1e-7 s⁻²: 1268849 removed the Southern Ocean growth but moved the northern air-temperature band sums 7 % and 14 % from the forward slopes.",
   "mesh": "orca",
   "Nz": 40,
   "steps": 112,
@@ -23,12 +23,14 @@
   "checkpoints": 10,
   "adjoint_trace_every": 16,
   "repeat_evaluation": false,
-  "output": "results/sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_weak_n2_1e-7.jld2",
+  "output": "results/sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_frozen_entrainment_eddy_stratification_below_1e-7.jld2",
   "frozen_skin_temperature_guess": false,
   "atmosphere_ocean_flux_iterations": 10,
   "atmosphere_ocean_flux_relaxation": 0.7,
   "small_tke_gradient_threshold": 1e-05,
-  "weak_stratification_gradient_threshold": 1e-07,
+  "frozen_entrainment": true,
   "start_date": "1990-09-10",
-  "remapped_state": "results/spinup/orca_spinup_iteration1728000_nz40.jld2"
+  "remapped_state": "results/spinup/orca_spinup_iteration1728000_nz40.jld2",
+  "frozen_eddy_stratification": true,
+  "weak_stratification_gradient_threshold": 1e-07
 }

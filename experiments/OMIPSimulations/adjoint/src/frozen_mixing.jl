@@ -40,19 +40,6 @@ model is unchanged to rounding. The choice is read when a model step is traced, 
 """
 freeze_entrainment!(flag::Bool) = (FREEZE_ENTRAINMENT[] = flag; flag)
 
-const WEAK_STRATIFICATION_THRESHOLD = Ref(0.0)
-
-"""
-$(TYPEDSIGNATURES)
-
-Hold the stored vertical buoyancy gradient ∂zb (of a `BuoyancyForce` built with `materialize_gradients = true`)
-constant in the derivatives of the CATKE viscosity and diffusivities in every cell where its magnitude is below
-`threshold` (s⁻²). It is differentiated in the other cells, in the TKE equation and outside CATKE, and everywhere
-when `threshold` is 0. The forward model is unchanged. The choice is read when a model step is traced, so it
-must be set before `@compile`. Returns `threshold`.
-"""
-freeze_weak_stratification!(threshold::Real) = (WEAK_STRATIFICATION_THRESHOLD[] = threshold; threshold)
-
 function without_entrainment(closure::CATKEVerticalDiffusivity{TD}) where TD
     ℓ = closure.mixing_length
     lengths = NamedTuple(name => getfield(ℓ, name) for name in fieldnames(typeof(ℓ)))
@@ -70,14 +57,6 @@ end
 
 function TurbulenceClosures.compute_closure_fields!(closure_fields, closure::FlavorOfCATKE,
                                                     model::HydrostaticFreeSurfaceModel; parameters = :xyz)
-    # In a near-neutral layer the stratification length w★ / N and the stability function of Ri = N² / S² have
-    # derivatives in N² that diverge as N² → 0, where the forward diffusivity only switches branch.
-    N²ʳ = WEAK_STRATIFICATION_THRESHOLD[]
-    if N²ʳ > 0
-        N² = parent(model.buoyancy.gradients.∂z_b)
-        N²ᵈ = copy(N²)
-        N² .= ifelse.(abs.(N²) .< N²ʳ, ignore_derivatives(N²), N²)
-    end
     invoke(TurbulenceClosures.compute_closure_fields!, Tuple{Any, FlavorOfCATKE, Any},
            closure_fields, closure, model; parameters)
     # The entrainment length Cᵉ Jᵉ / (w★ N² + Jᵇᵋ) has a derivative in N² that diverges as N² → 0: at a
@@ -89,7 +68,6 @@ function TurbulenceClosures.compute_closure_fields!(closure_fields, closure::Fla
                closure_fields, without_entrainment(closure), model; parameters)
         κc .= κc .+ (κcᵉ .- ignore_derivatives(κc))
     end
-    N²ʳ > 0 && (N² .= N²ᵈ)
     for name in FROZEN_DIFFUSIVITIES[]
         κ = getproperty(closure_fields, name)
         parent(κ) .= ignore_derivatives(parent(κ))
@@ -183,24 +161,30 @@ function TurbulenceClosures.step_closure_prognostics!(model::StoredBuoyancyGradi
 end
 
 const FREEZE_EDDY_STRATIFICATION = Ref(false)
+const EDDY_STRATIFICATION_THRESHOLD = Ref(Inf)
 
 """
 $(TYPEDSIGNATURES)
 
 Choose whether the stored vertical buoyancy gradient ∂zb (of a `BuoyancyForce` built with
 `materialize_gradients = true`) is held constant in the derivatives of the tracer tendencies and of every closure
-but CATKE (`true`) or differentiated there (`false`). Isopycnal slopes, their tapers and the vertical isopycnal
-diffusivity then depend on the horizontal buoyancy gradients alone in the derivative, while CATKE's diffusivities
+but CATKE (`true`) or differentiated there (`false`). It is held constant in the cells where ∂zb is below
+`threshold` (s⁻²), which is every cell by default. Isopycnal slopes, their tapers and the vertical isopycnal
+diffusivity there depend on the horizontal buoyancy gradients alone in the derivative, while CATKE's diffusivities
 and TKE equation keep their dependence on stratification. The forward model is unchanged. The choice is read when
 a model step is traced, so it must be set before `@compile`. Returns `flag`.
 """
-freeze_eddy_stratification!(flag::Bool) = (FREEZE_EDDY_STRATIFICATION[] = flag; flag)
+function freeze_eddy_stratification!(flag::Bool; threshold = Inf)
+    FREEZE_EDDY_STRATIFICATION[] = flag
+    EDDY_STRATIFICATION_THRESHOLD[] = threshold
+    return flag
+end
 
-# Runs `f` with ∂zb a constant in derivatives, then restores the differentiated ∂zb.
+# Runs `f` with ∂zb a constant in derivatives where it is below the threshold, then restores the differentiated ∂zb.
 function with_constant_stratification(f, model)
     N² = parent(model.buoyancy.gradients.∂z_b)
     N²ᵈ = copy(N²)
-    N² .= ignore_derivatives(N²)
+    N² .= ifelse.(N² .< EDDY_STRATIFICATION_THRESHOLD[], ignore_derivatives(N²), N²)
     f()
     N² .= N²ᵈ
     return nothing
