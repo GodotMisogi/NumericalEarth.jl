@@ -1,0 +1,8 @@
+{
+  "_comment": "Hovmöller diagrams of the ocean-only AMOC adjoint with CATKE differentiated (Vista 1271449).",
+  "results": "results/jra55_orca_nz40_90day_spun_up_september_live_mixing.jld2",
+  "snapshots": "results/jra55_orca_nz40_90day_spun_up_september_live_mixing_adjoint_snapshots.jld2",
+  "title": "Adjoint of the 30-day-mean AMOC at 26.5°N, ocean only, with CATKE differentiated",
+  "output": "papers/figures/adjoint_hovmoller_jra55_orca_nz40_90day_spun_up_september_live_mixing.png",
+  "average_days": 30
+}

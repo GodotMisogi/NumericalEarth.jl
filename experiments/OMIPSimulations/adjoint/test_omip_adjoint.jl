@@ -21,7 +21,8 @@
 #             scans along each file's `gradient_<control>` instead of the gradient's own direction, and `fd_h0`
 #             may then be {label: h0}. Optional `fd_regions` (list of {label, boxes, days, speed}) scans instead along
 #             wind-speed perturbations (`wind_speed_direction`): `boxes` as for `objective_boxes`, `days` the window
-#             days [d₁, d₂), `speed` (m s⁻¹) the change at the largest step h0
+#             days [d₁, d₂), `speed` (m s⁻¹) the change at the largest step h0; with `warming` (K) in place of `speed`,
+#             along a uniform change of the air temperature (`fd_controls` ["air_temperature"])
 #             Optional `fd_compare` ({name: results file}) prints each file's gᵀd along every scanned direction
 #   step_jacobian  leading growth of one step's adjoint at the states `jacobian_steps` (step indices) by
 #             `jacobian_iterations` of power iteration (`step_adjoint_growth`; honors `split_stages`)
@@ -385,11 +386,14 @@ if :fd_scan in stages
     J_saved = jldopen(f -> f["J"], joinpath(@__DIR__, P["fd_gradient"]))
     scans = if haskey(P, "fd_regions")
         map(P["fd_regions"]) do r
-            direction = wind_speed_direction(model, setup.forcing_grid, results["slice_times"];
-                                             boxes = read_boxes(r["boxes"]), days = Float64.(r["days"]))[controls]
-            # The direction's entries are unit wind vectors, so a step h along its normalization moves each by h / √n.
-            n = count(!iszero, hypot.(direction.u, direction.v))
-            (label = r["label"], direction, h0 = r["speed"] * sqrt(n))
+            region = (boxes = read_boxes(r["boxes"]), days = Float64.(r["days"]))
+            times = results["slice_times"]
+            direction, amplitude = haskey(r, "warming") ?
+                (air_temperature_direction(setup.forcing_grid, times; region...), r["warming"]) :
+                (wind_speed_direction(model, setup.forcing_grid, times; region...), r["speed"])
+            # The direction's entries are unit wind vectors or ones, so a step h along its normalization moves each by h / √n.
+            n = sum(a -> sum(abs2, a), direction)
+            (label = r["label"], direction = direction[controls], h0 = amplitude * sqrt(n))
         end
     else
         [(; label, direction = read_controls(path), h0 = P["fd_h0"] isa AbstractDict ? P["fd_h0"][label] : P["fd_h0"])

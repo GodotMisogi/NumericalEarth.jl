@@ -9,11 +9,12 @@
 # Config keys (paths relative to adjoint/): forward (a forward_health.jl file with `sea_ice` and `field_depths`),
 # snapshots (the `_adjoint_snapshots.jld2` of the gradient over the same window, on the same depths), output (prefix
 # of `_<depth>m.mp4` and `_<depth>m.png`, the still being the window's first day), title, objective (its name and
-# units, for the adjoints' labels), start_date; optional latitude (the map's southern edge; default 40) and
-# framerate (default 4).
+# units, for the adjoints' labels), start_date; optional latitude (the map's southern edge; default 40),
+# framerate (default 4) and color_quantile (default 1).
 #
-# Adjoints are per unit area. Their colors are logarithmic over four decades below the power of ten above each
-# field's largest magnitude over the window; smaller values are white.
+# Adjoints are per unit area. Their colors are logarithmic over four decades below the power of ten above the
+# `color_quantile` of each field's non-zero magnitudes over the window (1: the largest); smaller values are white,
+# larger ones saturate.
 # ==============================================================================
 
 using CairoMakie
@@ -72,8 +73,8 @@ end
 function adjoint_panel!(cell, frame, adjoint, mask, title)
     points, faces, index = cell_mesh(geometry.λ, geometry.φ, ifelse.(mask, 0.0, NaN))
     density = Float64.(adjoint) ./ geometry.area
-    largest = maximum(abs, density[mask, :])
-    vmax = largest > 0 ? 10.0^ceil(log10(largest)) : 1.0
+    magnitudes = filter(>(0), abs.(density[mask, :]))
+    vmax = isempty(magnitudes) ? 1.0 : 10.0^ceil(log10(quantile(magnitudes, get(P, "color_quantile", 1))))
     color = @lift(Float32.(signed_log(view(density, :, :, $frame), vmax)[index]))
     mesh!(polar_axis(cell, title), points, faces; color, colormap = :balance, colorrange = (-1, 1), shading = NoShading)
     e = round(Int, log10(vmax))

@@ -1,0 +1,6 @@
+{
+  "_comment": "Daily movie of the 90-day forward run with EVP ice from the spun-up September state (Vista 1272593).",
+  "results": "results/health_sea_ice_evp_orca_nz40_90day_spun_up_september.jld2",
+  "output": "papers/figures/forward_animation_sea_ice_evp_orca_nz40_90day_spun_up_september.mp4",
+  "title": "90 days from 10 Sep 1990 on eORCA1 × 40 with EVP sea ice"
+}

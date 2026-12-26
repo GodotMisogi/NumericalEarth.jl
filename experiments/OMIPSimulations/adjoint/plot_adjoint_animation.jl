@@ -8,11 +8,11 @@
 #   julia --project=adjoint/plots adjoint/plot_adjoint_animation.jl adjoint/configs/plot_animation_<config>.json
 #
 # Config keys (paths relative to adjoint/): results (the gradient's results file, for the geometry and the window
-# length), snapshots, output (.mp4), title; optional framerate (default 8) and depth (m; the saved level nearest it
-# is drawn; default the surface).
+# length), snapshots, output (.mp4), title; optional framerate (default 8), depth (m; the saved level nearest it
+# is drawn; default the surface) and color_quantile (default 1).
 #
-# Values are per unit area. Colors are logarithmic over four decades below the power of ten above each field's
-# largest magnitude over the window; smaller values are white.
+# Values are per unit area. Colors are logarithmic over four decades below the power of ten above the `color_quantile`
+# of each field's non-zero magnitudes over the window (1: the largest); smaller values are white, larger ones saturate.
 # ==============================================================================
 
 using CairoMakie
@@ -20,6 +20,7 @@ using GeoMakie
 using JLD2
 using JSON
 using Printf
+using Statistics: quantile
 
 include(joinpath(@__DIR__, "plots", "cell_mesh.jl"))
 
@@ -52,7 +53,7 @@ Label(fig[0, 1:2], @lift(@sprintf("%s, day %d (lead %d days)", P["title"], round
 land_points, land_faces, _ = cell_mesh(geometry.λ, geometry.φ, ifelse.(geometry.land, 0.0, NaN))
 points, faces, index = cell_mesh(geometry.λ, geometry.φ, ifelse.(wet, 0.0, NaN))
 for (n, (name, field)) in enumerate(panels)
-    vmax = 10.0^ceil(log10(maximum(abs, field[wet, :])))
+    vmax = 10.0^ceil(log10(quantile(filter(>(0), abs.(field[wet, :])), get(P, "color_quantile", 1))))
     cell = fig[fld1(n, 2), mod1(n, 2)] = GridLayout()
     ax = GeoAxis(cell[1, 1]; dest = "+proj=robin", title = name, xticklabelsvisible = false,
                  yticklabelsvisible = false, xgridcolor = RGBAf(0, 0, 0, 0.12), ygridcolor = RGBAf(0, 0, 0, 0.12))

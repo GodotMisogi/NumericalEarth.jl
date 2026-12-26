@@ -1,0 +1,7 @@
+{
+  "_comment": "Slice-summed gradient of the ocean-only 90-day AMOC adjoint with CATKE differentiated (Vista 1271449).",
+  "gradients": {
+    "live_mixing": "results/jra55_orca_nz40_90day_spun_up_september_live_mixing.jld2"
+  },
+  "output": "results/reduced_jra55_orca_nz40_90day_spun_up_september_live_mixing.jld2"
+}

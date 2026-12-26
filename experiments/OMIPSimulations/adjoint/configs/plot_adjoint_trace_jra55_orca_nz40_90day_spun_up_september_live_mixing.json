@@ -1,0 +1,37 @@
+{
+  "_comment": "Largest adjoints during the 90-day ocean-only AMOC sweep with CATKE differentiated (Vista 1271449).",
+  "runs": [
+    [
+      "results/jra55_orca_nz40_90day_spun_up_september_live_mixing.jld2",
+      "Ocean only, CATKE differentiated"
+    ]
+  ],
+  "panels": [
+    [
+      "Temperature",
+      [
+        "tracers.T"
+      ]
+    ],
+    [
+      "Salinity",
+      [
+        "tracers.S"
+      ]
+    ],
+    [
+      "Velocity",
+      [
+        "velocities.u",
+        "velocities.v"
+      ]
+    ],
+    [
+      "Free surface",
+      [
+        "free_surface.η"
+      ]
+    ]
+  ],
+  "output": "papers/figures/adjoint_trace_jra55_orca_nz40_90day_spun_up_september_live_mixing.png"
+}

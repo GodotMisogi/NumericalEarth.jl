@@ -1,0 +1,13 @@
+{
+  "_comment": "Sensitivity of northern ice volume after 90 days to the winds and air temperature, EVP ice with frozen mixing (Vista 1271736).",
+  "runs": [
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_frozen_mixing.jld2",
+      "EVP ice, frozen mixing"
+    ]
+  ],
+  "title": "Sensitivity of northern ice volume on 9 Dec 1990 to forcing held over the 90 days before",
+  "objective": "ice volume, km³",
+  "scale": 1000,
+  "output": "papers/figures/forcing_sensitivity_sea_ice_evp_orca_nz40_90day_spun_up_september_frozen_mixing.png"
+}

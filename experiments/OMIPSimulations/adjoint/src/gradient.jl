@@ -185,6 +185,15 @@ evaluation: ocean temperature and salinity, and the ice thickness and concentrat
 """
 initial_state_adjoint(dmodel) = ocean_initial_state_adjoint(dmodel)
 
+# The cells of `forcing_grid` inside `boxes` and the slices whose `times` (s) lie in `days`, `(Nx, Ny, 1, Nt)`.
+function forcing_region(forcing_grid, times; boxes, days)
+    Nx, Ny, Nz = size(forcing_grid)
+    inside = [in_boxes(λnode(i, j, Nz, forcing_grid, Center(), Center(), Center()),
+                       φnode(i, j, Nz, forcing_grid, Center(), Center(), Center()), boxes) for i in 1:Nx, j in 1:Ny]
+    window = [days[1] * 86400 <= t < days[2] * 86400 for t in times]
+    return reshape(inside, Nx, Ny, 1, 1) .* reshape(window, 1, 1, 1, :)
+end
+
 """
 $(TYPEDSIGNATURES)
 
@@ -195,14 +204,19 @@ wind speed by `h` there and keeps the direction.
 """
 function wind_speed_direction(model, forcing_grid, times; boxes, days)
     u, v = map(interior_slices, wind_fields(model))
-    Nx, Ny, Nz = size(forcing_grid)
-    inside = [in_boxes(λnode(i, j, Nz, forcing_grid, Center(), Center(), Center()),
-                       φnode(i, j, Nz, forcing_grid, Center(), Center(), Center()), boxes) for i in 1:Nx, j in 1:Ny]
-    window = [days[1] * 86400 <= t < days[2] * 86400 for t in times]
-    mask = reshape(inside, Nx, Ny, 1, 1) .* reshape(window, 1, 1, 1, :)
+    mask = forcing_region(forcing_grid, times; boxes, days)
     speed = max.(hypot.(u, v), eps())
     return (u = mask .* u ./ speed, v = mask .* v ./ speed)
 end
+
+"""
+$(TYPEDSIGNATURES)
+
+A uniform air-temperature perturbation as the forcing control `air_temperature`, over the same `boxes` and `days` as
+[`wind_speed_direction`](@ref): moving the control by `h` along it warms the air by `h` there.
+"""
+air_temperature_direction(forcing_grid, times; boxes, days) =
+    (; air_temperature = Float64.(forcing_region(forcing_grid, times; boxes, days)))
 
 # The GM/Redi closure of the ocean model, or nothing.
 function eddy_closure(model)

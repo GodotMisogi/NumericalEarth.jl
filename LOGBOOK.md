@@ -4227,3 +4227,15 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   - Wind max|g| 4.8e-4 Sv per m/s, near 76°W 30°N, days 48–53; 99.99 % of the non-zero entries below 2.3e-5.
   - 1241698 (small-TKE threshold alone, heat content, another state and window) reached 7e47. Which of the differences
     bounds this one is not separated. Not compared with forward perturbations.
+- User: go ahead. The live-mixing EVP configuration now has `weak_stratification_gradient_threshold` 1e-7 (`aa8d4d3b4`,
+  pushed, on Vista). **Vista 1273667** (`EVP_nz40_90d_live`, gh, 5 h) submitted.
+- Figures and movies of 1272593, 1271736 and 1271449 (`papers/figures/*spun_up_september*`, new `configs/plot_*`).
+  `plot_adjoint_animation.jl` and `plot_sea_ice_window.jl` take `color_quantile`: single-cell spikes set the color range
+  (ice-concentration adjoint max 2.9e-8 against a 99.9th percentile of 4.7e-12 per m²); 0.999 in these configs.
+  - 1271736: 24 % of the wind gradient's squared norm sits in one 3-hourly slice (day 59.875), 74 % of that in one forcing
+    cell. In the sum over the window that slice is ~1 % (u 7.8e-4 of −7.8e-2, v 7.4e-4 of 4.5e-2).
+  - 1271449: patch of large surface T adjoint off Norway (13.4°E 71.1°N: 92 % of the 68–74°N Atlantic squared norm on day
+    75), fading and spreading to day 0. Not explained.
+- `fd_regions` takes `warming` (K): a uniform air-temperature change (`air_temperature_direction`). Config
+  `…_fd_arctic_warming.json`: ±1 K north of 70°N over the 90 days; 1271736 predicts −0.220 × 10³ km³ per K. Direction
+  checked on the Mac against that gradient; the scan itself has not run before.

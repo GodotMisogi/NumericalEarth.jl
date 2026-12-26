@@ -1,0 +1,17 @@
+{
+  "_comment": "AMOC sensitivity map of the ocean-only 90-day gradient with CATKE differentiated (Vista 1271449).",
+  "reduced": "results/reduced_jra55_orca_nz40_90day_spun_up_september_live_mixing.jld2",
+  "label": "live_mixing",
+  "output": "papers/figures/amoc_sensitivity_jra55_orca_nz40_90day_spun_up_september_live_mixing.png",
+  "title": "Sensitivity of the last 30 days' mean AMOC to the 10-m winds held over 90 days, ocean only, CATKE differentiated",
+  "limits": [
+    [
+      -100,
+      10
+    ],
+    [
+      0,
+      60
+    ]
+  ]
+}
