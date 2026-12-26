@@ -86,6 +86,15 @@ using NumericalEarth.JRA55: download_JRA55_cache
         @allowscalar @test f_mid[1, 1, 1]   == fts100[1, 1, 1, 100]
         @allowscalar @test f_mid[640, 1, 1] == fts100[640, 1, 1, 100]
 
+        # A series that starts after January 1 reads its own dates, also where the window wraps around.
+        fts_late = FieldTimeSeries(Metadata(ds_var; dataset=JRA55.RepeatYearJRA55(), dates=all_jra55_dates[98:100]), arch; time_indices_in_memory=2)
+        f_late = Array(interior(fts_late))[:, :, 1, 1]
+        @test f_late == Array(interior(fts100))[:, :, 1, 98]
+        fts_late.backend = Oceananigans.OutputReaders.new_backend(fts_late.backend, 3, 2)
+        set!(fts_late)
+        @test Array(interior(fts_late))[:, :, 1, 1] == Array(interior(f_mid))[:, :, 1]
+        @test Array(interior(fts_late))[:, :, 1, 2] == f_late
+
         @info "Testing interpolate_field_time_series! on $A..."
 
         name  = :downwelling_shortwave_radiation
