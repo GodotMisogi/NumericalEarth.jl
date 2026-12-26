@@ -44,12 +44,12 @@ function DataWrangling.retrieve_data(metadatum::MultiYearJRA55Metadatum)
     return data
 end
 
-# Split at the wrap point if `nn` cycles past 1 — DiskArrays requires sorted indices.
+# Split at the wrap point if `nn` cycles past the last date — DiskArrays requires sorted indices.
 function jra55_read_data(ds, name, i, j, nn)
     if issorted(nn)
         return ds[name][i, j, nn]
     else
-        m = findfirst(==(1), nn)
+        m = findfirst(<(0), diff(nn)) + 1
         d1 = ds[name][i, j, nn[1:m-1]]
         d2 = ds[name][i, j, nn[m:end]]
         return cat(d1, d2; dims=3)
@@ -62,7 +62,9 @@ function Oceananigans.Fields.set!(fts::JRA55NetCDFFTSRepeatYear, backend=fts.bac
 
     λc = ds["lon"][:]
     φc = ds["lat"][:]
-    nn = collect(time_indices(fts))
+    # The file holds the whole year, and `metadata.dates` may be any part of it.
+    file_dates = all_dates(metadata.dataset, metadata.name)
+    nn = [findfirst(==(date), file_dates) for date in metadata.dates[collect(time_indices(fts))]]
     name = dataset_variable_name(metadata)
 
     raw = jra55_read_data(ds, name, :, :, nn)
