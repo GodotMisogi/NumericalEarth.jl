@@ -4157,3 +4157,11 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   step 64: 0.63, 1.6, 1.6, 1.5, 1.5 in every case. So holding ∂z_b constant only where ∂z_b < 1e-7 s⁻² removes the
   southern growth locally. Whether it brings the northern bands back to the forward slopes is not tested; that
   needs a GPU run.
+- `freeze_eddy_stratification!` takes a `threshold` keyword: ∂zb is held constant in the eddy closure and tracer
+  tendencies only where it is below the threshold (default: everywhere). Config key
+  `weak_stratification_gradient_threshold` now sets that threshold; its two CATKE uses (failed in 1260660 and
+  1264246), `freeze_weak_stratification!` and their two configs are removed. CPU check, 4 steps from the spun-up
+  state on fresh models: T differs from the plain run by 4.1e-11 K with the option on, with or without the
+  threshold (the frozen-entrainment rounding seen before). 68 % of the stored ∂zb values, land and halos included,
+  are below 1e-7 s⁻².
+- New config `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_frozen_entrainment_eddy_stratification_below_1e-7`.

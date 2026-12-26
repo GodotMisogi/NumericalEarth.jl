@@ -69,12 +69,10 @@
 # Optional `frozen_buoyancy_gradients` (default false): store the buoyancy gradients in fields and hold them
 # constant in derivatives (`freeze_buoyancy_gradients!`), so the GM/Redi slopes and tapers enter the gradient as
 # constants; the forward model is unchanged.
-# Optional `weak_stratification_gradient_threshold` (s⁻²; default 0): store the buoyancy gradients in fields and hold
-# ∂zb constant in the derivatives of the CATKE diffusivities where its magnitude is below the threshold
-# (`freeze_weak_stratification!`); the forward model is unchanged.
 # Optional `frozen_eddy_stratification` (default false): store the buoyancy gradients in fields and hold ∂zb constant in
 # the derivatives of the tracer tendencies and of every closure but CATKE (`freeze_eddy_stratification!`), so isopycnal
-# slopes and tapers are differentiated in the horizontal gradients only; the forward model is unchanged.
+# slopes and tapers are differentiated in the horizontal gradients only; the forward model is unchanged. With
+# `weak_stratification_gradient_threshold` (s⁻²) this holds only in the cells where ∂zb is below the threshold.
 # Optional `frozen_entrainment` (default false): CATKE's entrainment length enters the tracer diffusivity as a
 # constant in derivatives (`freeze_entrainment!`); the forward model is unchanged to rounding.
 # Optional `frozen_convective_flux` (default false): CATKE's averaged surface buoyancy flux enters the gradient as a
@@ -151,9 +149,8 @@ advection = Symbol(get(P, "advection", "weno"))
 viscous_velocity = get(P, "viscous_velocity", nothing)   # grid-scaled Laplacian viscosity, velocity × √Az / 2 (m s⁻¹)
 no_slip_sides = get(P, "no_slip_sides", false)   # zero tangential velocity at side walls
 frozen_gradients = get(P, "frozen_buoyancy_gradients", false)   # stored buoyancy gradients, constant in derivatives
-weak_stratification_threshold = get(P, "weak_stratification_gradient_threshold", 0.0)   # s⁻²
 frozen_eddy_stratification = get(P, "frozen_eddy_stratification", false)
-stored_gradients = frozen_gradients || weak_stratification_threshold > 0 || frozen_eddy_stratification
+stored_gradients = frozen_gradients || frozen_eddy_stratification
 date_kwargs = haskey(P, "start_date") ? (; start_date = DateTime(P["start_date"])) : (;)
 dataset_kwargs = get(P, "multi_year", false) ? (; dataset = MultiYearJRA55(), forcing_dir = P["forcing_dir"]) : (;)
 eddy_fields = get(P, "eddy_diffusivity_fields", false)   # GM/Redi diffusivities as fields, with a gradient
@@ -323,9 +320,9 @@ if any(in(stages), reactant_stages)
     frozen_mixing = get(P, "frozen_mixing", false)
     freeze_mixing!(frozen_mixing isa Bool ? frozen_mixing : Tuple(Symbol.(frozen_mixing)))
     freeze_buoyancy_gradients!(frozen_gradients)
-    freeze_weak_stratification!(weak_stratification_threshold)
     freeze_entrainment!(get(P, "frozen_entrainment", false))
-    freeze_eddy_stratification!(frozen_eddy_stratification)
+    freeze_eddy_stratification!(frozen_eddy_stratification;
+                                threshold = get(P, "weak_stratification_gradient_threshold", Inf))
     freeze_convective_flux!(get(P, "frozen_convective_flux", false))
     freeze_small_tke!(get(P, "small_tke_gradient_threshold", 0.0))
     freeze_skin_temperature_guess!(get(P, "frozen_skin_temperature_guess", false))
