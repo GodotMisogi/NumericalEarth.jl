@@ -4149,3 +4149,11 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   affected. The pair midpoints (7.259342 for ≥70°N, 7.259369 for 60–70°N) sit within 5e-5 of the baseline, so
   ±0.5 K is in the linear range. The forward slopes −0.05048 and −0.006230 stand; the 7.4 % and 14 % shifts in
   1268849 are sensitivity through the isopycnal slopes that `frozen_eddy_stratification` drops everywhere.
+- Replayed-field test of a thresholded eddy-closure freeze (CPU twin, session-only override of
+  `with_constant_stratification`: in a 19×19-column window the eddy closure and tracer tendencies read the
+  unperturbed ∂z_b where it is below a threshold, the live one elsewhere; δ = 1e-8 K; growth at steps 1, 4, 8, 12,
+  16). South (229, 66) level 36 from step 48: live 15, 23, 5.4, 6.9e4, 2.4e5; no threshold 0.49, 1.1, 0.45, 0.45,
+  0.31; thresholds 1e-5 and 1e-6 the same; 1e-7 gives 0.48, 1.1, 0.42, 0.42, 0.28. North (217, 265) level 39 from
+  step 64: 0.63, 1.6, 1.6, 1.5, 1.5 in every case. So holding ∂z_b constant only where ∂z_b < 1e-7 s⁻² removes the
+  southern growth locally. Whether it brings the northern bands back to the forward slopes is not tested; that
+  needs a GPU run.
