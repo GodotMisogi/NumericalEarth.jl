@@ -4165,3 +4165,6 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   threshold (the frozen-entrainment rounding seen before). 68 % of the stored ∂zb values, land and halos included,
   are below 1e-7 s⁻².
 - New config `sea_ice_thermodynamic_orca_nz40_7day_spun_up_september_frozen_entrainment_eddy_stratification_below_1e-7`.
+- Vista checkout pulled to `6af4fac99`. Submitted Vista 1271821 (`TD_nz40_7d_eddyN2_1e-7`, gh-dev, 2 h) with the
+  new config. Compare against 1268849 and 1261927: Southern Ocean column (229, 66) and the northern bands (forward
+  −0.05048, −0.006230).
