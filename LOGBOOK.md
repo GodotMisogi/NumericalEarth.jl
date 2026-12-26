@@ -4168,3 +4168,30 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - Vista checkout pulled to `6af4fac99`. Submitted Vista 1271821 (`TD_nz40_7d_eddyN2_1e-7`, gh-dev, 2 h) with the
   new config. Compare against 1268849 and 1261927: Southern Ocean column (229, 66) and the northern bands (forward
   −0.05048, −0.006230).
+- **Vista 1271735 (90-day forward, EVP ice, spun-up September state): finite to day 90, but under January forcing.**
+  43.5 min, 1440 steps in 10.4 min. T −2.3 to 31.6 °C, vertical CFL ≤ 0.27 after day 0, ice thickness ≤ 8.2 m, AMOC
+  (daily) 9.9 ± 5.0 Sv. Season wrong: southern ice 15.6 → 3.5 (day 70) → 4.2 × 10³ km³, i.e. a minimum in mid March;
+  20–40°N cools 3 °C in 10 days.
+- **Cause: `RepeatYearJRA55` series ignore their dates.** `set!` (`JRA55_field_time_series.jl`) used the series' time
+  indices as record numbers of the file, so every window read from 1 January. Asked for 1990-09-10, T and u equal the
+  1 January record exactly and differ from the 10 September one by up to 58 K and 29 m/s. Upstream `main` has it too.
+  Affected: every run with the repeat year and `start_date` 1990-09-10 (1258178, 1260660, 1261927, 1264246, 1268849,
+  1271735, 1271821 and their CPU twins). Adjoint–forward comparisons there are consistent (both sides January); their
+  season, maps and values are not September's. The advisor report of 12-23 says "forcing from 10 September".
+  January starts and `multi_year` runs are not affected.
+- Fix: record numbers looked up from `metadata.dates`; the wrap point is where they decrease. Test added. CPU: the
+  10 September request returns that record exactly; repeat-year part of `test_jra55.jl` 36/36 (multi-year and land parts
+  not run). Vista 1271449 and 1271736 held (`scontrol hold`) until the fix is on the checkout.
+
+### 2026-12-26
+
+- Vista 1271821 COMPLETED in 69 min (compile 54.7 min, gradient 254 s), finite, J 7.2592. Threshold 1e-7 s⁻² on
+  the eddy-closure freeze keeps the Southern Ocean clean and restores the northern bands:
+  - T adjoint maxima at steps 96, 80, 64, 48, 32, 16, 0: 6.7e-4, 8.1e-4, 6.6e-3, 5.0e-4, 3.8e-4, 3.4e-4, 3.1e-4, all
+    in northern columns (as 1268849).
+  - Wind max|g| 7.0e-5 at forcing (495, 279); largest air-T entry 3.4e-4 at (464, 318); largest south of the
+    equator 1.9e-9; sum south of 40°N 1.0e-6.
+  - ≥70°N −0.05069 (forward −0.05048, 0.4 %; 1268849 7.4 %, 1261927 0.7 %); 60–70°N −0.006590 (forward −0.006230,
+    5.8 %; 1268849 14 %, 1261927 5.2 %).
+  So the sensitivity dropped in 1268849 sat in cells with ∂zb above 1e-7 s⁻². The remaining 5.8 % in 60–70°N is the
+  same size as before the eddy-closure option and is not explained.
