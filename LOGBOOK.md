@@ -4195,3 +4195,35 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     5.8 %; 1268849 14 %, 1261927 5.2 %).
   So the sensitivity dropped in 1268849 sat in cells with ∂zb above 1e-7 s⁻². The remaining 5.8 % in 60–70°N is the
   same size as before the eddy-closure option and is not explained.
+- User: go ahead. JRA55 date fix committed and pushed (`00dce34f2`), Vista checkout on it. Vista 1272593
+  (`EVP_nz40_90d_health`, gh-dev, 2 h) repeats the 90-day forward run with September forcing; 1271449 and 1271736
+  released, so they run on the fix. The January-forced file is kept as `…_january_forcing_1271735.jld2`.
+- **Vista 1272593 (the 90-day forward run again, September forcing): COMPLETED in 41 min, finite, season right, one
+  coastal cell going unstable on day 90.** Northern ice 5.77 → 14.19 × 10³ km³, extent 5.4 → 13.0 × 10⁶ km²; southern ice
+  peaks at 15.98 near day 20, then 6.89 on day 90 (extent 19.2 → 11.9). 20–40°N cools 26.4 → 21.9 °C. T −2.3 to 34.1 °C,
+  ice thickness ≤ 8.2 m, AMOC (daily) 8.7 ± 4.0 Sv, last 30 days 10.6.
+  - Day 90: |u| 4.0 m/s and η +1.82 m in cell (290, 253), 11.2°E 65.1°N (land to the east, not wet at 98 m), with
+    neighbors at η −0.9 m; on day 89 the cell was at rest. JRA55 wind there ≤ 12 m/s on day 90, so not a storm. The only
+    other cell more than 0.5 m off its neighbors in any daily snapshot is at 167.3°W 65.3°N (Bering Strait) on day 71, which
+    recovered. Not in the January-forced run. Daily output cannot show whether it grows or recovers.
+- **Vista 1271736: the first 90-day adjoint with sea ice dynamics, from the spun-up September state, is bounded.** EVP
+  forward with free drift's derivative, frozen mixing and buoyancy gradients, September forcing; 101 min (compile 31.0,
+  gradient 44.7). J 14.1911 × 10³ km³ (1272593: 14.19), 0 of 18 shadows non-finite.
+  - Trace, day 89 → 0: T max 6.2e-4 → 4.7e-4, S 1.2e-4 → 2.4e-3, u 1.5e-4 → 4.0e-4 (peak 9.7e-4), η ≤ 1.0e-3, ice h
+    8.7e-3 → 2.4e-3, ice u, v ≤ 7.2e-4. No exponential growth in any field.
+  - Ice-concentration adjoint: above 0.5 on 26 of 91 days in single cells (largest 1.2e2, day 84), falling back each time.
+  - Forcing: wind max|g| 4.1e-4 at 7°W 77.3°N, day 59.88; air T +1.1e-3 and −6.0e-4 at 99°E 82.4°N, days 89.62 and
+    89.50; 99.99 % of the non-zero entries are below 2.8e-6 and 8.7e-7, so these are isolated needles. The unstable
+    forward cell off Norway has ≤ 1.5e-7. Air-T sums: ≥70°N −0.220, 60–70°N −0.067, 40–60°N −0.034, south of 40°N 4e-5.
+  - Not compared with forward perturbations. Frozen mixing and free drift's derivative are approximations.
+- Vista 1271449 (ocean only) started 08:28 with its original config: `frozen_eddy_stratification` everywhere, no threshold.
+- **Vista 1271449: the ocean-only 90-day adjoint with live CATKE mixing, from the spun-up September state, is bounded.**
+  120 min (compile 57.1, gradient 41.4). J (AMOC, last 30 days) 11.0436 Sv, 0 of 14 shadows non-finite. Derivative
+  options: `frozen_entrainment`, `frozen_eddy_stratification` (everywhere), small-TKE threshold 1e-5.
+  - Trace maxima at days 89, 60, 30, 0: T 41, 93, 47, 32; S 180, 480, 200, 170; u 35, 27, 4.6, 2.9; η 1.7, 3.3, 0.87,
+    0.63. They build up to day 60, while the 30-day mean still feeds the adjoint, then decay. T never grows tenfold in a
+    day after day 89.
+  - TKE adjoint: single-cell bursts up to 3.0e4 (e.g. 7.8e3 on day 20 at (242, 155, 31)) that fall back.
+  - Wind max|g| 4.8e-4 Sv per m/s, near 76°W 30°N, days 48–53; 99.99 % of the non-zero entries below 2.3e-5.
+  - 1241698 (small-TKE threshold alone, heat content, another state and window) reached 7e47. Which of the differences
+    bounds this one is not separated. Not compared with forward perturbations.
