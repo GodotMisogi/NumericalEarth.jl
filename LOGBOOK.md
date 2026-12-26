@@ -4135,3 +4135,17 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   - Code: `overlay_state` accepts a state without sea ice; the ocean-only `:ncar` path takes the flux iteration keywords
     (`interface_keywords`, was `sea_ice_interface_keywords`), defaults unchanged. CPU twin, 2 steps: finite, AMOC 11.81 →
     11.67 Sv.
+- Vista 1271449 submitted (`ocean_nz40_90d_live`, gh, 4 h, ADCIRC, `c4ab706e8`): the ocean-only 90-day gradient. Read the
+  AMOC, max|g|, and the trace (T, S, e, u) by day: where and at what lead the adjoint grows, if it does.
+- User: go ahead with two of the three ice runs beside it. Vista 1271735 (`EVP_nz40_90d_health`, gh-dev, 2 h: the 90-day
+  forward trajectory with EVP ice) and 1271736 (`EVP_nz40_90d_frozen`, gh, 5 h: the frozen-mixing ice-volume gradient)
+  submitted, ADCIRC, `c4ab706e8`. The live-mixing ice gradient waits for 1271449.
+
+### 2026-12-25
+
+- Forward-pair repeatability (CPU twin, spun-up state, 112 steps, stored buoyancy gradients): three unperturbed
+  runs, each on a freshly built model, give J = 7.259388077797862 with every digit identical. The non-repeating
+  runs seen on 12-23 were restores onto an already-stepped model, not fresh builds, so the band pairs are not
+  affected. The pair midpoints (7.259342 for ≥70°N, 7.259369 for 60–70°N) sit within 5e-5 of the baseline, so
+  ±0.5 K is in the linear range. The forward slopes −0.05048 and −0.006230 stand; the 7.4 % and 14 % shifts in
+  1268849 are sensitivity through the isopycnal slopes that `frozen_eddy_stratification` drops everywhere.
