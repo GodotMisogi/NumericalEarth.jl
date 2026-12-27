@@ -4311,3 +4311,14 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     northward north of 70°N, 30°W–60°E (5600 cells), through `fd_directions` files `results/direction_*_90day.jld2` (ones on
     those cells in all 721 slices; not in git). Predicted per m/s, 1278454 / 1274459 / frozen mixing: −0.0668 / −0.0635 /
     −0.0972 and +0.0440 / +0.0478 / +0.0212.
+- User: yes. Pushed (`d2b76cd0a`), direction files copied (checksums match), Vista updated (queue empty). **Vista 1279887**
+  (`EVP_nz40_90d_fd_winds`, gh, 3 h, ADCIRC) submitted: `…_fd_arctic_winds.json`.
+- **Vista 1279887: for Arctic winds live mixing is closer to the forward runs than frozen mixing, but still 18–40 % off; the
+  forward run with 1 m/s more eastward wind north of 70°N ends in NaN.** 55 min, J 14.19116, repeat |ΔJ| 0.
+  10³ km³ per m/s, forward | 1278454 / 1274459 / frozen mixing (1271736):
+  - Northward, north of 70°N, 30°W–60°E: +0.0532 (+1), −0.0632 (−1), central +0.0582 | +0.0440 (24 % small) / +0.0478 (18 %
+    small) / +0.0212 (64 % small). The two sides differ by 17 % of the mean.
+  - Eastward, north of 70°N: +1 m/s NaN, −1 m/s +0.0478, so no central difference. One-sided −0.0478 | −0.0668 (40 % large)
+    / −0.0635 (33 % large) / −0.0972 (103 % large).
+  - Open: where and when the +1 m/s run fails (not recorded); whether the 18–40 % is curvature at 1 m/s or an error of the
+    gradients. All three use the free-drift derivative for EVP ice, an approximation that acts on the winds (not tested here).
