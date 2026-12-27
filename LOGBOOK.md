@@ -4239,3 +4239,19 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - `fd_regions` takes `warming` (K): a uniform air-temperature change (`air_temperature_direction`). Config
   `…_fd_arctic_warming.json`: ±1 K north of 70°N over the 90 days; 1271736 predicts −0.220 × 10³ km³ per K. Direction
   checked on the Mac against that gradient; the scan itself has not run before.
+- User: go ahead. Committed and pushed (`d36ccd217`), Vista updated after 1273667 had started (15:08, code already loaded).
+  **Vista 1274073** (`EVP_nz40_90d_fd_T`, gh, 3 h, ADCIRC) submitted: the ±1 K Arctic check.
+- **Vista 1273667 (EVP ice, live mixing, stratification threshold 1e-7): finite, but the ocean adjoint grows in single
+  cells and the gradient before about day 27 is not usable.** 129 min (compile 56.9, gradient 46.7), J 14.1911, 0 of 18
+  shadows non-finite, wind max|g| 0.44 × 10³ km³ per m/s (frozen mixing, 1271736: 4.1e-4).
+  - Trace, going back in time: 70.3°S 23°E near 200–240 m, days 56–50 (T to 0.18, S to 4.6; falls back to ~4e-3 and
+    ~3e-2); **45.7°N 47.4°W near 108 m, days 26–23 (T 4e-3 → 6e4, S → 2.7e5)**, then T ~30–100 down to day 0; ice h up to
+    1.6 at 76.6°S 166°E from day 15. Frozen mixing: T ≤ 7e-4 throughout.
+  - Differences from the bounded ocean-only run 1271449: the threshold (there ∂zb is constant everywhere), sea ice, the
+    objective. In the forward run the smallest N² of the Newfoundland column is 3.9e-7 to 7e-7 s⁻² on days 20–30 (daily
+    states), so the threshold never acts there and the eddy closure's 1 / N² derivatives stay live. Suspected, not tested.
+    The 7-day check of the threshold (1271821) was too short to show this.
+  - Air T north of 70°N: −0.2166 × 10³ km³ per K, frozen mixing −0.2202. The totals agree by compensation: days 0–27
+    −0.082 / −0.057, 27–60 −0.0735 / −0.0737, 60–90 −0.061 / −0.090. So 1274073 cannot validate this gradient's early part.
+  - Figure `adjoint_trace_…_live_mixing.png`. Config `…_live_mixing_frozen_eddy_stratification.json` (no threshold,
+    otherwise the same) written, not submitted.

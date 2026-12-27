@@ -1,0 +1,54 @@
+{
+  "_comment": "Largest adjoints during the 90-day ice-volume sweeps with live mixing (Vista 1273667) and frozen mixing (Vista 1271736).",
+  "runs": [
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing.jld2",
+      "EVP ice, live mixing"
+    ],
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_frozen_mixing.jld2",
+      "EVP ice, frozen mixing"
+    ]
+  ],
+  "panels": [
+    [
+      "Ice thickness",
+      [
+        "sea_ice.h"
+      ]
+    ],
+    [
+      "Ice concentration",
+      [
+        "sea_ice.ℵ"
+      ]
+    ],
+    [
+      "Ice velocity",
+      [
+        "sea_ice.u",
+        "sea_ice.v"
+      ]
+    ],
+    [
+      "Ocean temperature",
+      [
+        "tracers.T"
+      ]
+    ],
+    [
+      "Ocean salinity",
+      [
+        "tracers.S"
+      ]
+    ],
+    [
+      "Ocean velocity",
+      [
+        "velocities.u",
+        "velocities.v"
+      ]
+    ]
+  ],
+  "output": "papers/figures/adjoint_trace_sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing.png"
+}
