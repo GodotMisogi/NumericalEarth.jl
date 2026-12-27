@@ -4322,3 +4322,22 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     / −0.0635 (33 % large) / −0.0972 (103 % large).
   - Open: where and when the +1 m/s run fails (not recorded); whether the 18–40 % is curvature at 1 m/s or an error of the
     gradients. All three use the free-drift derivative for EVP ice, an approximation that acts on the winds (not tested here).
+- User: yes, and plots and movies. Pushed (`6145e79a7`), Vista updated (queue empty). **Vista 1280289**
+  (`EVP_nz40_90d_fd_winds_small`, gh, 3 h, ADCIRC) submitted: the same two directions at ±0.5 and ±0.25 m/s
+  (`…_fd_arctic_winds_small_steps.json`).
+- Figures of 1278454 (configs `plot_{sea_ice_window_evp,forcing_sea_ice_evp,adjoint_trace_sea_ice_evp}_…_frozen_convective_flux.json`):
+  movies and stills at 5, 99, 193, 494 and 1004 m, forcing maps against frozen mixing, adjoint trace. `plot_forcing_sensitivity.jl`
+  takes `wind_limit` and `temperature_limit`, so rows with a spike can share a color range with rows without.
+- **Vista 1280289: the wind gap is an error of the gradients, not curvature at 1 m/s.** 64 min, J 14.19116, repeat |ΔJ| 0, all
+  eight runs finite. Central differences, 10³ km³ per m/s, at ±1 / ±0.5 / ±0.25 m/s | 1278454 / 1274459 / frozen mixing against ±0.25:
+  - Northward, north of 70°N, 30°W–60°E: +0.0582 / +0.0586 / +0.0589 | +0.0440 (25 % small) / +0.0478 (19 % small) / +0.0212
+    (64 % small). Halving the step moves the forward slope by under 1 %.
+  - Eastward, north of 70°N: none (NaN) / −0.0541 / −0.0557 | −0.0668 (20 % large) / −0.0635 (14 % large) / −0.0972 (74 % large).
+    +1 m/s ended in NaN (1279887), +0.5 does not.
+  - Cause not separated. All three gradients use `free_drift_derivative`; the live-mixing ones also hold the eddy stratification
+    constant, and holding the convective flux constant moves both directions 5–6 points further off. Not tried at 90 days:
+    `frozen_ice_viscosities` (the EVP subcycle's own derivative), bounded over 7 days with relaxed fluxes (1252846).
+  - Figure: `plot_fd_steps.jl` with `configs/plot_fd_steps_…_arctic_winds.json`. Both fd results copied to the Mac.
+- User: yes. Config `…_live_mixing_frozen_eddy_stratification_frozen_convective_flux_frozen_viscosities.json`: 1278454 with
+  `frozen_ice_viscosities` in place of `free_drift_derivative`. To compare with the forward slopes of 1280289 (+0.0589
+  northward, −0.0557 eastward per m/s); no new forward runs. 4 h limit (1278454 took 163 min).

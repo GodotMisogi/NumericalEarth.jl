@@ -1,0 +1,58 @@
+{
+  "_comment": "Largest adjoints during the 90-day ice-volume sweeps: live mixing with the surface buoyancy flux constant in derivatives (Vista 1278454, recorded every step) and without (Vista 1274459), and frozen mixing (Vista 1271736), the last two recorded daily.",
+  "runs": [
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux.jld2",
+      "Live mixing, surface buoyancy flux constant (every step)"
+    ],
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification.jld2",
+      "Live mixing (daily)"
+    ],
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_frozen_mixing.jld2",
+      "Frozen mixing (daily)"
+    ]
+  ],
+  "panels": [
+    [
+      "Ice thickness",
+      [
+        "sea_ice.h"
+      ]
+    ],
+    [
+      "Ice concentration",
+      [
+        "sea_ice.ℵ"
+      ]
+    ],
+    [
+      "Ice velocity",
+      [
+        "sea_ice.u",
+        "sea_ice.v"
+      ]
+    ],
+    [
+      "Ocean temperature",
+      [
+        "tracers.T"
+      ]
+    ],
+    [
+      "Ocean salinity",
+      [
+        "tracers.S"
+      ]
+    ],
+    [
+      "Ocean velocity",
+      [
+        "velocities.u",
+        "velocities.v"
+      ]
+    ]
+  ],
+  "output": "papers/figures/adjoint_trace_sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux.png"
+}

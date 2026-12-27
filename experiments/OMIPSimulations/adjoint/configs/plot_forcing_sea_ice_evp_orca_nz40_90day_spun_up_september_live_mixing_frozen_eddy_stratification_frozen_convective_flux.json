@@ -1,0 +1,19 @@
+{
+  "_comment": "Sensitivity of northern ice volume after 90 days to the winds and air temperature, EVP ice with live mixing (Vista 1278454) and with frozen mixing (Vista 1271736).",
+  "runs": [
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux.jld2",
+      "EVP ice, live mixing"
+    ],
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_frozen_mixing.jld2",
+      "EVP ice, frozen mixing"
+    ]
+  ],
+  "title": "Sensitivity of northern ice volume on 9 Dec 1990 to forcing held over the 90 days before",
+  "objective": "ice volume, km³",
+  "scale": 1000,
+  "output": "papers/figures/forcing_sensitivity_sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux.png",
+  "wind_limit": 3,
+  "temperature_limit": 2
+}

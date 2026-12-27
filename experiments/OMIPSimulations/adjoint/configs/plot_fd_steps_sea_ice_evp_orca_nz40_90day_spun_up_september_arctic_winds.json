@@ -1,0 +1,13 @@
+{
+    "results": ["results/sea_ice_evp_orca_nz40_90day_spun_up_september_fd_arctic_winds.jld2",
+                "results/sea_ice_evp_orca_nz40_90day_spun_up_september_fd_arctic_winds_small_steps.jld2"],
+    "panels": [["eastward_north_70", "More eastward wind, north of 70°N", 16150400],
+               ["northward_greenland_barents", "More northward wind, north of 70°N, 30°W–60°E", 4037600]],
+    "gradients": [["", "gradient: live mixing, convective flux constant (1278454)"],
+                  ["live_mixing_1274459", "gradient: live mixing (1274459)"],
+                  ["frozen_mixing", "gradient: frozen mixing (1271736)"]],
+    "xlabel": "wind change held for 90 days (m/s)",
+    "ylabel": "change in day-90 ice volume per m/s (10³ km³)",
+    "title": "Arctic winds: forward runs level off away from every gradient as the step shrinks",
+    "output": "papers/figures/fd_steps_sea_ice_evp_orca_nz40_90day_spun_up_september_arctic_winds.png"
+}

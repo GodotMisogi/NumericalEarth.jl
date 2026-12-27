@@ -14,10 +14,12 @@
 #   scale      optional factor from the saved objective's units to those named in `objective` (default 1)
 #   latitude   optional southern edge of the maps (default 50)
 #   block      optional side, in forcing cells, of the boxes the maps are summed over (default 4)
+#   wind_limit, temperature_limit  optional ends of every row's color ranges, in the color bars' units; larger values
+#              saturate
 #
 # The maps are the gradients summed over the forcing slices and over boxes of forcing cells: the response to a
-# perturbation held over the window in a box. Each row has its own color range, the largest magnitude among its wind
-# maps and that of its temperature map.
+# perturbation held over the window in a box. Without limits each row has its own color range, the largest magnitude
+# among its wind maps and that of its temperature map.
 # ==============================================================================
 
 using CairoMakie
@@ -70,8 +72,8 @@ fig = Figure(size = (1500, 470 * length(runs) + 330), fontsize = 15)
 Label(fig[0, 1:5], P["title"]; fontsize = 20, font = :bold)
 for (row, run) in enumerate(runs)
     held = map(held_in_boxes, (; run.u, run.v, run.T))
-    wind_range = (-1, 1) .* max(maximum(abs, held.u[:, north]), maximum(abs, held.v[:, north]))
-    temperature_range = (-1, 1) .* maximum(abs, held.T[:, north])
+    wind_range = (-1, 1) .* get(P, "wind_limit", max(maximum(abs, held.u[:, north]), maximum(abs, held.v[:, north])))
+    temperature_range = (-1, 1) .* get(P, "temperature_limit", maximum(abs, held.T[:, north]))
     polar_map!(fig[row, 1], held.u, wind_range, "$(run.label)\n∂J/∂u₁₀, zonal wind")
     polar_map!(fig[row, 2], held.v, wind_range, "\n∂J/∂v₁₀, meridional wind")
     Colorbar(fig[row, 3]; colormap = :balance, colorrange = wind_range, width = 10,
