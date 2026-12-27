@@ -4291,3 +4291,23 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     3.2e-3 anywhere on day 77), and in the winds of the same two cells (v +2.4e-3, u −8.9e-4). It enters within a day.
     Candidate, not tested: the surface buoyancy flux in CATKE (`frozen_convective_flux`, off here). It had no effect alone on
     the 2° Flemish Cap mode (1190022), but that was a different mode, at 130 m.
+- User: yes. Pushed (`2beb78ac2`), Vista updated (queue empty). **Vista 1278454** (`EVP_nz40_90d_convflux`, gh, 5 h, ADCIRC)
+  submitted: 1274459 with `frozen_convective_flux` and the adjoint recorded every step
+  (`…_frozen_eddy_stratification_frozen_convective_flux.json`).
+- **Vista 1278454 (1274459 with CATKE's averaged surface buoyancy flux constant in derivatives): bounded, the three known
+  spots are gone, new small spikes appear elsewhere.** 163 min (compile 38.3, gradient 99.7 with the adjoint recorded every
+  step), J 14.1913 (1274459: 14.1911), 0 of 18 shadows non-finite. Wind max|g| 5.7e-4 (7.3e-3).
+  - Gone: 76°N 4.5°W (air T −2.2e-7, was +0.0221), 66°S 64°E, 70.3°S 23°E. Day 0 T max 4.9e-4 (frozen mixing 4.7e-4, was 4.3e-3).
+  - New, not checked with forward runs: 74°N 127°W days 70.8–70.9 (air T +0.0045, v −0.0013), first in the ice's top surface
+    temperature, not in an ocean field; 72°N 74°W days 39–39.8 (S to 1.6, u to 0.67 at day 39.7, about ×20 per step, levels
+    37–38, falls back). Forwards of separately compiled runs differ by 1e-5 in J, and spikes have moved with such changes
+    before (1190022), so one run does not show that the flux caused the old ones.
+  - Air T north of 70°N −0.2143 (forward −0.2150), but +0.0045 of that is the new spike; without it −0.2188 (1.8 % too large;
+    frozen mixing 2.4 %). 60–70°N −0.0668 (forward −0.0679).
+  - **Winds: frozen and live mixing disagree broadly, not in spikes.** Sums over 90 days, 10³ km³ per m/s, this run / 1274459 /
+    frozen mixing: u north of 70°N −0.0667 / −0.0633 / −0.0970 (the 300 largest entries of the difference carry 2 % of it);
+    v north of 70°N, 30°W–60°E +0.0440 / +0.0478 / +0.0211. No forward run has checked a 90-day wind gradient.
+  - Config `…_fd_arctic_winds.json`: 10-m wind ±1 m/s over the window, eastward north of 70°N (22400 forcing cells) and
+    northward north of 70°N, 30°W–60°E (5600 cells), through `fd_directions` files `results/direction_*_90day.jld2` (ones on
+    those cells in all 721 slices; not in git). Predicted per m/s, 1278454 / 1274459 / frozen mixing: −0.0668 / −0.0635 /
+    −0.0972 and +0.0440 / +0.0478 / +0.0212.
