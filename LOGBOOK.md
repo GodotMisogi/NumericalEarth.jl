@@ -4277,3 +4277,17 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     Leaving them out is after the fact; whether the spike is false is not tested. 60–70°N: −0.0668 (frozen −0.0667).
   - Config `…_fd_greenland_sea_spike.json`: ±1 K in those two cells, and 60–70°N over the window. Region checked on the
     Mac (2 cells × 4 slices). Not submitted. Trace figure `adjoint_trace_…_live_mixing_frozen_eddy_stratification.png`.
+- User: yes. Pushed (`1b29085d9`), Vista updated (no other job queued). **Vista 1275256** (`EVP_nz40_90d_fd_spike`, gh, 3 h,
+  ADCIRC) submitted: `…_fd_greenland_sea_spike.json`.
+- **Vista 1275256: the Greenland Sea spike of the live-mixing gradient is false.** 53 min; J 14.19116, repeat |ΔJ| 0.
+  - Two cells at 76°N 4.5°W, days 76.5–76.9, air ±1 K: −7.9e-6 (+1 K), +7.1e-7 (−1 K), central −4.3e-6 × 10³ km³ per K.
+    Live mixing (1274459) predicts +0.0221, about 5000 times larger and of the other sign; frozen mixing (1271736) −2.1e-7.
+    The two sides differ by a factor of 11, so this does not verify the frozen value either, only that the response is tiny.
+  - With the forward response in place of the spike, live mixing's air T north of 70°N is −0.2168, 0.8 % from the forward
+    runs' −0.2150 (1274073); the 9.4 % gap was the spike.
+  - 60–70°N, ±1 K over the window: −0.06771, +0.06816, central −0.06794. Live −0.0668 (1.7 % small), frozen −0.0667 (1.8 %).
+  - Not tested: winds, the 66°S 64°E wind cell, the 70.3°S 23°E burst, and which mixing derivative makes the spike.
+  - From the saved 1274459 trace: the spike is also in the ice thickness adjoint, 2.8e-2 at 76.0°N 5.5°W on day 76 (at most
+    3.2e-3 anywhere on day 77), and in the winds of the same two cells (v +2.4e-3, u −8.9e-4). It enters within a day.
+    Candidate, not tested: the surface buoyancy flux in CATKE (`frozen_convective_flux`, off here). It had no effect alone on
+    the 2° Flemish Cap mode (1190022), but that was a different mode, at 130 m.
