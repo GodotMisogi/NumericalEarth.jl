@@ -1,0 +1,58 @@
+{
+  "_comment": "Largest adjoints during the 90-day ice-volume sweeps: live mixing with the eddy closure's stratification constant everywhere (Vista 1274459) or below 1e-7 (Vista 1273667), and frozen mixing (Vista 1271736).",
+  "runs": [
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification.jld2",
+      "Live mixing, stratification constant everywhere"
+    ],
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing.jld2",
+      "Live mixing, stratification constant below 1e-7"
+    ],
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_frozen_mixing.jld2",
+      "Frozen mixing"
+    ]
+  ],
+  "panels": [
+    [
+      "Ice thickness",
+      [
+        "sea_ice.h"
+      ]
+    ],
+    [
+      "Ice concentration",
+      [
+        "sea_ice.ℵ"
+      ]
+    ],
+    [
+      "Ice velocity",
+      [
+        "sea_ice.u",
+        "sea_ice.v"
+      ]
+    ],
+    [
+      "Ocean temperature",
+      [
+        "tracers.T"
+      ]
+    ],
+    [
+      "Ocean salinity",
+      [
+        "tracers.S"
+      ]
+    ],
+    [
+      "Ocean velocity",
+      [
+        "velocities.u",
+        "velocities.v"
+      ]
+    ]
+  ],
+  "output": "papers/figures/adjoint_trace_sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification.png"
+}

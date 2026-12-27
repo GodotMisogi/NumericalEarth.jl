@@ -4255,3 +4255,25 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
     −0.082 / −0.057, 27–60 −0.0735 / −0.0737, 60–90 −0.061 / −0.090. So 1274073 cannot validate this gradient's early part.
   - Figure `adjoint_trace_…_live_mixing.png`. Config `…_live_mixing_frozen_eddy_stratification.json` (no threshold,
     otherwise the same) written, not submitted.
+- User: yes. Pushed (`696dec755`), Vista updated after 1274073 had started (18:03, model already built). **Vista 1274459**
+  (`EVP_nz40_90d_eddyN2`, gh, 5 h, ADCIRC) submitted: `…_live_mixing_frozen_eddy_stratification.json`.
+- **Vista 1274073: the frozen-mixing 90-day EVP gradient agrees with forward runs to 2.3 % for uniform Arctic warming.**
+  46 min (compile 7.9, about 2.6 min per 90-day run). J 14.19116; air ±1 K north of 70°N over the window: −0.21363 (+1 K),
+  +0.21645 (−1 K), central −0.2150 × 10³ km³ per K against gᵀd −0.2202 (1271736). The two one-sided changes differ by
+  1.3 %, so the response is close to linear at 1 K. Repeat of the primal: |ΔJ| 0; J against the saved gradient's 2.4e-6.
+  - First check of a 90-day gradient. One direction, a sum over 36 forcing rows and 721 slices: says nothing about winds
+    or about single-cell entries. 1273667's −0.2166 is closer still, but by compensation (above), so not a validation.
+- **Vista 1274459 (EVP ice, live CATKE mixing, ∂zb constant everywhere in the eddy closure's derivatives): bounded, the
+  first such 90-day gradient with sea ice; a few single-cell spikes remain.** 131 min (compile 58.7, gradient 46.8),
+  J 14.1911, 0 of 18 shadows non-finite. Only the threshold differs from 1273667.
+  - The Newfoundland growth is gone: T max 4.6e-3 on day 23 (6.0e4 with the threshold), 4.3e-3 on day 0 (31). So the
+    eddy closure's stratification derivatives above 1e-7 s⁻² caused it.
+  - Still there, as in 1273667: the burst at 70.3°S 23°E, days 56–50 (T 0.25, S 6.3; falls back). Smaller bursts near
+    65°S 0–4°E, days 10–0 (T ≤ 0.03, S ≤ 0.8). Day 0 T is about 9 times frozen mixing's.
+  - Wind max|g| 7.3e-3 at 66°S 64°E, day 43.25 (one cell; 95 % of the u gradient's squared norm); frozen mixing 4.1e-4.
+    Window-summed winds north of 60°N against frozen mixing: cosine 0.94 (u), 0.87 (v); over the globe 0.62, 0.63.
+  - **Air T north of 70°N −0.1947 × 10³ km³ per K, 9.4 % short of the forward runs' −0.2150 (1274073).** Two forcing cells
+    at 76°N 4.5°W, days 76.5–76.9, contribute +0.0221 (frozen mixing −2e-7); without them −0.2168 (0.8 % too large).
+    Leaving them out is after the fact; whether the spike is false is not tested. 60–70°N: −0.0668 (frozen −0.0667).
+  - Config `…_fd_greenland_sea_spike.json`: ±1 K in those two cells, and 60–70°N over the window. Region checked on the
+    Mac (2 cells × 4 slices). Not submitted. Trace figure `adjoint_trace_…_live_mixing_frozen_eddy_stratification.png`.
