@@ -9,7 +9,8 @@
 # Config keys (paths relative to adjoint/):
 #   results    results files holding the same `fd_scan` directions at different steps
 #   panels     [[label in the files, panel title, number of ones in the direction], ...]
-#   gradients  [[name in `fd_compare`, or "" for the scan's own gradient, legend label], ...], at most 3
+#   gradients  [[name in `fd_compare`, a gradient's results file, or "" for the scan's own gradient, legend label], ...],
+#              at most 3; a results file is summed over the scan's `fd_directions` file
 #   xlabel, ylabel, title, output
 # ==============================================================================
 
@@ -20,8 +21,19 @@ using JSON
 P = JSON.parsefile(ARGS[1])
 files = [jldopen(f -> (scan = Dict(k => f["fd_scan"][k] for k in keys(f["fd_scan"])),
                        compare = Dict(k => Dict(l => f["fd_compare"][k][l] for l in keys(f["fd_compare"][k]))
-                                      for k in keys(f["fd_compare"]))),
+                                      for k in keys(f["fd_compare"])),
+                       directions = f["config"]["fd_directions"]),
                  joinpath(@__DIR__, path)) for path in P["results"]]
+
+# gᵀd of a saved gradient along a normalized direction file, as the scan computes it.
+function saved_slope(gradient_path, direction_path)
+    return jldopen(joinpath(@__DIR__, gradient_path)) do g
+        jldopen(joinpath(@__DIR__, direction_path)) do d
+            names = filter(startswith("gradient_"), keys(d))
+            sum(sum(Float64.(g[n]) .* d[n]) for n in names) / sqrt(sum(sum(abs2, d[n]) for n in names))
+        end
+    end
+end
 
 # %%
 ##### Figure
@@ -43,7 +55,8 @@ for (column, (label, title, n_ones)) in enumerate(P["panels"])
               ylabel = column == 1 ? P["ylabel"] : "", xgridvisible = false, ygridcolor = (:black, 0.07),
               topspinevisible = false, rightspinevisible = false)
     for ((name, gradient_label), color) in zip(P["gradients"], colors)
-        gd = isempty(name) ? files[1].scan[label].gd : files[1].compare[name][label]
+        gd = isempty(name) ? files[1].scan[label].gd :
+             endswith(name, ".jld2") ? saved_slope(name, files[1].directions[label]) : files[1].compare[name][label]
         hlines!(ax, [gd * unit]; color, linewidth = 2.5, label = gradient_label)
     end
     scatter!(ax, step, plus; color = muted, marker = :utriangle, markersize = 13, label = "forward runs, +step")
@@ -51,7 +64,7 @@ for (column, (label, title, n_ones)) in enumerate(P["panels"])
     scatterlines!(ax, step, central; color = ink, linewidth = 2, markersize = 12, label = "forward runs, both sides")
     for (s, p) in zip(step, plus)
         isfinite(p) || text!(ax, s, minus[findfirst(==(s), step)]; text = "+step run: NaN", color = ink,
-                             align = (:center, :top), offset = (0, -12), fontsize = 13)
+                             align = (:right, :center), offset = (-12, 0), fontsize = 13)
     end
     column == 1 && Legend(fig[2, 1:length(P["panels"])], ax; orientation = :horizontal, nbanks = 2, framevisible = false)
 end

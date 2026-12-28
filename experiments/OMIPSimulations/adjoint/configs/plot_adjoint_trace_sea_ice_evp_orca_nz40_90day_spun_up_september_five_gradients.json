@@ -1,0 +1,9 @@
+{
+    "runs": [["results/sea_ice_evp_orca_nz40_90day_spun_up_september_frozen_mixing.jld2", "frozen mixing"],
+             ["results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing.jld2", "live, N² threshold"],
+             ["results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification.jld2", "live, N² constant"],
+             ["results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux.jld2", "live, N² and convective flux constant"],
+             ["results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux_frozen_viscosities.jld2", "the same, EVP derivative"]],
+    "panels": [["ocean temperature", ["tracers.T"]], ["ice velocity", ["sea_ice.u", "sea_ice.v"]]],
+    "output": "papers/figures/adjoint_trace_sea_ice_evp_orca_nz40_90day_spun_up_september_five_gradients.png"
+}

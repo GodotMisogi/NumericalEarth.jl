@@ -1,0 +1,11 @@
+{
+  "_comment": "Forward run (Vista 1272593) and ice-volume adjoint with live mixing (Vista 1280812) over the 90-day September window, per depth.",
+  "forward": "results/health_sea_ice_evp_orca_nz40_90day_spun_up_september.jld2",
+  "snapshots": "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux_frozen_viscosities_adjoint_snapshots.jld2",
+  "output": "papers/figures/sea_ice_window_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux_frozen_viscosities",
+  "title": "eORCA1 × 40 with EVP sea ice, mixing live in the adjoint: northern ice volume on 9 Dec 1990",
+  "objective": "ice volume, 10³ km³",
+  "start_date": "1990-09-10",
+  "framerate": 8,
+  "color_quantile": 0.999
+}

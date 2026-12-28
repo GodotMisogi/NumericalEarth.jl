@@ -4341,3 +4341,31 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - User: yes. Config `…_live_mixing_frozen_eddy_stratification_frozen_convective_flux_frozen_viscosities.json`: 1278454 with
   `frozen_ice_viscosities` in place of `free_drift_derivative`. To compare with the forward slopes of 1280289 (+0.0589
   northward, −0.0557 eastward per m/s); no new forward runs. 4 h limit (1278454 took 163 min).
+- Pushed (`240e5ce36`), Vista updated (queue empty). **Vista 1280812** (`EVP_nz40_90d_frozen_visc`, gh, 4 h, ADCIRC) submitted.
+- Advisor report `adjoint/papers/omip_adjoint_sea_ice_90day_advisor_report_20261227.tex` (user's request, 7 pages): the 90-day EVP
+  gradients, their forward checks and the wind error; corrects the 12-23 report's forcing date. New in it, from saved gradients:
+  30°W–15°E carries −0.083 of the eastward −0.067 and +0.035 of the northward +0.044 (1278454); days 60–90 hold 81 % and 61 % of
+  the frozen–live difference. Figure config `plot_adjoint_trace_…_five_gradients.json` (four when first written). Written before 1280812's result.
+- Date of the spun-up state (user: the run started from 1959, the checkpoint is at year 295). 108,000 days after 1 January 1959 (day
+  and month assumed) is 11 September on the calendar, or 7–9 September of the forcing year when the forcing repeats from 1959 to
+  the end of 2017 or 2018. So `start_date` 1990-09-10 has the right season; 1990 is only the repeat-year forcing's year. The report says so now.
+- User: remove `adjoint/papers/` from the fork's history. The eight `ajs/*` branches were rewritten without that folder and force-pushed
+  (398 commits changed, 9 that held nothing else dropped); all other files are identical. Commit ids from 2026-11-10 on that appear in
+  earlier entries are the old ones; old → new is in `commit-map.txt` of the Mac backup `~/NumericalEarth-history-backup-20261227`.
+  The folder stays on disk, listed in `.git/info/exclude`. The Vista checkout moves to the new history after 1280812.
+- **Vista 1280812 (1278454 with `frozen_ice_viscosities` in place of `free_drift_derivative`): bounded over 90 days, smaller spikes; the
+  eastward wind error falls from 20 to 8 %, the northward one stays at 25 %.** 161 min (gradient 99.6), J 14.1911, 0 of 18 shadows
+  non-finite. 10³ km³ per m/s or per K, forward | this run / 1278454:
+  - Northward, north of 70°N, 30°W–60°E: +0.0589 | +0.0443 (25 % small) / +0.0440 (25 % small).
+  - Eastward, north of 70°N: −0.0557 | −0.0513 (8 % small) / −0.0668 (20 % large). 30°W–15°E gives −0.044 of it (was −0.083); no
+    forward run has checked a single sector.
+  - Air T north of 70°N: −0.2150 | −0.2186 (1.7 % large) / −0.2143. 60–70°N: −0.0679 | −0.0659 (3 % small) / −0.0668.
+  - Wind max|g| 7.6e-5 (was 5.7e-4). The 72°N 74°W spike (day 39.7) is about 35 times smaller in u, the 74°N 127°W one is gone from
+    the forcing gradients. Largest air T entry +1.2e-3 at 82°N 98°E, day 89.6; the 200 largest sum to +0.0003 (were +0.0048).
+  - So the free-drift derivative caused much of the eastward error but not the northward one. Left for that: the terms still held constant
+    (ice viscosities, eddy stratification, entrainment, convective flux), not separated.
+- Vista checkout moved to the rewritten history (`805818a2e`; the other `ajs/*` branches too), papers folder excluded and unchanged on disk.
+  Its two stashes were left alone; the stash ref still reaches old commits with papers, locally only.
+- User: update the report. Now has 1280812 as the recommended gradient (7 pages, not in git); figures redrawn from it. `plot_fd_steps.jl`
+  also takes a gradient's results file. New from the saved gradients: the streaks of alternating sign over the pack ice are in all three
+  free-drift gradients and not in 1280812, whose summed wind maps north of 70°N are 2.5 (v) to 2.9 (u) times weaker in rms than 1278454's.

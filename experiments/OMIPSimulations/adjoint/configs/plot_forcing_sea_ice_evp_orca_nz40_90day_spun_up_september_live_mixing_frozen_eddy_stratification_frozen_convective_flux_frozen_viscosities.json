@@ -1,0 +1,19 @@
+{
+  "_comment": "Sensitivity of northern ice volume after 90 days to the winds and air temperature, EVP ice with live mixing, with the EVP derivative (Vista 1280812) and with the free-drift one (Vista 1278454).",
+  "runs": [
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux_frozen_viscosities.jld2",
+      "EVP derivative (1280812)"
+    ],
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux.jld2",
+      "free-drift derivative (1278454)"
+    ]
+  ],
+  "title": "Sensitivity of northern ice volume on 9 Dec 1990 to forcing held over the 90 days before",
+  "objective": "ice volume, km³",
+  "scale": 1000,
+  "output": "papers/figures/forcing_sensitivity_sea_ice_evp_orca_nz40_90day_spun_up_september_live_mixing_frozen_eddy_stratification_frozen_convective_flux_frozen_viscosities.png",
+  "wind_limit": 3,
+  "temperature_limit": 2
+}
