@@ -4369,3 +4369,20 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
 - User: update the report. Now has 1280812 as the recommended gradient (7 pages, not in git); figures redrawn from it. `plot_fd_steps.jl`
   also takes a gradient's results file. New from the saved gradients: the streaks of alternating sign over the pack ice are in all three
   free-drift gradients and not in 1280812, whose summed wind maps north of 70°N are 2.5 (v) to 2.9 (u) times weaker in rms than 1278454's.
+- Committed and pushed (`3d32c6dca`), Vista on it (queue empty).
+- User: look at the other work on Atlantic heat content sensitivities. Read back the 12-10 to 12-18 runs (North Atlantic 0–700 m, June and
+  December means, no ice, WOA at rest plus 5 years, multi-year 1993 forcing, so not touched by the repeat-year date fault):
+  - Frozen gradients bounded (1208871, 1208872). Strengthening the wind by 1 m/s for the 3 months, ZJ, forward | gradient: June box
+    −0.26 | −0.68, 26.5–45°N −0.23 | −0.48, 50–65°N −0.049 | −0.144, trade winds +0.078 | +0.075; December box −1.13 | −1.29
+    (1211511, 1211512; linear from 1 to 1/8 m/s). So frozen mixing overstates June 2 to 3 times, December 6 to 19 %.
+  - The one live-mixing 90-day attempt (1241698) held only TKE below 1e-5 constant and reached 7e47, from single columns off southeast
+    Greenland near 670 m. Never tried there: `frozen_eddy_stratification`, `frozen_entrainment`, `frozen_convective_flux`, which bound the
+    ice-volume gradient. Whether they bound this one is not known.
+  - Config `sea_ice_evp_orca_nz40_90day_spun_up_september_heat_content.json`: 1280812's setup with `objective` heat_content, region
+    north_atlantic, 700 m, `average_days` 30 (9 November to 9 December). CPU, 2 steps, 9 forcing slices: builds and runs, heat content
+    653.4976 → 653.4556 ZJ (the WOA-based state had 634.5). No cluster job yet.
+- Corral (user: set it up). The `Transfer-of-ECCO-glo` allocation's 160 TB are at `/corral/utexas/Transfer-of-ECCO-glo` (group `G-816140`,
+  on Vista and LS6 login nodes; not for job I/O; 200,000 files per TB). New folder `ajseth` there (setgid). Links
+  `/work/09603/ajseth/corral` → it and `adjoint/corral` → `ajseth/omip-adjoint` (in the checkout's `.git/info/exclude`). Copy of the
+  Vista `adjoint/results/` (517 files, 115.6 GB) to `ajseth/omip-adjoint/results` started with `rsync -a --no-g`; originals stay on `$WORK`.
+- User: run the heat-content configuration. To be scored later against its own forward runs (none yet).
