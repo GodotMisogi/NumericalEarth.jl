@@ -4386,3 +4386,41 @@ rsync snapshots of it); only their own manifests, `LocalPreferences.toml`, logs 
   `/work/09603/ajseth/corral` → it and `adjoint/corral` → `ajseth/omip-adjoint` (in the checkout's `.git/info/exclude`). Copy of the
   Vista `adjoint/results/` (517 files, 115.6 GB) to `ajseth/omip-adjoint/results` started with `rsync -a --no-g`; originals stay on `$WORK`.
 - User: run the heat-content configuration. To be scored later against its own forward runs (none yet).
+- Pushed (`8c176e893`), Vista on it (queue empty). **Vista 1281968** (`OHC_nz40_90d_evp`, gh, 4 h, ADCIRC) submitted:
+  `sea_ice_evp_orca_nz40_90day_spun_up_september_heat_content.json`.
+- Corral copy done and identical by checksum (517 files, 115,592,276,202 bytes; `rsync -a -n -c` lists nothing). `rsync -a` had
+  cleared the setgid bit, so the files landed in the primary group; fixed with `chgrp -R G-816140` and `chmod g+s` on the directories.
+  For later copies: `rsync -a --chown=:G-816140 --chmod=Dg+s`.
+- **Vista 1281968 done: the live-mixing 90-day heat-content gradient is bounded** (157 min, gradient 97.1 min, J 644.7322 ZJ from
+  653.4976, 0 of 18 shadows non-finite, max|g| 6.1e-4 ZJ per m/s). Results on the Mac (sha256 matches). Not checked against forward runs.
+  - Forcing held over the 90 days, summed over the box (26.5–65°N, 80°W–0°), ZJ: eastward wind −0.316 per m/s (26.5–45°N −0.213,
+    45–65°N −0.103; 10–26.5°N −0.199), northward +0.330 per m/s, air temperature +1.093 per K (26.5–45°N +0.597, 45–65°N +0.496).
+  - Maps: eastward wind negative in a band along 26.5°N (Ekman transport out of the box), northward wind positive along the American
+    and African coasts, air temperature positive over the whole box. Initial temperature at 99 to 494 m keeps all its heat (1.0), at
+    5 m 0.3 to 0.5.
+  - The backward sweep has short peaks (1 to 30 steps) in the mixed layer; largest over median: temperature 125, salinity 132,
+    velocity 640, TKE 2.4e4, ice concentration 1e4. Mostly 29–32°N 37–45°W at 30 to
+    57 m (days 37, 42, 68, 73), also 58°N 20°W (day 57), 44°N 30°W (day 58.5), 38°N 67°W (TKE, day 64) and 44.5°N 37°W (day 0.3). They
+    return to the background each time. The largest forcing entries sit on them (day 0.4 holds 12 % of the wind ‖g‖², day 48.5 7.5 %),
+    but a 5-slice median in time changes the 10–65°N sums by only 1e-4 (u), 0.005 (v, 1.3 %) and 0.002 (T, 0.2 %).
+  - The stripes in the air-temperature map are the grids, not the adjoint: 1° ocean cells sampling 0.5625° forcing cells beat at
+    1.29° (86 % of the zonal variance at 30–45°N, 56–20°W), which the map's 2.25° boxes alias to 9°. Boxes of 16 cells would remove them.
+  - Plot configs `plot_forcing_sea_ice_evp_…_heat_content.json` and `plot_heat_content_sea_ice_evp_…_september.json`.
+- User: ok to the forward check. Config `…_heat_content_fd.json`: 1281968's setup, `stages` fd_scan, `fd_controls` u, v and
+  air_temperature, 3 steps (1, 0.5, 0.25 m/s or K) along `results/direction_{eastward,warmer}_north_atlantic_90day.jld2` (ones on
+  forcing cells 499:640 × 208:276, 9798 cells, in all 721 slices; not in git). Predicted: −0.3160 ZJ per m/s, +1.0928 ZJ per K.
+  - `test_omip_adjoint.jl`: the scan's checkpointed pieces now honor `split_stages`, so it compiles what the gradient job compiled
+    (it only steps forward; the unsplit reverse was never compiled with ice dynamics at this size).
+  - Not committed: config, script line and direction files went to Vista by `scp` (checksums match), so the Vista checkout has a
+    modified `test_omip_adjoint.jl` and an untracked config. Before the next pull there: `git checkout -- adjoint/test_omip_adjoint.jl`
+    and remove the untracked config if the commit brings it.
+  - **Vista 1282656** (`OHC_nz40_90d_fd`, gh, 3.5 h, ADCIRC) submitted. Expected about 2 h 15 min: 57 min build and compile, then
+    14 forward windows.
+- **Vista 1282656 done: the heat-content gradient is within 2.4 % (eastward wind) and 4.9 % (air temperature) of the forward runs**
+  (100 min; 14 windows in 40 min; f0 matches 1281968's J to 2e-8). Results on the Mac (sha256 matches).
+  - Central differences over the box, at 1 / 0.5 / 0.25 m/s or K, against the gradient's −0.3160 ZJ per m/s and +1.0928 ZJ per K:
+    eastward wind −0.3090 / −0.3085 / −0.3087 (gradient 2.2–2.4 % too large); air temperature +1.0391 / +1.0411 / +1.0416
+    (4.7–4.9 % too large). The differences do not move with the step, so the gaps are the gradient's.
+  - One-sided responses are not symmetric at 1 m/s (−0.339 and +0.280 ZJ) and nearly so at 0.25 m/s (−0.0790 and +0.0754).
+  - For comparison: the frozen-mixing no-ice gradients were 14 % (December) to 2.6 times (June) too large for wind speed, and this
+    setup's ice-volume gradient is 8 to 25 % off for Arctic winds. Only two directions checked; northward wind is not.

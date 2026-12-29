@@ -1,0 +1,14 @@
+{
+  "_comment": "Sensitivity of the North Atlantic 0-700 m heat content, averaged over the last 30 of 90 days, to the winds and air temperature (Vista 1281968).",
+  "runs": [
+    [
+      "results/sea_ice_evp_orca_nz40_90day_spun_up_september_heat_content.jld2",
+      "live mixing, EVP ice (1281968)"
+    ]
+  ],
+  "title": "Sensitivity of North Atlantic 0–700 m heat content (9 Nov to 9 Dec 1990 mean) to forcing held over the 90 days before 9 Dec",
+  "objective": "heat content, EJ",
+  "scale": 1000,
+  "latitude": 10,
+  "output": "papers/figures/forcing_sensitivity_sea_ice_evp_orca_nz40_90day_spun_up_september_heat_content.png"
+}

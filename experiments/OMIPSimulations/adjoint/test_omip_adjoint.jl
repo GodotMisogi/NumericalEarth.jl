@@ -371,7 +371,8 @@ end
 if :fd_scan in stages
     if average_steps > 1
         t0 = time()
-        thunks = compile_checkpointed_thunks(model, obj; Δt, compile_options = options)
+        thunks = compile_checkpointed_thunks(model, obj; Δt, compile_options = options,
+                                             split_stages = get(P, "split_stages", false))
         stamp("checkpointed steps compiled in ", elapsed(t0))
         objective! = () -> window_average_objective!(thunks, model, state, obj; n_steps, Δt, average_steps)
     else

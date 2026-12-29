@@ -1,0 +1,22 @@
+{
+  "_comment": "Maps and a movie of the adjoint of the North Atlantic 0-700 m heat content averaged over 9 November to 9 December 1990, with EVP sea ice and live mixing (Vista 1281968).",
+  "results": "results/sea_ice_evp_orca_nz40_90day_spun_up_september_heat_content.jld2",
+  "snapshots": "results/sea_ice_evp_orca_nz40_90day_spun_up_september_heat_content_adjoint_snapshots.jld2",
+  "title": "North Atlantic 0–700 m heat content, 9 Nov to 9 Dec 1990 mean",
+  "start_date": "1990-09-10",
+  "average_days": 30,
+  "region": [
+    [-80, 26.5],
+    [0, 26.5],
+    [0, 34],
+    [-5.6, 34],
+    [-5.6, 41],
+    [0, 41],
+    [0, 65],
+    [-65, 65],
+    [-65, 51],
+    [-80, 51],
+    [-80, 26.5]
+  ],
+  "output": "papers/figures/heat_content_sea_ice_evp_orca_nz40_90day_spun_up_september"
+}
